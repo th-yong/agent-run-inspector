@@ -9,7 +9,7 @@
 
 Claude Code 와 Codex CLI 의 에이전트 실행(Orca 봇 포함)을 로컬 브라우저에서 실시간으로 보는 읽기 전용 도구입니다. 누가 누구를 불렀는지, 호출마다 비용이 얼마인지, 어디서 실패했는지 한눈에 봅니다.
 
-![데모: "Add rate limiting to the login API" 실행이 나타나고, orchestrator 가 planner, 이어서 backend-dev 와 test-writer, 마지막으로 reviewer 를 띄우며 호출이 실시간으로 쌓이고, 실패한 테스트 호출의 상세를 열어 본 뒤 PR 로 끝나는 모습](docs/demo.webp)
+![데모: Home 에 이 컴퓨터의 부하와 "Add rate limiting to the login API" 실행이 실시간 흐름으로 보이고, orchestrator 아래 planner, backend-dev, test-writer 가 일하며 호출이 이벤트 스트림에 흘러갑니다. 실행을 열면 reviewer 가 끝나고 PR 이 열리는 에이전트 그래프가 보입니다](docs/demo.webp)
 
 ## Get started
 
@@ -34,6 +34,9 @@ npx agent-run-inspector
 
 ## What you see
 
+- **Home** (첫 화면. 왼쪽 위 앱 이름을 눌러도 갑니다): 이 컴퓨터의 CPU·메모리·부하와 일하는 에이전트 수를 최근 15분 그래프와 함께 보여 줍니다(그래프에 마우스를 올리면 그 시점 값). 그 아래에는 실행 중인 세션마다 메인 에이전트, 그 아래에서 일하는 에이전트(지금 하는 일)와 최근 끝난 에이전트를 선으로 이은 실시간 흐름이 있고, 일하는 동안 선이 움직입니다. 오늘 앞서 끝난 세션은 그 아래에 흐리게 나옵니다. 옆에는 최근 호출이 계속 흘러가는 이벤트 스트림이 있습니다. 이 숫자들은 Home 이 화면에 떠 있을 때만 가져옵니다.
+
+  ![Home: CPU·메모리·부하·일하는 에이전트의 15분 그래프, "Add rate limiting to the login API" 실행의 실시간 흐름: backend-dev 와 test-writer 작업 중, planner 완료. 호출이 흐르는 이벤트 스트림](docs/home.png)
 - **세션 목록**: 실행 중인 세션이 위, 최근 세션이 아래에 나옵니다(최근 목록은 눌러서 접기). 도구(Claude Code, Codex CLI)·기간(기본 Today)으로 거르거나 제목·프로젝트로 찾습니다. **그룹**: "+ New group" 으로 만들고 세션을 끌어다 놓거나 세션을 우클릭해 넣습니다. 그룹을 고르면 그 그룹의 세션만 보입니다. 그룹은 `~/.config/agent-run-inspector/groups.json` 에 저장됩니다. 에이전트 팀의 팀원(teammate)과 [Orca 작업자](#orca-bots)는 따로 나오지 않고, 자신을 띄운 실행 안에 묶여 보입니다.
 - **그래프**: orchestrator 부터 에이전트마다 카드 하나. 카드에는 최근 호출, 상태, 비용, 시간, 호출 수가 보입니다. 카드를 누르면 그 에이전트만의 합계가 나오고, "Hide finished agents" 로 아직 일하는 에이전트만 남길 수 있습니다.
 - **타임라인**: 모든 에이전트와 호출을 한 시간 축에 놓고 턴·컨텍스트 압축 시점도 표시합니다. 호출을 열면 자세한 내용이 보입니다.
@@ -103,7 +106,7 @@ Orca 안에서는 주소가 Orca 브라우저 새 탭으로 열립니다(`orca t
 - **Agent Run Inspector.app**: `~/Applications` 에 만들고 Dock 에 넣습니다(`--no-dock` 으로 건너뜀). 자체 창·Launchpad 항목이 있고 실행할 때마다 자동으로 로그인합니다. 메뉴 막대에도 항목을 띄웁니다([The menu bar](#the-menu-bar) 참고). 로그인할 때는 메뉴 막대 항목만 띄우고, 창은 메뉴나 Dock 에서 엽니다. macOS 에 들어 있는 `osacompile` 로 이 Mac 에서 직접 만들므로 내려받을 것도, 개발자 서명도 없습니다. 실패하면 Chrome 이나 Edge 에서 주소를 열고 설치를 고르세요.
 - **1년 유지되는 로그인**: 그 주소를 북마크해도 됩니다. 브라우저 탭에 "Signed out" 이 보이면 `ari open` 을 실행하세요.
 
-**업데이트**: 앱이 6시간마다 GitHub 의 최신 릴리스를 확인합니다. 새 버전이 있고 npm 에서도 받을 수 있으면 메뉴 막대 패널에 "Update to …" 버튼이, 우클릭 메뉴에 "Update to …" 항목이 나옵니다(평소에는 "Check for Updates…"). 화면 머리에도 "Update …" 배지가 뜨고, 앱 창에서는 이 배지로도 업데이트할 수 있습니다. 누르면 앱이 새 버전을 설치하고 다시 열립니다(1분 정도. 설치가 실패하면 30초 간격으로 두 번 더 시도). 그래도 실패하면 직접 칠 명령을 보여 줍니다: 패키지를 다시 설치하고 `ari service install` 을 다시 실행하면 서비스와 앱이 새 코드로 재시작됩니다. `ari service uninstall` 이 서비스·앱·Dock 아이콘·로그인 항목을 지웁니다. 로그는 `~/Library/Logs/agent-run-inspector.log` 입니다.
+**업데이트**: 앱이 한 시간마다 GitHub 의 최신 릴리스를 확인합니다. 새 버전이 있고 npm 에서도 받을 수 있으면 메뉴 막대 패널에 "Update to …" 버튼이, 우클릭 메뉴에 "Update to …" 항목이 나옵니다(평소에는 "Check for Updates…"). 화면 머리에도 "Update …" 배지가 뜨고, 앱 창에서는 이 배지로도 업데이트할 수 있습니다. 누르면 앱이 새 버전을 설치하고 다시 열립니다(1분 정도. 설치가 실패하면 30초 간격으로 두 번 더 시도). 그래도 실패하면 직접 칠 명령을 보여 줍니다: 패키지를 다시 설치하고 `ari service install` 을 다시 실행하면 서비스와 앱이 새 코드로 재시작됩니다. `ari service uninstall` 이 서비스·앱·Dock 아이콘·로그인 항목을 지웁니다. 로그는 `~/Library/Logs/agent-run-inspector.log` 입니다.
 
 ### The menu bar
 
@@ -126,7 +129,8 @@ Orca 안에서는 주소가 Orca 브라우저 새 탭으로 열립니다(`orca t
 - 서버는 `127.0.0.1` 에서만 듣습니다.
 - 실행마다 무작위 토큰을 만듭니다. 첫 주소에 한 번 담기고, 이후 HttpOnly·SameSite=Strict 쿠키로 바뀌며 주소창에서 사라집니다. 쿠키 없는 요청은 401 입니다. 예외는 웹 앱 manifest 와 아이콘뿐입니다(브라우저가 쿠키 없이 가져가며, 기록에 관한 내용은 없습니다). Host·Origin 헤더도 검사합니다.
 - 서비스(`ari service install`)는 대신 토큰 하나를 `~/.config/agent-run-inspector/service.json`(본인만 읽기 가능)에 두고, 쿠키는 1년 유지됩니다. 토큰은 LaunchAgent 파일·프로세스 인자·로그 어디에도 남지 않습니다. `ari service uninstall` 이 지우고, 다시 설치하면 그대로 씁니다.
-- 외부 요청은 업데이트 확인뿐입니다. CLI 는 하루에 한 번 GitHub(`api.github.com`, 이 프로젝트의 최신 릴리스)에 묻고, 더 새 버전이 있으면 터미널에 한 줄 알려 줍니다. Mac 앱은 6시간마다 같은 것을 묻고, 새 버전을 제안하기 전에 npm(`registry.npmjs.org`)에 그 버전 패키지가 있는지 확인합니다. 사용자나 기록에 관한 정보는 보내지 않습니다. CLI 확인은 `--no-update-check` 나 `ARI_NO_UPDATE_CHECK=1` 로 끌 수 있습니다(`CI`·`NO_UPDATE_NOTIFIER` 가 있으면 저절로 꺼짐). 스크립트·아이콘은 패키지 안에 있고 글꼴은 시스템 글꼴을 씁니다: CDN·웹 글꼴·텔레메트리 없음.
+- Home 의 CPU·메모리·부하는 이 컴퓨터 안에서 읽고(Node 의 `os` 모듈, macOS 메모리는 `sysctl kern.memorystatus_level`) 밖으로 보내지 않습니다.
+- 외부 요청은 업데이트 확인뿐입니다. CLI 는 한 시간에 한 번 GitHub(`api.github.com`, 이 프로젝트의 최신 릴리스)에 묻고, 더 새 버전이 있으면 터미널에 한 줄 알려 줍니다. Mac 앱도 한 시간마다 같은 것을 묻고, 새 버전을 제안하기 전에 npm(`registry.npmjs.org`)에 그 버전 패키지가 있는지 확인합니다. 사용자나 기록에 관한 정보는 보내지 않습니다. CLI 확인은 `--no-update-check` 나 `ARI_NO_UPDATE_CHECK=1` 로 끌 수 있습니다(`CI`·`NO_UPDATE_NOTIFIER` 가 있으면 저절로 꺼짐). 스크립트·아이콘은 패키지 안에 있고 글꼴은 시스템 글꼴을 씁니다: CDN·웹 글꼴·텔레메트리 없음.
 - 업데이트는 Mac 앱에서 Update 를 눌렀을 때만 설치됩니다: `npm i -g agent-run-inspector`(최신 릴리스, 아직 릴리스 안 된 작업은 아님) 와 `ari service install` 을 실행하고, 결과를 `~/Library/Logs/agent-run-inspector-update.log` 에 남깁니다.
 - 보안 문제를 찾았다면 [SECURITY.md](SECURITY.md) 를 봐 주세요.
 - 읽기 전용: 기록 파일을 쓰거나 지우지 않습니다. 화면은 파일 경로를 보내지 않고, 파일은 불투명 id 로만 찾으며 알려진 기록 폴더 안이어야 합니다.

@@ -17,6 +17,12 @@ const PROMPT_START = 'You are working inside Orca'; // the prompt opens the mess
 const HELPER_START = 'Generate a short git branch name'; // Orca's one-shot helper that names a worker's branch
 const TASK_LINE = /Your task ID is:\s*(task_[0-9a-z]+)/;
 const DISPATCH_FLAG = /--dispatch-id\s+(ctx_[0-9a-z]+)/;
+// The bot sends more work to its worker (a Bash command of its own), and Orca tells it when a worker reports
+// (a payload in the message that wakes it): both say this session coordinates that worker, also when the
+// bot cut the worker-start output down to nothing (`| tail -1`). Weaker than a worker-start: another bot can
+// send to a worker too (a review bot sending fixes), so they never take a worker from the session that started it.
+const SEND_TO = /\borchestration\s+send\b[^\n]*?--to\s+["']?dispatch:(ctx_[0-9a-z]+)/g;
+const PAYLOAD = /\[Payload: \{"taskId":"(task_[0-9a-z]+)","dispatchId":"(ctx_[0-9a-z]+)"/g;
 const flag = (name) => new RegExp(`--${name}\\s+(?:"([^"]+)"|'([^']+)'|(\\S+))`);
 const NAME_FLAG = flag('name');
 const TITLE_FLAG = flag('task-title');
@@ -58,18 +64,30 @@ export class OrcaDispatches {
     this.seen = new Set(); // every dispatch and task id already keyed: one worker printed both ways is one worker
   }
 
+  // one worker, known by these ids (dispatch first, then task when known): keyed once, by task id when there is one
+  #add(ids, call) {
+    if (ids.some((id) => this.seen.has(id))) { ids.forEach((id) => this.seen.add(id)); return; }
+    ids.forEach((id) => this.seen.add(id));
+    this.tasks.set(ids[1] ?? ids[0], call);
+  }
+
   onAssistant(rec, ts, line) {
     const content = rec.message?.content;
     if (!Array.isArray(content)) return;
     for (const b of content) {
       const cmd = b?.type === 'tool_use' && b.name === 'Bash' ? b.input?.command : undefined;
-      if (typeof cmd !== 'string' || !WORKER_START.test(cmd)) continue;
-      this.calls.set(b.id, { name: valueOf(NAME_FLAG.exec(cmd)), task: valueOf(TITLE_FLAG.exec(cmd)), start: ts ?? 0, line });
+      if (typeof cmd !== 'string') continue;
+      if (WORKER_START.test(cmd)) this.calls.set(b.id, { name: valueOf(NAME_FLAG.exec(cmd)), task: valueOf(TITLE_FLAG.exec(cmd)), start: ts ?? 0, line });
+      for (const m of cmd.matchAll(SEND_TO)) this.#add([m[1]], { start: ts ?? 0, line, weak: true });
     }
   }
 
-  onUser(rec) {
+  onUser(rec, ts = null, line = 0) {
     const content = rec.message?.content;
+    // Orca's own message (not a tool result): a worker reported
+    for (const b of typeof content === 'string' ? [content] : Array.isArray(content) ? content.filter((x) => x?.type === 'text').map((x) => x.text) : []) {
+      if (typeof b === 'string') for (const m of b.matchAll(PAYLOAD)) this.#add([m[2], m[1]], { start: ts ?? 0, line, weak: true });
+    }
     if (!this.calls.size || !Array.isArray(content)) return;
     for (const b of content) {
       const call = b?.type === 'tool_result' ? this.calls.get(b.tool_use_id) : undefined;
@@ -78,21 +96,19 @@ export class OrcaDispatches {
       for (const m of textOf(b.content).matchAll(DISPATCHED)) {
         // no --name: the worker's own title names it, else its workspace folder (see agents.js)
         const folder = m[3]?.split(/[\\/]/).filter(Boolean).at(-1);
-        const ids = m[2] ? [m[1], m[2]] : [m[1]];
-        if (ids.some((id) => this.seen.has(id))) { ids.forEach((id) => this.seen.add(id)); continue; }
-        ids.forEach((id) => this.seen.add(id));
-        this.tasks.set(m[2] ?? m[1], { ...call, ...(folder ? { folder } : {}) });
+        this.#add(m[2] ? [m[1], m[2]] : [m[1]], { ...call, ...(folder ? { folder } : {}) });
       }
     }
   }
 }
 
-/** Every dispatch id an Orca worker's file was given: the bot can send more work to a running worker. */
-// ponytail: a plain text search; a worker quoting another worker's `--dispatch-id` would take that id too.
-export const dispatchIdsIn = (text) => [...new Set([...text.matchAll(/--dispatch-id\s+(ctx_[0-9a-z]+)/g)].map((m) => m[1]))];
+/** Every dispatch and task id an Orca worker's file was given: each piece of work the bot sends a running
+ *  worker comes with a new pair. */
+// ponytail: a plain text search; a worker quoting another worker's ids would take them too.
+export const workerIdsIn = (text) => [...new Set([...text.matchAll(/--dispatch-id\s+(ctx_[0-9a-z]+)|Your task ID is:\s*(task_[0-9a-z]+)/g)].map((m) => m[1] ?? m[2]))];
 
 /** Raw-byte prefilter for lines worth parsing with OrcaDispatches. */
-export const DISPATCH_MARKS = [Buffer.from('worker-start'), Buffer.from('dispatchId=ctx_')];
+export const DISPATCH_MARKS = ['worker-start', 'dispatchId=ctx_', 'dispatch:ctx_', '[Payload: {'].map((s) => Buffer.from(s));
 export const WORKER_MARKS = [Buffer.from(WORKER_PROMPT), Buffer.from(HELPER_START)];
 /** Worker files are started by Orca, not the claude CLI: their head says so (prefilter for a wider read). */
 export const WORKER_HEAD_MARKS = ['"entrypoint":"orca"', '"entrypoint":"sdk-cli"'].map((s) => Buffer.from(s));

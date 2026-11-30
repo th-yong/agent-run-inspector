@@ -1,7 +1,7 @@
 import { providerOf } from '../../model/provider.js';
 import { ClaudeCodeSession } from './index.js';
 import { AGENT_TOOLS } from './tools.js';
-import { OrcaDispatches, dispatchIdsIn } from './orca.js';
+import { OrcaDispatches, workerIdsIn } from './orca.js';
 import { MSG } from '../../strings.js';
 
 const RECENT_MS = 10 * 60 * 1000;
@@ -73,7 +73,7 @@ export class AgentCollector {
     }
     const content = rec.message?.content;
     const known = this.orca.tasks.size;
-    this.orca.onUser(rec);
+    this.orca.onUser(rec, ts);
     for (const c of [...this.orca.tasks.values()].slice(known)) c.seq ??= this.ctx.nextSeq();
     // teammate messages relayed to the lead: "<name> has shut down." / the teammate approving its shutdown
     if (typeof content === 'string' && content.includes('teammate-message')) {
@@ -173,6 +173,7 @@ export class AgentCollector {
       // another id of a worker that has its own card (printed both ways, or the task given out again): no second card
       const found = lookup?.find(undefined, task);
       if (found && found.agentId !== task) continue;
+      if (c.weak && !found?.mate) continue; // only sent to or heard from: someone else's worker, or none we can see
       out.push(this.#mateSpan(task, c, c.name ?? c.folder ?? task, { lookup, now, base, ref: { fileId: this.ctx.fileId, line: c.line }, orca: true }));
     }
     return out;
@@ -255,7 +256,7 @@ export function buildSessionTree({ main, subagents = [], now }) {
     const s = new ClaudeCodeSession({ fileId: f.fileId, sessionId: sid, parentId: spanId, depth, now: clock });
     s.push(f.text);
     const lastLlm = s.llm.lastModel();
-    const aliases = f.aliases ? [...new Set([...f.aliases, ...dispatchIdsIn(f.text)])] : undefined; // an Orca worker's other ids
+    const aliases = f.aliases ? [...new Set([...f.aliases, ...workerIdsIn(f.text)])] : undefined; // an Orca worker's other ids
     const entry = { agentId: f.agentId, ...(aliases ? { aliases } : {}), meta, title: s.title, lastTs: s.lastTs, firstTs: s.firstTs, mtime: f.mtime, model: lastLlm, fileId: f.fileId, ...(f.mate ? { mate: true, turnEnded: s.turnEnded, shutDown: s.shutDown } : {}) };
     lookup.add(entry);
     parsed.push({ f, s, entry, spanId, depth });
