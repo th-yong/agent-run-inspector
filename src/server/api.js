@@ -53,6 +53,16 @@ export function briefAgents(spans) {
   return [...agents.values()].sort((x, y) => x.depth - y.depth || x.start - y.start);
 }
 
+/** A session's newest calls for Home's event stream: what each was, who made it, when. */
+export function recentCalls(spans, max = 12) {
+  const names = new Map(spans.filter((s) => s.kind === 'agent').map((s) => [s.id, s.name]));
+  return spans.filter((s) => (s.kind === 'llm' || s.kind === 'tool') && names.has(s.parentId))
+    .sort((a, b) => b.start - a.start).slice(0, max)
+    .map((s) => ({ id: s.id, kind: s.kind, name: s.name, agentId: s.parentId, agent: names.get(s.parentId), status: s.status, start: s.start, end: s.end ?? null,
+      ...(s.model ? { model: s.model } : {}), ...(s.toolCategory ? { toolCategory: s.toolCategory } : {}), ...(s.toolBrand ? { toolBrand: s.toolBrand } : {}),
+      ...(typeof s.command === 'string' ? { command: s.command.slice(0, 160) } : {}) }));
+}
+
 /**
  * @param {{ index: { list(): object[], open(id: string): object },
  *   roots: { claude?: {path:string, origin?:string}[], codex?: {path:string, origin?:string}[] } }} opts
@@ -92,13 +102,13 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
       const saved = groups.set(await readJson(req, MAX_GROUPS_BODY));
       return saved ? send(res, 200, 'raw', saved) : fail(res, 400, 'bad_request');
     }
-    if (pathname === '/api/system' && req.method === 'GET') return send(res, 200, 'system', await system()); // Home: this machine's load
+    if (pathname === '/api/system' && req.method === 'GET') return send(res, 200, 'system', await system(Number(url.searchParams.get('since')) || 0)); // Home: this machine's load
     if (pathname === '/api/live' && req.method === 'GET') { // running sessions with their agents (menu bar)
       const sessions = index.list().filter((x) => x.status === 'running')
-        .map((x) => { const o = openSession(x.id); return o && { ...o.summary, agents: briefAgents(o.spans) }; })
+        .map((x) => { const o = openSession(x.id); return o && { ...o.summary, agents: briefAgents(o.spans), recent: recentCalls(o.spans) }; })
         .filter(Boolean)
         .sort((a, b) => b.lastWrite - a.lastWrite);
-      return send(res, 200, 'sessions', { sessions });
+      return send(res, 200, 'live', { sessions });
     }
     if (pathname !== '/api/roots' && pathname !== '/api/sessions' && !pathname.startsWith('/api/sessions/')) return false;
     if (req.method !== 'GET' && req.method !== 'HEAD') {

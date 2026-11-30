@@ -1,0 +1,67 @@
+// Home screen logic (made-up data): which agents a lane draws, calls per minute, the system sampler's
+// history, and a session's recent calls for the event stream.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { laneOf, callsPerMin } from '../web/home.js';
+import { createSystemSampler, HISTORY_MS } from '../src/server/system.js';
+import { recentCalls, briefAgents } from '../src/server/api.js';
+
+const ag = (id, depth, status, extra = {}) => ({ id, name: id, depth, status, start: 0, end: status === 'running' ? null : 10, calls: 0, parentId: null, ...extra });
+
+test('laneOf: working agents first (capped), then the latest finished ones; a sub-agent hangs from its shown parent', () => {
+  const session = { agents: [
+    ag('root', 0, 'running'),
+    ag('w1', 1, 'running', { parentId: 'root', nowStart: 5 }),
+    ag('w2', 1, 'running', { parentId: 'root', nowStart: 9 }),
+    ag('sub', 2, 'running', { parentId: 'w1', nowStart: 7 }),
+    ag('lost', 2, 'running', { parentId: 'gone', nowStart: 1 }),
+    ag('d1', 1, 'ok', { end: 50 }), ag('d2', 1, 'error', { end: 80 }), ag('d3', 1, 'ok', { end: 20 }),
+  ] };
+  const l = laneOf(session, 3, 2);
+  assert.equal(l.root.id, 'root');
+  assert.deepEqual(l.nodes.map((n) => [n.id, n.from, n.col]), [['w2', 'root', 1], ['sub', 'w1', 2], ['w1', 'root', 1], ['d2', 'root', 1], ['d1', 'root', 1]]);
+  assert.deepEqual([l.more, l.done], [1, 1]);
+});
+
+test('callsPerMin counts only calls made since the last look; a newly seen agent brings no past', () => {
+  const seen = new Map();
+  const s = (calls) => [{ agents: [{ id: 'a', calls }] }];
+  assert.equal(callsPerMin(s(500), seen, 3000), 0, 'first look: nothing to compare');
+  assert.equal(callsPerMin(s(503), seen, 3000), 60);
+  assert.equal(callsPerMin([{ agents: [{ id: 'a', calls: 503 }, { id: 'b', calls: 9000 }] }], seen, 3000), 0, 'a new agent is not a spike');
+  assert.equal(callsPerMin(s(400), seen, 3000), 0, 'never negative');
+});
+
+test('system sampler: CPU from the change between samples, history for the last 15 minutes after `since`', async () => {
+  let busy = 0;
+  let t = 1_000_000;
+  const cpus = () => [{ times: { user: busy, nice: 0, sys: 0, idle: 1000 - busy + t, irq: 0 } }];
+  const sample = createSystemSampler({ cpus, memUsed: async () => 0.4, clock: () => t });
+  const a = await sample();
+  assert.equal(a.cpu, null, 'no earlier sample yet');
+  assert.deepEqual(a.history, []);
+  busy = 300; t += 1000; // 300 busy, 700 idle
+  const b = await sample();
+  assert.ok(Math.abs(b.cpu - 0.3) < 1e-9);
+  assert.equal(b.mem.used, 0.4);
+  t += 1000;
+  const c = await sample(b.t);
+  assert.deepEqual(c.history.map((h) => h.t), [c.t], 'only what is newer than `since`');
+  t += HISTORY_MS + 1;
+  const d = await sample();
+  assert.deepEqual(d.history.map((h) => h.t), [d.t], 'older than 15 minutes is dropped');
+});
+
+test('recentCalls: newest calls first with their agent; briefAgents carries parent and model', () => {
+  const spans = [
+    { id: 'r', kind: 'agent', name: 'Orchestrator', depth: 0, status: 'running', start: 0 },
+    { id: 'w', kind: 'agent', name: 'tests', parentId: 'r', depth: 1, status: 'running', start: 1, model: 'claude-x' },
+    { id: 'c1', kind: 'llm', parentId: 'r', name: 'claude-x', model: 'claude-x', status: 'ok', start: 2, end: 3 },
+    { id: 'c2', kind: 'tool', parentId: 'w', name: 'Bash', command: 'npm test', toolCategory: 'shell', status: 'running', start: 5 },
+    { id: 'x', kind: 'tool', parentId: 'nobody', name: 'Read', status: 'ok', start: 9 },
+  ];
+  assert.deepEqual(recentCalls(spans).map((c) => [c.id, c.agent, c.end]), [['c2', 'tests', null], ['c1', 'Orchestrator', 3]]);
+  assert.equal(recentCalls(spans)[0].command, 'npm test');
+  const w = briefAgents(spans).find((a) => a.id === 'w');
+  assert.deepEqual([w.parentId, w.model], ['r', 'claude-x']);
+});

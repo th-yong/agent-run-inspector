@@ -5,13 +5,16 @@ export const S = {
   live: { connected: 'Live · 127.0.0.1', connecting: 'Connecting…', reconnecting: 'Disconnected · reconnecting…', retry: 'Reconnect' },
   home: {
     row: 'Home', rowTip: 'This machine and everything running now',
-    cpu: 'CPU', memory: 'Memory', load: 'Load', live: 'Agents at work',
+    cpu: 'CPU', memory: 'Memory', load: 'Load', live: 'Agents at work', callsMin: 'calls/min',
     cores: (n) => `${n} cores`, memOf: (gb) => `in use · ${gb} GB`, loadAvg: (a, b) => `5m ${a} · 15m ${b}`,
     agentsUnit: ' working', liveSub: (n, r) => `${n} ${n === 1 ? 'session' : 'sessions'} · ${r} calls/min`,
     flow: 'Live flow', flowCount: (n) => (n ? `${n} running` : ''),
     thinking: 'Thinking', idle: 'Waiting for its agents',
     rootMeta: (n, t) => `${n} ${n === 1 ? 'agent' : 'agents'} · ${t}`,
-    done: (n) => `✓ ${n} done`, more: (n) => `+${n} more working`,
+    done: (n) => `+${n} more done`, more: (n) => `+${n} more working`,
+    ended: { ok: '✓ Done', error: '▲ Failed', cancelled: 'Stopped', unknown: 'Ended' },
+    events: 'Event stream', eventsNone: 'Calls show up here as agents work.', perMin: (n) => `${n}/min`,
+    model: 'Model', at: (t, v) => `${t} · ${v}`, ago: (m) => (m ? `-${m}m` : 'now'),
     nothing: 'Nothing is running right now.', nothingHint: 'Start Claude Code or Codex: its agents show up here as they work.',
   },
   mini: {

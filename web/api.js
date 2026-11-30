@@ -27,7 +27,7 @@ export const fetchSessions = async () => (await getJson('/api/sessions')).sessio
 export const fetchRoots = async () => (await getJson('/api/roots')).roots;
 export const fetchMeta = () => getJson('/api/meta');
 export const fetchLive = async () => (await getJson('/api/live')).sessions;
-export const fetchSystem = () => getJson('/api/system');
+export const fetchSystem = (since = 0) => getJson(`/api/system?since=${since}`);
 export const fetchSession = (id) => getJson(`/api/sessions/${encodeURIComponent(id)}`);
 export const fetchSpanDetail = (spanId, sessionId) =>
   getJson(`/api/spans/${encodeURIComponent(spanId)}/detail${sessionId ? `?session=${encodeURIComponent(sessionId)}` : ''}`);

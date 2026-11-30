@@ -3,14 +3,15 @@
 // while they work. Polled only while Home is on screen and the page is visible.
 import { S } from './strings.js';
 import { fmtDuration } from './format.js';
-import { providerTile } from './card.js';
+import { providerTile, iconNode, callIcon, toolLabel } from './card.js';
 import { nowOf } from './mini.js';
 
 const LIVE_MS = 3000;
 const SYS_MS = 2000;
-const HISTORY = 45; // CPU samples in the sparkline (~90 s)
 const SHOWN = 6; // working agents drawn per session; the rest are counted
+const SHOWN_DONE = 4; // finished agents drawn per session, latest first
 const SPARKS_MAX = 12;
+const EVENTS = 40; // rows in the event stream
 const SVG = 'http://www.w3.org/2000/svg';
 const reduceMotion = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -26,79 +27,204 @@ const svgEl = (tag, attrs = {}) => {
   return e;
 };
 
-/** One session's flow: its main agent, the working agents in two columns (depth 1, deeper) with the
- *  node each hangs from, and how many finished or did not fit. */
-export function laneOf(session, max = SHOWN) {
+/** One session's flow: its main agent, then its agents in two columns (depth 1, deeper), each with the
+ *  node it hangs from: the working ones (up to `max`), then the latest finished ones (up to `maxDone`), dimmed.
+ *  `done` / `more` count the finished and working ones that did not fit. */
+export function laneOf(session, max = SHOWN, maxDone = SHOWN_DONE) {
   const agents = session.agents ?? [];
   const root = agents.find((a) => a.depth === 0) ?? null;
   const kids = agents.filter((a) => a.depth > 0);
   const running = kids.filter((a) => a.status === 'running').sort((a, b) => (b.nowStart || b.start) - (a.nowStart || a.start));
-  const shown = running.slice(0, max);
+  const finished = kids.filter((a) => a.status !== 'running').sort((a, b) => (b.end ?? b.start) - (a.end ?? a.start));
+  const shown = [...running.slice(0, max), ...finished.slice(0, maxDone)];
   const ids = new Set(shown.map((a) => a.id));
-  const nodes = shown.map((a) => ({ ...a, from: a.parentId && ids.has(a.parentId) ? a.parentId : root?.id ?? null, col: a.depth > 1 && a.parentId && ids.has(a.parentId) ? 2 : 1 }));
-  return { root, nodes, done: kids.length - running.length, more: running.length - shown.length };
+  const hangs = (a) => a.depth > 1 && a.parentId && ids.has(a.parentId);
+  const nodes = shown.map((a) => ({ ...a, from: hangs(a) ? a.parentId : root?.id ?? null, col: hangs(a) ? 2 : 1 }));
+  return { root, nodes, done: Math.max(0, finished.length - maxDone), more: Math.max(0, running.length - max) };
 }
 
-/** Calls per minute from two totals `dt` ms apart; a session that left the list is not negative work. */
-export const ratePerMin = (prev, next, dt) => (dt > 0 ? Math.max(0, ((next - prev) / dt) * 60000) : 0);
+/** Calls per minute: the calls each agent made since the last look (`seen`: agent id -> calls then), over `dt` ms.
+ *  An agent seen for the first time brings its whole past, so it counts from the next look. Updates `seen`. */
+export function callsPerMin(sessions, seen, dt) {
+  let n = 0;
+  const now = new Map();
+  for (const s of sessions) for (const a of s.agents ?? []) {
+    const c = a.calls ?? 0;
+    if (seen.has(a.id)) n += Math.max(0, c - seen.get(a.id));
+    now.set(a.id, c);
+  }
+  seen.clear();
+  for (const [k, v] of now) seen.set(k, v);
+  return dt > 0 ? (n / dt) * 60000 : 0;
+}
 
 const pct = (v) => (v == null ? '—' : String(Math.round(v * 100)));
+const WINDOW = 15 * 60 * 1000; // the charts show the last 15 minutes
+const clockOf = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 
-function tile(key) {
+// Kept for the page's life, so Home picks up where it left off (the server keeps the system's last 15 min too).
+const sysHist = []; // { t, cpu, mem, load }
+const actHist = []; // { t, rate, working }
+const trim = (arr, now) => { while (arr.length && arr[0].t < now - WINDOW) arr.shift(); };
+
+/** A chart of one value over the last 15 minutes: area and line, grid at quarters, a time axis, and a
+ *  readout of the nearest sample under the pointer. */
+function createChart({ cls, fmt }) {
+  const W = 300;
+  const H = 70;
+  const box = el('div', `h-chart ${cls}`);
+  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+  for (const y of [0.25, 0.5, 0.75]) svg.append(svgEl('line', { class: 'h-grid', x1: 0, x2: W, y1: H * y, y2: H * y }));
+  const area = svgEl('path', { class: 'h-area' });
+  const line = svgEl('path', { class: 'h-line' });
+  svg.append(area, line);
+  const top = el('span', 'h-ylab num');
+  const cursor = el('i', 'h-cursor');
+  const dot = el('i', 'h-cdot');
+  const axis = el('div', 'h-axis num');
+  for (const m of [15, 10, 5, 0]) axis.append(el('span', '', S.home.ago(m)));
+  box.append(svg, top, cursor, dot);
+  const wrap = el('div', 'h-chart-wrap');
+  wrap.append(box, axis);
+  let pts = [];
+  let max = 1;
+  let onHover = () => {};
+  const xOf = (t, now) => ((t - (now - WINDOW)) / WINDOW) * W;
+  box.addEventListener('pointermove', (e) => {
+    if (!pts.length) return;
+    const r = box.getBoundingClientRect();
+    const fx = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    const now = Date.now();
+    const t = now - WINDOW + fx * WINDOW;
+    let best = pts[0];
+    for (const p of pts) if (Math.abs(p.t - t) < Math.abs(best.t - t)) best = p;
+    const x = xOf(best.t, now) / W;
+    const y = 1 - Math.min(1, best.v / max);
+    cursor.style.left = dot.style.left = `${(x * 100).toFixed(2)}%`;
+    dot.style.top = `${(y * 100).toFixed(2)}%`;
+    box.classList.add('hover');
+    onHover(S.home.at(clockOf(best.t), fmt(best.v)));
+  });
+  box.addEventListener('pointerleave', () => { box.classList.remove('hover'); onHover(null); });
+  return {
+    el: wrap,
+    hover(fn) { onHover = fn; },
+    update(points, now, top_) {
+      pts = points.filter((p) => p.v != null && p.t >= now - WINDOW);
+      max = top_;
+      top.textContent = fmt(top_);
+      if (!pts.length) { line.setAttribute('d', ''); area.setAttribute('d', ''); return; }
+      const xy = pts.map((p) => [xOf(p.t, now), H - Math.min(1, p.v / max) * (H - 2)]);
+      const d = xy.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ');
+      line.setAttribute('d', d);
+      area.setAttribute('d', `${d} L${xy.at(-1)[0].toFixed(1)} ${H} L${xy[0][0].toFixed(1)} ${H} Z`);
+    },
+  };
+}
+
+function tile(key, chart) {
   const t = el('div', 'h-tile');
-  const k = el('div', 'h-tile-k', key);
+  const head = el('div', 'h-tile-h');
   const v = el('div', 'h-tile-v num');
+  head.append(el('span', 'h-tile-k', key), v);
   const sub = el('div', 'h-tile-sub num');
-  t.append(k, v, sub);
-  return { el: t, v, sub };
+  t.append(head, chart.el, sub);
+  let text = '';
+  chart.hover((h) => { sub.textContent = h ?? text; sub.classList.toggle('hot', Boolean(h)); });
+  return { el: t, v, setSub(x) { text = x; if (!sub.classList.contains('hot')) sub.textContent = x; } };
 }
 
 function createHud() {
   const box = el('div', 'h-hud');
-  const cpu = tile(S.home.cpu);
-  const spark = svgEl('svg', { class: 'h-spark', viewBox: `0 0 ${HISTORY - 1} 30`, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
-  const area = svgEl('polygon', { class: 'h-spark-area' });
-  const line = svgEl('polyline', { class: 'h-spark-line' });
-  spark.append(area, line);
-  cpu.el.append(spark);
-  const mem = tile(S.home.memory);
-  const bar = el('div', 'h-bar');
-  const fill = el('i');
-  bar.append(fill);
-  mem.el.insertBefore(bar, mem.sub);
-  const load = tile(S.home.load);
-  const gauge = svgEl('svg', { class: 'h-gauge', viewBox: '0 0 44 44', 'aria-hidden': 'true' });
-  const C = 2 * Math.PI * 18;
-  const arc = svgEl('circle', { class: 'h-gauge-v', cx: 22, cy: 22, r: 18, 'stroke-dasharray': `0 ${C}`, transform: 'rotate(-90 22 22)' });
-  gauge.append(svgEl('circle', { class: 'h-gauge-bg', cx: 22, cy: 22, r: 18 }), arc);
-  load.el.append(gauge);
-  const live = tile(S.home.live);
-  box.append(cpu.el, mem.el, load.el, live.el);
-  const hist = [];
+  const charts = {
+    cpu: createChart({ cls: 'c-cpu', fmt: (v) => `${Math.round(v * 100)}%` }),
+    mem: createChart({ cls: 'c-mem', fmt: (v) => `${Math.round(v * 100)}%` }),
+    load: createChart({ cls: 'c-load', fmt: (v) => v.toFixed(1) }),
+    act: createChart({ cls: 'c-act', fmt: (v) => S.home.perMin(Math.round(v)) }),
+  };
+  const cpu = tile(S.home.cpu, charts.cpu);
+  const mem = tile(S.home.memory, charts.mem);
+  const load = tile(S.home.load, charts.load);
+  const act = tile(S.home.live, charts.act);
+  box.append(cpu.el, mem.el, load.el, act.el);
   return {
     el: box,
     system(s) {
-      if (s.cpu != null) hist.push(s.cpu);
-      while (hist.length > HISTORY) hist.shift();
+      const now = Date.now();
       cpu.v.replaceChildren(pct(s.cpu), el('span', 'h-tile-u', '%'));
-      cpu.sub.textContent = S.home.cores(s.cores);
-      const pts = hist.map((v, i) => `${i + HISTORY - hist.length},${(30 - v * 28).toFixed(1)}`);
-      line.setAttribute('points', pts.join(' '));
-      area.setAttribute('points', pts.length ? `${HISTORY - hist.length},30 ${pts.join(' ')} ${HISTORY - 1},30` : '');
-      const gb = s.mem.total / 2 ** 30;
+      cpu.setSub(S.home.cores(s.cores));
       mem.v.replaceChildren(pct(s.mem.used), el('span', 'h-tile-u', '%'));
-      mem.sub.textContent = S.home.memOf(Math.round(gb));
-      fill.style.width = `${Math.round((s.mem.used ?? 0) * 100)}%`;
+      mem.setSub(S.home.memOf(Math.round(s.mem.total / 2 ** 30)));
       const [l1, l5, l15] = s.load;
       load.v.replaceChildren(l1.toFixed(1));
-      load.sub.textContent = S.home.loadAvg(l5.toFixed(1), l15.toFixed(1));
-      const busy = Math.min(1, l1 / Math.max(1, s.cores));
-      arc.setAttribute('stroke-dasharray', `${(busy * C).toFixed(1)} ${C.toFixed(1)}`);
-      load.el.classList.toggle('hot', busy > 0.85);
+      load.setSub(S.home.loadAvg(l5.toFixed(1), l15.toFixed(1)));
+      load.el.classList.toggle('hot', l1 > s.cores * 0.85);
+      charts.cpu.update(sysHist.map((h) => ({ t: h.t, v: h.cpu })), now, 1);
+      charts.mem.update(sysHist.map((h) => ({ t: h.t, v: h.mem })), now, 1);
+      const peak = Math.max(...sysHist.map((h) => h.load), 0);
+      charts.load.update(sysHist.map((h) => ({ t: h.t, v: h.load })), now, Math.max(s.cores, Math.ceil(peak)));
     },
     live({ sessions, agents, rate }) {
-      live.v.replaceChildren(String(agents), el('span', 'h-tile-u', S.home.agentsUnit));
-      live.sub.textContent = S.home.liveSub(sessions, Math.round(rate));
+      const now = Date.now();
+      act.v.replaceChildren(String(agents), el('span', 'h-tile-u', S.home.agentsUnit));
+      act.setSub(S.home.liveSub(sessions, Math.round(rate)));
+      const peak = Math.max(...actHist.map((h) => h.rate), 0);
+      charts.act.update(actHist.map((h) => ({ t: h.t, v: h.rate })), now, Math.max(10, Math.ceil((peak * 1.2) / 10) * 10));
+    },
+  };
+}
+
+/** Every running session's newest calls, newest first, as they come in. */
+function createStream() {
+  const box = el('section', 'h-stream');
+  const head = el('div', 'h-flow-head');
+  const count = el('span', 'h-flow-live num');
+  head.append(el('span', 'h-tile-k', S.home.events), count);
+  const list = el('div', 'h-ev-list');
+  box.append(head, list);
+  const rows = new Map();
+  let first = true;
+  return {
+    el: box,
+    update(sessions) {
+      const now = Date.now();
+      const all = [];
+      for (const s of sessions) {
+        const root = (s.agents ?? []).find((a) => a.depth === 0);
+        for (const e of s.recent ?? []) all.push({ ...e, sid: s.id, who: e.agentId === root?.id ? (s.bot ? `${S.list.bot} · ${s.bot}` : rootTitle(s)) : e.agent, role: e.agentId === root?.id ? (s.bot ? 'bot' : 'root') : 'agent' });
+      }
+      all.sort((a, b) => b.start - a.start);
+      const shown = all.slice(0, EVENTS);
+      const keep = new Set();
+      const order = [];
+      for (const e of shown) {
+        let r = rows.get(e.id);
+        if (!r) {
+          const b = el('button', `h-ev${first ? '' : ' new'}`);
+          b.type = 'button';
+          b.dataset.sid = e.sid;
+          b.dataset.aid = e.agentId;
+          const ico = el('span', 'h-ev-i');
+          ico.append(iconNode(callIcon(e)));
+          const who = el('span', `h-ev-who ${e.role}`, e.who);
+          const what = el('span', 'h-ev-what', e.kind === 'llm' ? S.home.model : toolLabel(e));
+          const t = el('span', 'h-ev-t num', clockOf(e.start));
+          const dur = el('span', 'h-ev-d num');
+          b.append(t, ico, who, what, dur);
+          r = { el: b, dur };
+          rows.set(e.id, r);
+        }
+        r.dur.replaceChildren(e.end ? document.createTextNode(fmtDuration(e.end - e.start)) : el('span', 'dot pulse'));
+        r.el.classList.toggle('err', e.status === 'error');
+        keep.add(e.id);
+        order.push(r.el);
+      }
+      for (const [id, r] of rows) if (!keep.has(id)) { r.el.remove(); rows.delete(id); }
+      if (!order.length) list.replaceChildren(el('div', 'h-ev-none', S.home.eventsNone));
+      else if (order.some((x, i) => list.children[i] !== x) || list.children.length !== order.length) list.replaceChildren(...order);
+      const minute = all.filter((e) => e.start > now - 60000).length;
+      count.textContent = S.home.perMin(minute);
+      first = false;
     },
   };
 }
@@ -109,6 +235,7 @@ function rootTitle(s) {
 
 function nowText(a, now) {
   if (!a) return '';
+  if (a.status !== 'running') return `${S.home.ended[a.status] ?? S.home.ended.ok}${a.end ? ` · ${fmtDuration(a.end - a.start)}` : ''}`;
   if (a.now) return `${a.now}${a.nowStart ? ` · ${fmtDuration(now - a.nowStart)}` : ''}`;
   return S.home.thinking;
 }
@@ -121,7 +248,10 @@ export function createHome({ onOpen, fetchLive, fetchSystem }) {
   head.append(el('span', 'h-tile-k', S.home.flow), el('span', 'h-flow-live num'));
   const lanesBox = el('div', 'h-lanes');
   flow.append(head, lanesBox);
-  root.append(hud.el, flow);
+  const stream = createStream();
+  const body = el('div', 'h-body');
+  body.append(flow, stream.el);
+  root.append(hud.el, body);
   root.addEventListener('click', (e) => {
     const n = e.target.closest('[data-sid]');
     if (n) onOpen(n.dataset.sid, n.dataset.aid || null);
@@ -130,7 +260,8 @@ export function createHome({ onOpen, fetchLive, fetchSystem }) {
   const lanes = new Map(); // session id -> { el, svg, rootBtn, cols, chips: Map, lane }
   const lastCalls = new Map(); // agent id -> calls seen
   let sparks = 0;
-  let prevTotal = null;
+  let prevT = 0;
+  const seenCalls = new Map(); // agent id -> calls at the last look (calls/min)
   let rate = 0;
   let timers = [];
   let alive = true;
@@ -189,7 +320,6 @@ export function createHome({ onOpen, fetchLive, fetchSystem }) {
     const now = Date.now();
     const order = [];
     let agents = 0;
-    let total = 0;
     for (const s of sessions) {
       const model = laneOf(s);
       const l = laneFor(s);
@@ -209,6 +339,8 @@ export function createHome({ onOpen, fetchLive, fetchSystem }) {
       for (const a of model.nodes) {
         const c = chipFor(l, a, s.id);
         c.now.textContent = nowText(a, now);
+        c.el.classList.toggle('off', a.status !== 'running');
+        c.el.classList.toggle('failed', a.status === 'error');
         cols[a.col - 1].push(c.el);
         keep.add(a.id);
       }
@@ -225,15 +357,12 @@ export function createHome({ onOpen, fetchLive, fetchSystem }) {
       place(l.cols[1], cols[1]);
       l.el.classList.toggle('solo', !cols[0].length && !tail.length);
       order.push(l.el);
-      for (const a of s.agents ?? []) {
-        if (a.status === 'running') agents += 1;
-        total += a.calls ?? 0;
-      }
+      for (const a of s.agents ?? []) if (a.status === 'running') agents += 1;
     }
     for (const [id, l] of lanes) if (!sessions.some((s) => s.id === id)) { l.el.remove(); lanes.delete(id); }
     if (!sessions.length) lanesBox.replaceChildren(emptyNote());
     else place(lanesBox, order);
-    return { agents, total };
+    return { agents };
   }
 
   function emptyNote() {
@@ -255,7 +384,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem }) {
       const from = (a) => (a.from && a.from !== l.model.root?.id ? l.chips.get(a.from)?.el : l.rootBtn) ?? l.rootBtn;
       for (const a of l.model.nodes) {
         const c = l.chips.get(a.id);
-        if (c) paths.push({ id: a.id, a: at(from(a), 'r'), b: at(c.el, 'l'), run: true });
+        if (c) paths.push({ id: a.id, a: at(from(a), 'r'), b: at(c.el, 'l'), run: a.status === 'running' });
       }
       for (const n of l.cols[0].querySelectorAll('.h-done-chip, .h-more')) paths.push({ id: `~${n.className}`, a: at(l.rootBtn, 'r'), b: at(n, 'l'), run: false });
       const keep = new Set();
@@ -311,10 +440,16 @@ export function createHome({ onOpen, fetchLive, fetchSystem }) {
       const sessions = await fetchLive();
       if (!alive) return;
       const t = Date.now();
-      const { agents, total } = paintLive(sessions);
-      if (prevTotal) rate = rate * 0.5 + ratePerMin(prevTotal.total, total, t - prevTotal.t) * 0.5;
-      prevTotal = { total, t };
+      const { agents } = paintLive(sessions);
+      const r = callsPerMin(sessions, seenCalls, prevT ? t - prevT : 0);
+      if (prevT) {
+        rate = rate * 0.5 + r * 0.5;
+        actHist.push({ t, rate, working: agents });
+        trim(actHist, t);
+      }
+      prevT = t;
       hud.live({ sessions: sessions.length, agents, rate });
+      stream.update(sessions);
       head.lastChild.textContent = S.home.flowCount(sessions.length);
       requestAnimationFrame(() => { drawWires(); sparkle(sessions); });
     } catch { /* offline: the next poll tries again */ }
@@ -322,8 +457,11 @@ export function createHome({ onOpen, fetchLive, fetchSystem }) {
   async function pollSystem() {
     if (document.hidden) return;
     try {
-      const s = await fetchSystem();
-      if (alive) hud.system(s);
+      const s = await fetchSystem(sysHist.at(-1)?.t ?? 0);
+      if (!alive) return;
+      sysHist.push(...s.history);
+      trim(sysHist, s.t);
+      hud.system(s);
     } catch { /* next poll */ }
   }
 
