@@ -11,7 +11,7 @@ import { startMini } from './mini.js';
 import { createHome } from './home.js';
 import { mountListResize } from './list-resize.js';
 import { createGroupPicker, getGroups, loadGroups, onGroups } from './groups.js';
-import { createHostBanner, hostTip, loadHosts, offline, onHosts } from './hosts.js';
+import { createHostBanner, getHosts, hostTip, loadHosts, offline, onHosts } from './hosts.js';
 
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
@@ -130,7 +130,7 @@ function renderMain() {
       return void main.replaceChildren(emptyBlock(roots));
     }
     // nothing chosen: Home (this machine and everything running)
-    home ??= createHome({ onOpen: openFromHome, fetchLive, fetchSystem });
+    home ??= createHome({ onOpen: openFromHome, fetchLive, fetchSystem, getHosts, onHosts });
     if (main.firstChild !== home.el) main.replaceChildren(home.el);
     return void home.start();
   }

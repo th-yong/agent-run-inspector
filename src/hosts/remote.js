@@ -112,7 +112,26 @@ export function listScript(roots, minutes) {
     parts.push(`cd ${q(`${roots.codex}/sessions`)} 2>/dev/null && find "$PWD" -type f -name '*.jsonl'${age}`);
     parts.push(`[ -f ${q(`${roots.codex}/session_index.jsonl`)} ] && echo ${q(`${roots.codex}/session_index.jsonl`)}`);
   }
-  return `${parts.map((p) => `(${p})`).join('\n')}\ntrue\n`;
+  return `${parts.map((p) => `(${p})`).join('\n')}\n${LOAD_SCRIPT}true\n`;
+}
+
+// The remote's load average, cores and memory in use, read in the same pass (Linux /proc, macOS sysctl).
+const LOAD_SCRIPT = `if [ -r /proc/loadavg ]; then
+  printf '${MARK}load=%s\\n${MARK}cores=%s\\n' "$(cut -d ' ' -f 1-3 /proc/loadavg)" "$(nproc 2>/dev/null || grep -c ^processor /proc/cpuinfo)"
+  awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END{if(t) printf "${MARK}mem=%.3f\\n", 1-a/t}' /proc/meminfo
+else
+  printf '${MARK}load=%s\\n${MARK}cores=%s\\n' "$(sysctl -n vm.loadavg 2>/dev/null | tr -d '{}')" "$(sysctl -n hw.ncpu 2>/dev/null)"
+fi
+`;
+
+/** { load: [1, 5, 15], cores, mem? } from a pass's output, or null. */
+export function parseLoad(out) {
+  const m = parseMarks(out);
+  const load = String(m.load ?? '').trim().split(/\s+/).map(Number);
+  const cores = Number(m.cores);
+  if (load.length < 3 || !load.every(Number.isFinite) || !(cores > 0)) return null;
+  const mem = Number(m.mem);
+  return { load: load.slice(0, 3), cores, ...(Number.isFinite(mem) && mem >= 0 && mem <= 1 ? { mem } : {}) };
 }
 
 /** rsync's -e is split on spaces by rsync itself, so no argument may hold one. */
@@ -184,7 +203,7 @@ export function startSync({ host, target, cache, socketDir, sinceMin, env = proc
   const rsh = rshCommand(ssh, args);
   let state = { status: 'starting' };
   const set = (s) => { state = { ...s, at: Date.now() }; onState(state); };
-  let timer = null; let stopped = false; let fails = 0; let first = true; let prunedAt = 0;
+  let timer = null; let stopped = false; let fails = 0; let first = true; let prunedAt = 0; let load = null;
   let release = null;
   if (!rsh) {
     set({ status: 'error', kind: 'failed', err: 'ssh arguments hold a space' });
@@ -215,6 +234,7 @@ export function startSync({ host, target, cache, socketDir, sinceMin, env = proc
     const list = await run(ssh, [...args, '--', target.dest, 'sh -s'], { input: listScript(host.roots, minutes) });
     let r = list;
     if (list.code === 0) {
+      load = parseLoad(list.out) ?? load;
       const files = list.out.split('\n').filter((l) => l.startsWith('/') && !l.split('/').includes('..'));
       r = files.length
         ? await run(rsync, ['-a', '--files-from=-', '-e', rsh, `${target.dest.includes(':') ? `[${target.dest}]` : target.dest}:/`, `${join(dir, 'fs')}/`], { input: `${files.join('\n')}\n`, timeoutMs: 30 * 60_000 })
@@ -223,7 +243,7 @@ export function startSync({ host, target, cache, socketDir, sinceMin, env = proc
     if (stopped) return;
     if (r.code === 0) {
       first = false; fails = 0;
-      set({ status: 'ok', lastSync: Date.now() });
+      set({ status: 'ok', lastSync: Date.now(), ...(load ? { load } : {}) });
       timer = setTimeout(pass, TICK_MS);
     } else {
       const kind = errorKind(r);

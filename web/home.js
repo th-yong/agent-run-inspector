@@ -290,9 +290,29 @@ function nowText(a, now) {
   return S.home.thinking;
 }
 
-export function createHome({ onOpen, fetchLive, fetchSystem }) {
+/** One line per remote computer under the tiles: its load average against its cores, and memory. */
+export function remoteLine(h) {
+  const st = h.state ?? {};
+  if (st.status === 'error') return S.home.remoteOff(h.name);
+  if (!st.load) return S.home.remoteWaiting(h.name);
+  const [l1, l5, l15] = st.load.load;
+  return S.home.remoteLoad(h.name, l1.toFixed(1), st.load.cores, l5.toFixed(1), l15.toFixed(1), st.load.mem);
+}
+
+export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => [], onHosts = () => {} }) {
   const root = el('div', 'home');
   const hud = createHud();
+  const remotes = el('div', 'h-remotes');
+  const paintRemotes = () => {
+    const hosts = getHosts();
+    remotes.hidden = !hosts.length;
+    remotes.replaceChildren(...hosts.map((h) => {
+      const row = el('div', `h-remote${h.state?.status === 'error' ? ' off' : (h.state?.load?.load[0] ?? 0) > (h.state?.load?.cores ?? Infinity) * 0.85 ? ' hot' : ''}`, remoteLine(h));
+      return row;
+    }));
+  };
+  onHosts(() => { if (alive) paintRemotes(); });
+  paintRemotes();
   const flow = el('section', 'h-flow');
   const head = el('div', 'h-flow-head');
   head.append(el('span', 'h-tile-k', S.home.flow), el('span', 'h-flow-live num'));
@@ -306,7 +326,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem }) {
   const stream = createStream();
   const body = el('div', 'h-body');
   body.append(flow, stream.el);
-  root.append(hud.el, body);
+  root.append(hud.el, remotes, body);
   root.addEventListener('click', (e) => {
     const n = e.target.closest('[data-sid]');
     if (n) onOpen(n.dataset.sid, n.dataset.aid || null);
@@ -402,7 +422,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem }) {
     const n = past ? null : nowOf(s.agents ?? []);
     l.now.textContent = past ? S.home.endedAt(S.home.ended[s.status] ?? S.home.ended.ok, clockOf(s.end ?? s.lastWrite))
       : n ? `${n.agent.depth > 0 ? `${n.agent.name} · ` : ''}${n.tool ?? S.home.thinking}${n.since ? ` · ${fmtDuration(now - n.since)}` : ''}` : s.background ? S.status.background : S.home.idle;
-    l.meta.textContent = S.home.rootMeta((s.agents?.length ?? 1), fmtDuration((past ? s.end ?? s.lastWrite : now) - (s.start || now)));
+    l.meta.textContent = S.home.rootMeta((s.agents?.length ?? 1), fmtDuration((past ? s.end ?? s.lastWrite : now) - (s.start || now))) + (s.hostName ? ` · ${s.hostName}` : '');
     const cols = [[], []];
     const keep = new Set();
     for (const a of model.nodes) {

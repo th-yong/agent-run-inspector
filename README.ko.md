@@ -100,7 +100,7 @@ ari roots add --codex ~/some/codex/sessions
 
 ### Remote computers (SSH)
 
-다른 컴퓨터에 SSH 로 붙어서도 에이전트를 돌린다면, 그 컴퓨터를 한 번 더해 두면 세션이 같은 목록에 들어옵니다. 세션마다 그 컴퓨터 이름이 붙고, 목록 위에 Computer 필터가 생깁니다. Orca 로 그 컴퓨터에서 작업한다면 앱이 알아서 찾아 줍니다: 세션 목록 위 안내 줄이 프로젝트가 걸린 Orca SSH 대상을 하나씩 묻습니다("Show its logs" 또는 "Not now", 한 번만). 터미널에서는:
+다른 컴퓨터에 SSH 로 붙어서도 에이전트를 돌린다면, 그 컴퓨터를 한 번 더해 두면 세션이 같은 목록에 들어옵니다. 세션마다 그 컴퓨터 이름이 붙고, 목록 위에 Computer 필터가 생기고, Home 에는 컴퓨터마다 부하 한 줄이 붙습니다. Orca 로 그 컴퓨터에서 작업한다면 앱이 알아서 찾아 줍니다: 세션 목록 위 안내 줄이 프로젝트가 걸린 Orca SSH 대상을 하나씩 묻습니다("Show its logs" 또는 "Not now", 한 번만). 터미널에서는:
 
 ```sh
 ari hosts                       # 원격 컴퓨터, 아직 안 붙인 Orca SSH 대상

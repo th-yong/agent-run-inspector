@@ -496,6 +496,10 @@ body.mini { height: auto; background: var(--bg); }
   background-size: 22px 22px;
 }
 .h-hud { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.h-remotes { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.h-remotes[hidden] { display: none; }
+.h-remote.hot { color: var(--run); }
+.h-remote.off { opacity: .55; }
 .h-tile { position: relative; padding: 12px 14px 10px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--panel) 90%, transparent); box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 /* HUD corner brackets */
 .h-tile::before, .h-tile::after { content: ''; position: absolute; width: 10px; height: 10px; border: 0 solid color-mix(in srgb, var(--accent) 70%, transparent); pointer-events: none; }

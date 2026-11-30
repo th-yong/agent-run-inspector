@@ -131,3 +131,11 @@ test('prune: copies of remote files that are gone are deleted; others and non-lo
   assert.deepEqual(readdirSync(join(fs, 'home', 'u', 'p')).sort(), ['keep.jsonl', 'note.txt']);
   assert.ok(!listScript({ claude: '/c' }, null).includes('-mmin'));
 });
+
+test('parseLoad: Linux and macOS forms; junk is null', async () => {
+  const { parseLoad } = await import('../src/hosts/remote.js');
+  assert.deepEqual(parseLoad('@@ARI@@load=0.63 0.52 0.67\n@@ARI@@cores=14\n@@ARI@@mem=0.226\n'), { load: [0.63, 0.52, 0.67], cores: 14, mem: 0.226 });
+  assert.deepEqual(parseLoad('@@ARI@@load= 1.92 2.11 2.03 \n@@ARI@@cores=10\n'), { load: [1.92, 2.11, 2.03], cores: 10 });
+  assert.equal(parseLoad('@@ARI@@load=x\n@@ARI@@cores=4\n'), null);
+  assert.equal(parseLoad(''), null);
+});
