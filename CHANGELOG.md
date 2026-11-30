@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A Codex session shows as done as soon as its turn ends (`task_complete` or `turn_aborted`), as Claude Code sessions do, instead of staying "Running" for 10 minutes after its last write. A Codex sub-agent still in a turn keeps its run going.
+
 ## [0.12.0] - 2026-11-30
 
 ### Added
