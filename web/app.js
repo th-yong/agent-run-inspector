@@ -11,7 +11,7 @@ import { startMini } from './mini.js';
 import { createHome } from './home.js';
 import { mountListResize } from './list-resize.js';
 import { createGroupPicker, getGroups, loadGroups, onGroups } from './groups.js';
-import { createHostBanner, getHosts, hostTip, loadHosts, offline, onHosts } from './hosts.js';
+import { createHostBanner, getHosts, getSuggest, hostTip, loadHosts, offline, onHosts } from './hosts.js';
 
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
@@ -61,12 +61,14 @@ function setLive(kind) {
 }
 
 // ---- list ----
+const hostBanner = createHostBanner();
 const list = mount($('list'), {
   onSelect: (id) => select(id),
   getSelected: () => state.s,
   getGroups,
-  banner: createHostBanner(),
-  hostState: () => ({ off: offline(), tip: hostTip }),
+  banner: hostBanner,
+  hostState: () => ({ off: offline(), tip: hostTip, suggest: getSuggest() }),
+  onAddHost: (dest) => hostBanner.addTyped(dest),
 });
 
 function renderList() {

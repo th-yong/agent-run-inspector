@@ -7,6 +7,7 @@ let doc = { hosts: [], candidates: [] };
 const listeners = new Set();
 export const onHosts = (fn) => listeners.add(fn);
 export const getHosts = () => doc.hosts;
+export const getSuggest = () => doc.suggest ?? [];
 /** key -> true when its last sync failed (shown grey). */
 export const offline = () => new Set(doc.hosts.filter((h) => h.state?.status === 'error').map((h) => h.key));
 
@@ -19,8 +20,8 @@ export async function loadHosts() {
   for (const fn of listeners) fn();
 }
 
-async function post(path, candidate) {
-  const res = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ candidate }) });
+async function post(path, candidate, body = { candidate }) {
+  const res = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   if (!res.ok) throw new ApiError(res.status);
   return res.json();
 }
@@ -61,10 +62,11 @@ export function createHostBanner() {
   };
 
   function paint() {
+    if (busy?.startsWith('typed:')) { box.hidden = false; box.replaceChildren(el('div', 'hb-t', S.hosts.connectingTo(busy.slice(6)))); return; }
     const c = doc.candidates[0];
     if (result && (!c || result.id !== c.id || result.ok)) {
       box.hidden = false;
-      box.replaceChildren(el('div', 'hb-t', result.text), button(S.hosts.ok, 'close', 'link'));
+      box.replaceChildren(el('div', result.err ? 'hb-err' : 'hb-t', result.text), button(S.hosts.ok, 'close', 'link'));
       return;
     }
     if (!c) { box.hidden = true; box.replaceChildren(); return; }
@@ -107,7 +109,25 @@ export function createHostBanner() {
     paint();
   });
 
+  /** A computer typed in the list's "+ Add computer" field; the outcome shows here. */
+  async function addTyped(dest) {
+    busy = `typed:${dest}`;
+    box.hidden = false;
+    box.replaceChildren(el('div', 'hb-t', S.hosts.connectingTo(dest)));
+    try {
+      const r = await post('/api/hosts', null, { dest });
+      result = r.ok ? { id: busy, ok: true, text: S.hosts.added(r.name) }
+        : { id: busy, ok: true, err: true, text: S.hosts.fail(r.kind, r.where ?? dest, r.name ?? dest, r.cmd) };
+    } catch (e) {
+      result = { id: busy, ok: true, err: true, text: e?.status === 400 ? S.hosts.badDest(dest) : S.hosts.fail('failed', dest, dest) };
+    }
+    busy = null;
+    await loadHosts();
+    paint();
+  }
+
   onHosts(paint);
   paint();
+  box.addTyped = addTyped;
   return box;
 }

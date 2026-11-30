@@ -93,6 +93,7 @@ export function createRedactor({ mode = 'off' } = {}) {
         return isStrict() ? {
           hosts: body.hosts.map(({ where, state, ...h }) => ({ ...h, name: MSG.remote, state: { status: state?.status, kind: state?.kind, lastSync: state?.lastSync, load: state?.load } })),
           candidates: body.candidates.map(({ where, ...c }) => ({ ...c, name: MSG.remote })),
+          suggest: [],
         } : body;
       default:
         return body;

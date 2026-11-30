@@ -149,6 +149,13 @@ function quickClaude(entry, store, now) {
   });
 }
 
+const TURN_EVENTS = ['task_started', 'task_complete', 'turn_aborted'];
+/** The rollout's last turn event closed the turn (task_complete / turn_aborted). */
+function codexTurnClosed(tail) {
+  const ev = lastOf(tail, (r) => r.type === 'event_msg' && TURN_EVENTS.includes(r.payload?.type));
+  return ev ? ev.payload.type !== 'task_started' : false;
+}
+
 function quickCodex(entry, store, now) {
   if (entry.unknown) {
     const t = ts(readHead(store, entry.main.fileId, entry.main.size)[0]) ?? 0;
@@ -165,8 +172,12 @@ function quickCodex(entry, store, now) {
     const m = r.type === 'turn_context' ? r.payload?.model : null;
     if (typeof m === 'string' && !models.includes(m)) models.push(m);
   }
-  const turnEv = lastOf(tail, (r) => r.type === 'event_msg' && ['task_started', 'task_complete', 'turn_aborted'].includes(r.payload?.type));
-  const running = now - last <= RUNNING_MS;
+  const turnEv = lastOf(tail, (r) => r.type === 'event_msg' && TURN_EVENTS.includes(r.payload?.type));
+  // Like Claude Code's list (and the full parse): a closed last turn waits for the user, it is not running.
+  // A sub-agent rollout still in a turn keeps the run going.
+  const recent = (t) => now - t <= RUNNING_MS;
+  const childBusy = entry.children.some((c) => recent(c.mtimeMs) && !codexTurnClosed(readTail(store, c.fileId, c.size)));
+  const running = (recent(last) && !codexTurnClosed(tail)) || childBusy;
   let status = 'unknown';
   if (running) status = 'running';
   else if (turnEv?.payload.type === 'task_complete') status = 'ok';

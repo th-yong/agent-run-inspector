@@ -215,3 +215,25 @@ test('quick summary keeps cost-state models when present', () => {
   writeCc(root, 'p', 'm2', null, asst + cost);
   assert.deepEqual(mk([root], []).list().find((x) => x.id === 'm2').models, ['claude-haiku-4-5']);
 });
+
+test('codex list: a closed last turn is not running even when just written; an open one is', async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const root = mkdtempSync(join(tmpdir(), 'ari-cxend-'));
+  const dir = join(root, '2026', '11', '30');
+  mkdirSync(dir, { recursive: true });
+  const now = Date.parse('2026-11-30T10:00:00Z');
+  const t = (s) => new Date(now - s * 1000).toISOString();
+  const roll = (id, last) => writeFileSync(join(dir, `rollout-2026-11-30T09-59-00-${id}.jsonl`), [
+    { timestamp: t(60), type: 'session_meta', payload: { id, timestamp: t(60), cwd: '/w/p' } },
+    { timestamp: t(50), type: 'event_msg', payload: { type: 'task_started', turn_id: 'a' } },
+    ...last,
+  ].map((r) => JSON.stringify(r)).join('\n') + '\n');
+  const done = '00000000-0000-4000-8000-00000000d0e1';
+  const busy = '00000000-0000-4000-8000-00000000b0e2';
+  roll(done, [{ timestamp: t(5), type: 'event_msg', payload: { type: 'task_complete', turn_id: 'a' } }, { timestamp: t(4), type: 'event_msg', payload: { type: 'token_count', info: null } }]);
+  roll(busy, [{ timestamp: t(5), type: 'response_item', payload: { type: 'message', role: 'assistant', content: [] } }]);
+  const by = Object.fromEntries(createIndex({ roots: { codex: [{ path: root }] }, source: 'codex', now: () => now }).list().map((s) => [s.id.slice(-4), s.status]));
+  assert.equal(by.d0e1, 'ok');
+  assert.equal(by.b0e2, 'running');
+});

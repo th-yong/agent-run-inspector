@@ -82,6 +82,18 @@ export function orcaTargets(env = process.env) {
   return [...out.values()];
 }
 
+/** Host aliases from ~/.ssh/config (no wildcards, no Include): suggestions for the app's add field. */
+export function sshAliases(env = process.env) {
+  let text = '';
+  try { text = readFileSync(join(env.HOME || homedir(), '.ssh', 'config'), 'utf8'); } catch { return []; }
+  const out = new Set();
+  for (const line of text.split('\n')) {
+    const m = /^\s*Host\s+(.+)$/i.exec(line);
+    if (m) for (const h of m[1].trim().split(/\s+/)) if (okName(h) && !/[*?!]/.test(h)) out.add(h);
+  }
+  return [...out].slice(0, 100);
+}
+
 /** The ssh destination of a stored host now, or null (Orca target gone, bad value). */
 export function resolveTarget(host, env = process.env) {
   if (host.via.ssh) return parseDest(host.via.ssh);

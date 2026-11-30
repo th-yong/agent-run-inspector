@@ -189,7 +189,7 @@ export function emptyBlock(roots) {
  * Builds the list column once (search box and chips stay put so typing is never interrupted) and returns
  * { update({ sessions, error }), filter() }. `onSelect(id)` is called when a row is chosen.
  */
-export function mount(box, { onSelect, getSelected, onFilter, getGroups = () => [], banner = null, hostState = () => ({ off: new Set(), tip: () => null }) }) {
+export function mount(box, { onSelect, getSelected, onFilter, getGroups = () => [], banner = null, hostState = () => ({ off: new Set(), tip: () => null, suggest: [] }), onAddHost = null }) {
   const filter = { source: 'all', period: 'today', query: '', group: 'all', host: 'all' };
   let data = { sessions: null, error: false };
   // "Recent" can be folded (long lists); remembered per browser.
@@ -262,16 +262,23 @@ export function mount(box, { onSelect, getSelected, onFilter, getGroups = () => 
     const hosts = new Map();
     for (const s of data.sessions ?? []) if (s.host && !hosts.has(s.host)) hosts.set(s.host, s.hostName ?? s.host);
     if (filter.host !== 'all' && filter.host !== 'local' && !hosts.has(filter.host)) filter.host = 'all';
-    hostChips.hidden = hosts.size === 0;
     const hs = hostState();
-    hostChips.replaceChildren(...[['all', S.list.computers.all], ['local', S.list.computers.local], ...hosts].map(([k, name]) => {
+    // without remote computers the row is only "+ Add computer"
+    const keep = hostChips.querySelector('.host-new'); // a name being typed
+    hostChips.hidden = hosts.size === 0 && !onAddHost;
+    const add = el('button', 'chip add', S.list.addComputer);
+    add.type = 'button';
+    add.dataset.act = 'add-host';
+    add.title = S.list.addComputerTip;
+    const chipsList = hosts.size === 0 ? [] : [['all', S.list.computers.all], ['local', S.list.computers.local], ...hosts];
+    if (!keep) hostChips.replaceChildren(...chipsList.map(([k, name]) => {
       const b = el('button', hs.off.has(k) ? 'chip off' : 'chip', name);
       if (hosts.has(k)) b.title = hs.tip(k, name) ?? '';
       b.type = 'button';
       b.dataset.h = k;
       b.setAttribute('aria-pressed', String(k === filter.host));
       return b;
-    }));
+    }), ...(onAddHost ? [add] : []));
     const groups = getGroups();
     if (filter.group !== 'all' && !groups.some((g) => g.id === filter.group)) filter.group = 'all';
     if (!grpChips.contains(document.activeElement)) { // keep a name being typed
@@ -342,21 +349,49 @@ export function mount(box, { onSelect, getSelected, onFilter, getGroups = () => 
     if (b) change({ period: b.dataset.v });
   });
   hostChips.addEventListener('click', (e) => {
+    if (e.target.closest('[data-act="add-host"]')) return void addHostField();
     const b = e.target.closest('button[data-h]');
     if (b) change({ host: b.dataset.h });
   });
+  // "+ Add computer" becomes a field: an ssh alias, user@host[:port] or an Orca target's name
+  function addHostField() {
+    const input = el('input', 'grp-new host-new');
+    input.placeholder = S.list.addComputerPlaceholder;
+    input.maxLength = 300;
+    input.setAttribute('aria-label', S.list.addComputerTip);
+    const list = el('datalist');
+    list.id = 'ari-host-suggest';
+    for (const v of hostState().suggest ?? []) { const o = el('option'); o.value = v; list.append(o); }
+    input.setAttribute('list', list.id);
+    let done = false; // removing a focused field fires blur inside remove(): end once
+    const end = (ok) => {
+      if (done) return;
+      done = true;
+      const v = input.value.trim();
+      input.remove(); list.remove();
+      if (ok && v) onAddHost(v);
+      paint();
+    };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') end(true); if (e.key === 'Escape') end(false); });
+    input.addEventListener('blur', () => end(false));
+    hostChips.querySelector('[data-act="add-host"]')?.replaceWith(input, list);
+    input.focus();
+  }
   // New group from the list: the "+" chip becomes a name field; a session dropped on it goes in.
   function newGroupField(sessionId = null) {
     const input = el('input', 'grp-new');
     input.placeholder = S.groups.newPlaceholder;
     input.maxLength = 40;
+    let done = false; // removing a focused field fires blur inside remove(): end once
     const end = (ok) => {
+      if (done) return;
+      done = true;
       const name = input.value.trim();
       input.remove();
       if (ok && name) createGroup(name, sessionId).catch(() => paint()); else paint();
     };
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') end(true); if (e.key === 'Escape') end(false); });
-    input.addEventListener('blur', () => { if (input.isConnected) end(true); });
+    input.addEventListener('blur', () => end(true));
     grpChips.querySelector('[data-g="new"]')?.replaceWith(input);
     input.focus();
   }
