@@ -270,7 +270,7 @@ export function dispatchedTasks(store, file, cache) {
       try { r = JSON.parse(buf.toString('utf8', from, buf.indexOf(10, from))); } catch { /* cut line */ }
       const t = typeof r?.timestamp === 'string' ? Date.parse(r.timestamp) : NaN;
       if (r?.type === 'assistant') c.d.onAssistant(r, Number.isFinite(t) ? t : null, 0);
-      else if (r?.type === 'user') c.d.onUser(r);
+      else if (r?.type === 'user') c.d.onUser(r, Number.isFinite(t) ? t : null, 0);
     }
     c.offset += end;
   }
@@ -296,7 +296,9 @@ function linkOrcaWorkers(list, store, cache) {
     if (l.lastWrite < since) continue;
     for (const [task, call] of dispatchedTasks(store, l.main, cache)) {
       const o = owner.get(task);
-      if (!o || call.start < o.start) owner.set(task, { lead: l, start: call.start });
+      // a worker-start beats a send or a report (see orca.js); then the earlier one wins
+      const better = !o || (o.weak && !call.weak) || (!o.weak === !call.weak && call.start < o.start);
+      if (better) owner.set(task, { lead: l, start: call.start, weak: Boolean(call.weak) });
     }
   }
   const linked = new Map(); // task and dispatch id -> the linked worker's key
