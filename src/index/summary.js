@@ -220,6 +220,7 @@ export function openEntry(entry, store, now) {
       fileId: String(s.fileId), agentId: s.agentId, text: readText(store, s.fileId, s.size),
       meta: s.meta ?? (s.name ? { name: s.name } : readMeta(store, s)), mtime: s.mtimeMs, ...(s.mate ? { mate: true } : {}),
       ...(s.parent ? { parent: s.parent } : {}),
+      ...(s.aliases ? { aliases: s.aliases } : {}), // an Orca worker's other ids
     }));
     const snap = buildSessionTree({
       main: { fileId: String(entry.main.fileId), text: readText(store, entry.main.fileId, entry.main.size) },

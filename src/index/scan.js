@@ -306,7 +306,9 @@ function linkOrcaWorkers(list, store, cache) {
     const o = owner.get(key);
     if (!o) { rest.push(e); continue; }
     // the worker's own sub-agents come along (linked to its Agent calls by tool_use id)
-    o.lead.subs.push({ ...e.main, agentId: key, metaFileId: null, mate: true, name: folder }, ...e.subs);
+    // its other id (the bot may print the dispatch alone, or give the task out again) finds the same worker
+    const aliases = [task, dispatch].filter((id) => id && id !== key);
+    o.lead.subs.push({ ...e.main, agentId: key, aliases, metaFileId: null, mate: true, name: folder }, ...e.subs);
     o.lead.lastWrite = Math.max(o.lead.lastWrite, e.lastWrite);
     linked.set(task, { o, key }).set(dispatch, { o, key });
   }

@@ -55,6 +55,7 @@ export class OrcaDispatches {
   constructor() {
     this.calls = new Map(); // worker-start tool_use id -> { name, start, line }
     this.tasks = new Map();
+    this.seen = new Set(); // every dispatch and task id already keyed: one worker printed both ways is one worker
   }
 
   onAssistant(rec, ts, line) {
@@ -77,12 +78,18 @@ export class OrcaDispatches {
       for (const m of textOf(b.content).matchAll(DISPATCHED)) {
         // no --name: the worker's own title names it, else its workspace folder (see agents.js)
         const folder = m[3]?.split(/[\\/]/).filter(Boolean).at(-1);
-        const key = m[2] ?? m[1];
-        if (!this.tasks.has(key)) this.tasks.set(key, { ...call, ...(folder ? { folder } : {}) });
+        const ids = m[2] ? [m[1], m[2]] : [m[1]];
+        if (ids.some((id) => this.seen.has(id))) { ids.forEach((id) => this.seen.add(id)); continue; }
+        ids.forEach((id) => this.seen.add(id));
+        this.tasks.set(m[2] ?? m[1], { ...call, ...(folder ? { folder } : {}) });
       }
     }
   }
 }
+
+/** Every dispatch id an Orca worker's file was given: the bot can send more work to a running worker. */
+// ponytail: a plain text search; a worker quoting another worker's `--dispatch-id` would take that id too.
+export const dispatchIdsIn = (text) => [...new Set([...text.matchAll(/--dispatch-id\s+(ctx_[0-9a-z]+)/g)].map((m) => m[1]))];
 
 /** Raw-byte prefilter for lines worth parsing with OrcaDispatches. */
 export const DISPATCH_MARKS = [Buffer.from('worker-start'), Buffer.from('dispatchId=ctx_')];
