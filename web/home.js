@@ -12,6 +12,7 @@ const SHOWN = 6; // working agents drawn per session; the rest are counted
 const SHOWN_DONE = 4; // finished agents drawn per session, latest first
 const SPARKS_MAX = 12;
 const EVENTS = 40; // rows in the event stream
+const SCROLL_PX_S = 18; // how fast the event stream scrolls
 const SVG = 'http://www.w3.org/2000/svg';
 const reduceMotion = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -179,8 +180,9 @@ function createHud() {
   };
 }
 
-/** Every running session's newest calls as a log that keeps moving: newest at the bottom, and calls that
- *  arrive together are let in one by one over the poll interval, each pushing the rest up. */
+/** The newest calls of running (and today's) sessions as a log that never stops: it scrolls up slowly
+ *  through the last EVENTS calls in time order and starts over after a divider. New calls join the end;
+ *  the pointer over it, or a hidden page, holds it still. */
 function createStream() {
   const box = el('section', 'h-stream');
   const head = el('div', 'h-flow-head');
@@ -188,14 +190,26 @@ function createStream() {
   head.append(el('span', 'h-tile-k', S.home.events), count);
   const list = el('div', 'h-ev-list');
   const track = el('div', 'h-ev-track');
+  // two copies of the log, each followed by a divider: when the first has scrolled by, the view jumps back
+  // by one copy and nothing visible changes
+  const copies = [el('div', 'h-ev-copy'), el('div', 'h-ev-copy')];
+  const divs = copies.map(() => el('div', 'h-ev-wrap num', S.home.loop));
+  track.append(copies[0], divs[0], copies[1], divs[1]);
+  copies[1].setAttribute('aria-hidden', 'true');
+  copies[1].inert = true;
   const none = el('div', 'h-ev-none', S.home.eventsNone);
   list.append(track, none);
   box.append(head, list);
-  const rows = new Map(); // id -> { el, dur }
-  const seen = new Set(); // ids already shown or waiting: an old call is never let in again
-  const queue = [];
-  let timer = null;
-  let started = false;
+  const rows = new Map(); // id -> [row, its copy]
+  const seen = new Set();
+  let y = 0;
+  let last = 0;
+  let raf = 0;
+  let held = false;
+  list.addEventListener('pointerenter', () => { held = true; });
+  list.addEventListener('pointerleave', () => { held = false; });
+  list.addEventListener('focusin', () => { held = true; });
+  list.addEventListener('focusout', () => { held = false; });
 
   function rowOf(e) {
     const b = el('button', 'h-ev');
@@ -205,43 +219,40 @@ function createStream() {
     b.dataset.eid = e.id;
     const ico = el('span', 'h-ev-i');
     ico.append(iconNode(callIcon(e)));
-    const dur = el('span', 'h-ev-d num');
     b.append(el('span', 'h-ev-t num', clockOf(e.start)), ico, el('span', `h-ev-who ${e.role}`, e.who),
-      el('span', 'h-ev-what', e.kind === 'llm' ? S.home.model : toolLabel(e)), dur);
-    const r = { el: b, dur };
-    paintRow(r, e);
-    return r;
+      el('span', 'h-ev-what', e.kind === 'llm' ? S.home.model : toolLabel(e)), el('span', 'h-ev-d num'));
+    return b;
   }
-  function paintRow(r, e) {
-    r.dur.replaceChildren(e.end ? document.createTextNode(fmtDuration(e.end - e.start)) : el('span', 'dot pulse'));
-    r.el.classList.toggle('err', e.status === 'error');
-  }
-  function add(e, animate) {
-    const r = rowOf(e);
-    rows.set(e.id, r);
-    track.append(r.el);
-    while (track.children.length > EVENTS) {
-      const old = track.firstElementChild;
-      rows.delete(old.dataset.eid);
-      old.remove();
+  function paintRow(pair, e) {
+    for (const r of pair) {
+      r.lastChild.replaceChildren(e.end ? document.createTextNode(fmtDuration(e.end - e.start)) : el('span', 'dot pulse'));
+      r.classList.toggle('err', e.status === 'error');
     }
-    none.hidden = true;
-    if (!animate || reduceMotion()) return;
-    // the new row takes its place at the bottom and everything above glides up by its height
-    track.style.transition = 'none';
-    track.style.transform = `translateY(${r.el.offsetHeight}px)`;
-    void track.offsetHeight;
-    track.style.transition = '';
-    track.style.transform = '';
-    r.el.classList.add('new');
   }
-  const gap = () => Math.max(150, Math.min(900, LIVE_MS / (queue.length + 1)));
-  function drip() {
-    timer = null;
-    const e = queue.shift();
-    if (!e) return;
-    add(e, true);
-    if (queue.length && !document.hidden) timer = setTimeout(drip, gap());
+  function add(e, isNew) {
+    const pair = [rowOf(e), rowOf(e)];
+    if (isNew) pair.forEach((r) => r.classList.add('new'));
+    copies[0].append(pair[0]);
+    copies[1].append(pair[1]);
+    rows.set(e.id, pair);
+    paintRow(pair, e);
+    while (copies[0].children.length > EVENTS) {
+      rows.delete(copies[0].firstElementChild.dataset.eid);
+      copies[0].firstElementChild.remove();
+      copies[1].firstElementChild.remove();
+    }
+  }
+  function frame(t) {
+    raf = requestAnimationFrame(frame);
+    const dt = last ? Math.min(100, t - last) : 0;
+    last = t;
+    const cycle = copies[0].offsetHeight + divs[0].offsetHeight;
+    const moving = !held && !document.hidden && !reduceMotion() && copies[0].offsetHeight > list.clientHeight;
+    track.classList.toggle('looping', copies[0].offsetHeight > list.clientHeight);
+    if (!moving) return;
+    y += (SCROLL_PX_S * dt) / 1000;
+    if (y >= cycle) y -= cycle;
+    track.style.transform = `translateY(${(-y).toFixed(1)}px)`;
   }
   return {
     el: box,
@@ -253,22 +264,18 @@ function createStream() {
         for (const e of s.recent ?? []) all.push({ ...e, sid: s.id, who: e.agentId === root?.id ? (s.bot ? `${S.list.bot} · ${s.bot}` : rootTitle(s)) : e.agent, role: e.agentId === root?.id ? (s.bot ? 'bot' : 'root') : 'agent' });
       }
       all.sort((a, b) => a.start - b.start);
-      for (const e of all) { const r = rows.get(e.id); if (r) paintRow(r, e); }
-      const fresh = all.filter((e) => !seen.has(e.id));
-      for (const e of fresh) seen.add(e.id);
-      if (!started) { for (const e of fresh.slice(-EVENTS)) add(e, false); started = true; }
-      else if (fresh.length) {
-        queue.push(...fresh);
-        queue.sort((a, b) => a.start - b.start);
-      }
-      if (!timer && queue.length) drip(); // also picks up a queue left waiting while the page was hidden
-      // forget ids that are neither on screen, waiting, nor still reported
-      const live = new Set([...rows.keys(), ...queue.map((e) => e.id), ...all.map((e) => e.id)]);
-      for (const id of seen) if (!live.has(id)) seen.delete(id);
-      none.hidden = rows.size > 0 || queue.length > 0;
+      for (const e of all) { const pair = rows.get(e.id); if (pair) paintRow(pair, e); }
+      const first = seen.size === 0;
+      const fresh = all.filter((e) => !seen.has(e.id)).slice(-EVENTS);
+      for (const e of fresh) { seen.add(e.id); add(e, !first); }
+      const keep = new Set([...rows.keys(), ...all.map((e) => e.id)]);
+      for (const id of seen) if (!keep.has(id)) seen.delete(id);
+      none.hidden = rows.size > 0;
+      track.hidden = rows.size === 0;
       count.textContent = S.home.perMin(all.filter((e) => e.start > now - 60000).length);
+      if (!raf) raf = requestAnimationFrame(frame);
     },
-    destroy() { clearTimeout(timer); },
+    destroy() { cancelAnimationFrame(raf); },
   };
 }
 

@@ -317,6 +317,13 @@ if (state.mini) {
   setInterval(showMeta, 60 * 60 * 1000);
   setLive('connecting');
 
+  // the app name at the top left goes Home (a real link: a modified click still opens a new tab)
+  $('brandHome').title = S.home.rowTip;
+  $('brandHome').addEventListener('click', (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    if (state.s) select(null);
+  });
   $('list').addEventListener('click', (e) => {
     const row = e.target.closest('.sess');
     if (row) select(row.dataset.id);
