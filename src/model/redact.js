@@ -1,6 +1,7 @@
 // Redaction (server side only). One place decides what leaves the server:
 //   off    nothing hidden
-//   basic  message bodies, tool inputs (key names only), tasks, commands and error text hidden
+//   basic  message bodies, tool inputs (key names only), tasks, commands and error text hidden,
+//          and a Codex title (its first prompt)
 //   strict basic + session title, project, branch, cwd and the log folder paths
 // The level is fixed when the server starts (--redact).
 import { MSG } from '../strings.js';
@@ -45,7 +46,12 @@ export function createRedactor({ mode = 'off' } = {}) {
   const isOn = () => current !== 'off';
   const isStrict = () => current === 'strict';
 
-  const summary = (s) => (isStrict() ? hideSummary(s) : s);
+  const summary = (s) => {
+    if (isStrict()) return hideSummary(s);
+    if (!isOn() || !s.promptTitle) return s;
+    const { title, ...rest } = s; // a Codex title is the first prompt: a message body
+    return rest;
+  };
   const span = (s) => (isOn() ? hideSpan(s, current) : s);
 
   /**

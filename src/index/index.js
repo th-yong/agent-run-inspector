@@ -5,6 +5,7 @@ import { loadPrices, applyCosts, reportedUsdOf } from '../cost.js';
 import { computeTotals } from '../model/totals.js';
 import { applyRoles } from '../model/roles.js';
 import { openEntry, quickSummary, RUNNING_MS } from './summary.js';
+import { threadNames } from '../adapters/codex/names.js';
 
 const MAX_OPEN = 16;
 
@@ -27,6 +28,21 @@ export function createIndex({ roots, source = 'all', since, watcherNamePatterns 
   const opened = new Map(); // session id -> { sig, value } in use order
   let entries = new Map();
 
+  // Codex's own thread name beats the first-prompt title; it is a title, not a message body.
+  function named(summary) {
+    if (summary.source !== 'codex') return summary;
+    const id = summary.id.slice(3); // cx:<thread>
+    for (const r of roots.codex ?? []) {
+      const name = threadNames(r.path).get(id);
+      if (name) {
+        const { promptTitle, ...rest } = summary;
+        return { ...rest, title: name };
+      }
+    }
+    return summary;
+  }
+  const withName = (v) => { const s = named(v.summary); return s === v.summary ? v : { ...v, summary: s }; };
+
   function list() {
     const found = scanRoots({ roots, source, since, now: now(), store, headCache });
     entries = new Map(found.map((e) => [e.id, e]));
@@ -35,10 +51,10 @@ export function createIndex({ roots, source = 'all', since, watcherNamePatterns 
       const hit = quick.get(e.id);
       const t = now();
       // A running summary goes stale by the clock alone, with no file change to tell us.
-      if (hit && hit.sig === sig && (hit.summary.status !== 'running' || t - e.lastWrite < RUNNING_MS)) return hit.summary;
+      if (hit && hit.sig === sig && (hit.summary.status !== 'running' || t - e.lastWrite < RUNNING_MS)) return named(hit.summary);
       const summary = quickSummary(e, store, t);
       quick.set(e.id, { sig, summary });
-      return summary;
+      return named(summary);
     });
   }
 
@@ -51,7 +67,7 @@ export function createIndex({ roots, source = 'all', since, watcherNamePatterns 
     if (hit && hit.sig === sig) {
       opened.delete(id);
       opened.set(id, hit);
-      return hit.value;
+      return withName(hit.value);
     }
     const value = openEntry(entry, store, now());
     applyRoles(value.spans, watcherNamePatterns);
@@ -66,7 +82,7 @@ export function createIndex({ roots, source = 'all', since, watcherNamePatterns 
     opened.delete(id);
     opened.set(id, { sig, value });
     while (opened.size > MAX_OPEN) opened.delete(opened.keys().next().value);
-    return value;
+    return withName(value);
   }
 
   return { list, open, store };

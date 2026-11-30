@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Codex sessions have titles instead of "Untitled session": Codex's own thread name when it has one (`session_index.jsonl`), else the first line of the first prompt, as Codex shows it. `--redact` hides a first-prompt title, since it is the user's own words. Sessions opened with no prompt stay untitled.
+
 ## [0.11.1] - 2026-11-30
 
 ### Fixed

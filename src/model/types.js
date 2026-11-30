@@ -58,6 +58,7 @@
  * @property {string} id
  * @property {Source} source
  * @property {string} [title]
+ * @property {boolean} [promptTitle] the title is the first prompt (Codex); --redact hides it
  * @property {string} project
  * @property {string} [cwd]
  * @property {string} [branch]
