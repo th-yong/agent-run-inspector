@@ -179,16 +179,70 @@ function createHud() {
   };
 }
 
-/** Every running session's newest calls, newest first, as they come in. */
+/** Every running session's newest calls as a log that keeps moving: newest at the bottom, and calls that
+ *  arrive together are let in one by one over the poll interval, each pushing the rest up. */
 function createStream() {
   const box = el('section', 'h-stream');
   const head = el('div', 'h-flow-head');
   const count = el('span', 'h-flow-live num');
   head.append(el('span', 'h-tile-k', S.home.events), count);
   const list = el('div', 'h-ev-list');
+  const track = el('div', 'h-ev-track');
+  const none = el('div', 'h-ev-none', S.home.eventsNone);
+  list.append(track, none);
   box.append(head, list);
-  const rows = new Map();
-  let first = true;
+  const rows = new Map(); // id -> { el, dur }
+  const seen = new Set(); // ids already shown or waiting: an old call is never let in again
+  const queue = [];
+  let timer = null;
+  let started = false;
+
+  function rowOf(e) {
+    const b = el('button', 'h-ev');
+    b.type = 'button';
+    b.dataset.sid = e.sid;
+    b.dataset.aid = e.agentId;
+    b.dataset.eid = e.id;
+    const ico = el('span', 'h-ev-i');
+    ico.append(iconNode(callIcon(e)));
+    const dur = el('span', 'h-ev-d num');
+    b.append(el('span', 'h-ev-t num', clockOf(e.start)), ico, el('span', `h-ev-who ${e.role}`, e.who),
+      el('span', 'h-ev-what', e.kind === 'llm' ? S.home.model : toolLabel(e)), dur);
+    const r = { el: b, dur };
+    paintRow(r, e);
+    return r;
+  }
+  function paintRow(r, e) {
+    r.dur.replaceChildren(e.end ? document.createTextNode(fmtDuration(e.end - e.start)) : el('span', 'dot pulse'));
+    r.el.classList.toggle('err', e.status === 'error');
+  }
+  function add(e, animate) {
+    const r = rowOf(e);
+    rows.set(e.id, r);
+    track.append(r.el);
+    while (track.children.length > EVENTS) {
+      const old = track.firstElementChild;
+      rows.delete(old.dataset.eid);
+      old.remove();
+    }
+    none.hidden = true;
+    if (!animate || reduceMotion()) return;
+    // the new row takes its place at the bottom and everything above glides up by its height
+    track.style.transition = 'none';
+    track.style.transform = `translateY(${r.el.offsetHeight}px)`;
+    void track.offsetHeight;
+    track.style.transition = '';
+    track.style.transform = '';
+    r.el.classList.add('new');
+  }
+  const gap = () => Math.max(150, Math.min(900, LIVE_MS / (queue.length + 1)));
+  function drip() {
+    timer = null;
+    const e = queue.shift();
+    if (!e) return;
+    add(e, true);
+    if (queue.length && !document.hidden) timer = setTimeout(drip, gap());
+  }
   return {
     el: box,
     update(sessions) {
@@ -198,39 +252,23 @@ function createStream() {
         const root = (s.agents ?? []).find((a) => a.depth === 0);
         for (const e of s.recent ?? []) all.push({ ...e, sid: s.id, who: e.agentId === root?.id ? (s.bot ? `${S.list.bot} · ${s.bot}` : rootTitle(s)) : e.agent, role: e.agentId === root?.id ? (s.bot ? 'bot' : 'root') : 'agent' });
       }
-      all.sort((a, b) => b.start - a.start);
-      const shown = all.slice(0, EVENTS);
-      const keep = new Set();
-      const order = [];
-      for (const e of shown) {
-        let r = rows.get(e.id);
-        if (!r) {
-          const b = el('button', `h-ev${first ? '' : ' new'}`);
-          b.type = 'button';
-          b.dataset.sid = e.sid;
-          b.dataset.aid = e.agentId;
-          const ico = el('span', 'h-ev-i');
-          ico.append(iconNode(callIcon(e)));
-          const who = el('span', `h-ev-who ${e.role}`, e.who);
-          const what = el('span', 'h-ev-what', e.kind === 'llm' ? S.home.model : toolLabel(e));
-          const t = el('span', 'h-ev-t num', clockOf(e.start));
-          const dur = el('span', 'h-ev-d num');
-          b.append(t, ico, who, what, dur);
-          r = { el: b, dur };
-          rows.set(e.id, r);
-        }
-        r.dur.replaceChildren(e.end ? document.createTextNode(fmtDuration(e.end - e.start)) : el('span', 'dot pulse'));
-        r.el.classList.toggle('err', e.status === 'error');
-        keep.add(e.id);
-        order.push(r.el);
+      all.sort((a, b) => a.start - b.start);
+      for (const e of all) { const r = rows.get(e.id); if (r) paintRow(r, e); }
+      const fresh = all.filter((e) => !seen.has(e.id));
+      for (const e of fresh) seen.add(e.id);
+      if (!started) { for (const e of fresh.slice(-EVENTS)) add(e, false); started = true; }
+      else if (fresh.length) {
+        queue.push(...fresh);
+        queue.sort((a, b) => a.start - b.start);
+        if (!timer) drip();
       }
-      for (const [id, r] of rows) if (!keep.has(id)) { r.el.remove(); rows.delete(id); }
-      if (!order.length) list.replaceChildren(el('div', 'h-ev-none', S.home.eventsNone));
-      else if (order.some((x, i) => list.children[i] !== x) || list.children.length !== order.length) list.replaceChildren(...order);
-      const minute = all.filter((e) => e.start > now - 60000).length;
-      count.textContent = S.home.perMin(minute);
-      first = false;
+      // forget ids that are neither on screen, waiting, nor still reported
+      const live = new Set([...rows.keys(), ...queue.map((e) => e.id), ...all.map((e) => e.id)]);
+      for (const id of seen) if (!live.has(id)) seen.delete(id);
+      none.hidden = rows.size > 0 || queue.length > 0;
+      count.textContent = S.home.perMin(all.filter((e) => e.start > now - 60000).length);
     },
+    destroy() { clearTimeout(timer); },
   };
 }
 
@@ -497,6 +535,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem }) {
     },
     destroy() {
       alive = false;
+      stream.destroy();
       timers.forEach(clearInterval);
       timers = [];
       ro.disconnect();
