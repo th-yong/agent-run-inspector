@@ -113,7 +113,7 @@ export function iconEl(slug) {
   return svg;
 }
 
-export function sessionRow(s, { selected = false, now = Date.now(), group = null } = {}) {
+export function sessionRow(s, { selected = false, now = Date.now(), group = null, off = false, tip = null } = {}) {
   const row = el('button', 'sess');
   row.type = 'button';
   row.dataset.id = s.id;
@@ -152,8 +152,8 @@ export function sessionRow(s, { selected = false, now = Date.now(), group = null
     m.append(el('span', s.status === 'error' ? 'st-err' : s.background ? 'st-run bg' : 'st-run', s.status === 'error' ? `▲ ${S.status.error}` : s.background ? S.status.background : S.status.running));
   }
   if (s.host) {
-    const h = el('span', 'host-tag', s.hostName ?? s.host);
-    h.title = S.list.hostTip(s.hostName ?? s.host);
+    const h = el('span', off ? 'host-tag off' : 'host-tag', s.hostName ?? s.host);
+    h.title = tip ?? S.list.hostTip(s.hostName ?? s.host);
     m.append(h);
   }
   if (s.origin && s.origin !== 'default') {
@@ -189,7 +189,7 @@ export function emptyBlock(roots) {
  * Builds the list column once (search box and chips stay put so typing is never interrupted) and returns
  * { update({ sessions, error }), filter() }. `onSelect(id)` is called when a row is chosen.
  */
-export function mount(box, { onSelect, getSelected, onFilter, getGroups = () => [] }) {
+export function mount(box, { onSelect, getSelected, onFilter, getGroups = () => [], banner = null, hostState = () => ({ off: new Set(), tip: () => null }) }) {
   const filter = { source: 'all', period: 'today', query: '', group: 'all', host: 'all' };
   let data = { sessions: null, error: false };
   // "Recent" can be folded (long lists); remembered per browser.
@@ -230,7 +230,7 @@ export function mount(box, { onSelect, getSelected, onFilter, getGroups = () => 
   const grpChips = el('div', 'row-flex wrap grp-chips');
   grpChips.setAttribute('role', 'group');
   grpChips.setAttribute('aria-label', S.groups.label);
-  head.append(search, filters, chips, hostChips, grpChips);
+  head.append(...(banner ? [banner] : []), search, filters, chips, hostChips, grpChips);
   // Home sits above the list, outside the filters: a filter that matches nothing cannot hide it
   const home = el('button', 'sess home-row');
   home.type = 'button';
@@ -263,8 +263,10 @@ export function mount(box, { onSelect, getSelected, onFilter, getGroups = () => 
     for (const s of data.sessions ?? []) if (s.host && !hosts.has(s.host)) hosts.set(s.host, s.hostName ?? s.host);
     if (filter.host !== 'all' && filter.host !== 'local' && !hosts.has(filter.host)) filter.host = 'all';
     hostChips.hidden = hosts.size === 0;
+    const hs = hostState();
     hostChips.replaceChildren(...[['all', S.list.computers.all], ['local', S.list.computers.local], ...hosts].map(([k, name]) => {
-      const b = el('button', 'chip', name);
+      const b = el('button', hs.off.has(k) ? 'chip off' : 'chip', name);
+      if (hosts.has(k)) b.title = hs.tip(k, name) ?? '';
       b.type = 'button';
       b.dataset.h = k;
       b.setAttribute('aria-pressed', String(k === filter.host));
@@ -306,7 +308,7 @@ export function mount(box, { onSelect, getSelected, onFilter, getGroups = () => 
     const { running, recent } = groupSessions(shown);
     const selected = getSelected();
     const parts = [];
-    const row = (s) => sessionRow(s, { selected: s.id === selected, now, group: filter.group === 'all' ? groups.find((g) => g.sessions.includes(s.id))?.name : null });
+    const row = (s) => sessionRow(s, { selected: s.id === selected, now, group: filter.group === 'all' ? groups.find((g) => g.sessions.includes(s.id))?.name : null, ...(s.host ? { off: hs.off.has(s.host), tip: hs.tip(s.host, s.hostName ?? s.host) } : {}) });
     if (running.length) {
       const h = el('div', 'group-label is-run');
       h.append(el('span', 'dot pulse'), el('span', 'gl-t', S.list.running), el('span', 'gl-n num', String(running.length)));

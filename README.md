@@ -100,7 +100,7 @@ ari roots add --codex ~/some/codex/sessions
 
 ### Remote computers (SSH)
 
-If you also run agents on another computer over SSH, add it once and its sessions join the list:
+If you also run agents on another computer over SSH, add it once and its sessions join the list, each marked with that computer's name, with a Computer filter above the list. If you work there through Orca, the app finds it for you: a line above the session list offers each Orca SSH target that has projects ("Show its logs" or "Not now", asked once). Or from a terminal:
 
 ```sh
 ari hosts                       # your remote computers, and Orca SSH targets you have not added

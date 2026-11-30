@@ -57,8 +57,8 @@ export const MSG = {
   hostRenamed: (a, b) => `Renamed ${a} to ${b}.`,
   hostRemoved: (name) => `Removed ${name} and its copied logs.`,
   hostBadName: 'Error: a name is 1-60 characters',
-  hostFailed: (kind, dest, err) => ({
-    'host-key-unknown': `This computer has not connected to ${dest} before. Run "ssh ${dest}" once in a terminal and confirm its fingerprint, then try again.`,
+  hostFailed: (kind, dest, err, cmd = `ssh ${dest}`) => ({
+    'host-key-unknown': `This computer has not connected to ${dest} before. Run "${cmd}" once in a terminal and confirm its fingerprint, then try again.`,
     'host-key-changed': `${dest}'s host key has CHANGED since you last connected. That can mean someone is intercepting the connection. Check with the server's owner before fixing ~/.ssh/known_hosts.`,
     auth: `ssh could not sign in to ${dest} without asking. If your key has a passphrase, add it once: ssh-add --apple-use-keychain ~/.ssh/<key>. Otherwise check that your key is in the server's ~/.ssh/authorized_keys.`,
     unreachable: `Could not reach ${dest} (network, VPN or the server is off).`,

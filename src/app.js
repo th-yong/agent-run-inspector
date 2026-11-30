@@ -22,7 +22,7 @@ export async function startApp({ meta, config, roots, port = 0, source, since, r
   const hosts = createHosts({ roots, since });
   const index = createIndex({ extraRoots: [hosts.cache], hostName: hosts.nameOf, roots, source, since, watcherNamePatterns: config.watcherNamePatterns, pricer });
   const redactor = createRedactor({ mode: redact ?? 'off' });
-  const api = createApiHandler({ index, roots, redactor, meta, groups: createGroupStore({ file: groupsPath() }) });
+  const api = createApiHandler({ index, roots, redactor, meta, groups: createGroupStore({ file: groupsPath() }), hosts });
 
   // Served only when web/ has no index.html yet, so "/" never looks broken.
   const handler = async (req, res) => {

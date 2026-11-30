@@ -78,6 +78,9 @@ export function resolveTarget(host, env = process.env) {
   return t ? { dest: t.dest, ...(t.user ? { user: t.user } : {}), ...(t.port ? { port: t.port } : {}) } : null;
 }
 
+/** The command a person types to connect once (to confirm a fingerprint): `ssh -p 2222 user@host`. */
+export const sshCommand = (t) => `ssh ${t.port ? `-p ${t.port} ` : ''}${t.user ? `${t.user}@` : ''}${t.dest}`;
+
 /** `user@host:port` for tooltips and `ari hosts`. */
 export const targetText = (t) => `${t.user ? `${t.user}@` : ''}${t.dest}${t.port ? `:${t.port}` : ''}`;
 

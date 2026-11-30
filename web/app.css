@@ -120,6 +120,14 @@ body.resizing { cursor: col-resize; user-select: none; }
 .sess.routine .t .name { font-weight: 400; }
 .origin { font-size: 11px; color: var(--faint); border: 1px solid var(--line-2); border-radius: 4px; padding: 0 4px; }
 .host-tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line-2); border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+.host-tag.off, .host-chips .chip.off { opacity: .55; border-style: dashed; }
+.host-banner { border: 1px solid var(--line-2); border-radius: 8px; padding: 10px 12px; display: grid; gap: 6px; background: var(--panel-2); }
+.host-banner[hidden] { display: none; }
+.host-banner .hb-t { font-weight: 600; font-size: 13px; }
+.host-banner .hb-m, .host-banner .hb-note { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.host-banner .hb-err { font-size: 12px; color: var(--err); overflow-wrap: anywhere; }
+.host-banner .hb-a { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.host-banner button.primary { font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--llm); background: var(--llm); color: #fff; cursor: pointer; }
 .link { color: var(--accent); text-decoration: underline; display: block; margin-top: 8px; }
 .link:hover { text-decoration: none; }
 .empty { max-width: 520px; margin: 64px auto; padding: 0 16px; }

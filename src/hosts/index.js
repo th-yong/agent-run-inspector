@@ -69,6 +69,8 @@ export function createHosts({ env = process.env, roots, since }) {
   return {
     cache,
     nameOf: (key) => doc.hosts.find((h) => h.key === key)?.name,
+    /** Reads hosts.json now (after the app added one) instead of within CHECK_MS. */
+    refresh: check,
     /** For /api/hosts and the list: name, where, and how the sync is doing. */
     list() {
       return doc.hosts.map((h) => {

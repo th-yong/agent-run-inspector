@@ -19,8 +19,7 @@ import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { cacheRoot, findHost, loadHosts, saveHosts } from '../src/hosts/store.js';
 import { orcaTargets, parseDest, targetText } from '../src/hosts/target.js';
-import { privateDir, probe } from '../src/hosts/remote.js';
-import { socketDirFor } from '../src/hosts/index.js';
+import { addHost } from '../src/hosts/add.js';
 
 const pkgUrl = new URL('../package.json', import.meta.url);
 const { version } = JSON.parse(readFileSync(pkgUrl, 'utf8'));
@@ -176,35 +175,14 @@ async function hostsCommand(positionals, env) {
   }
   if (action === 'add') {
     if (!a || b || extra.length) throw new UsageError(MSG.hostsUsage);
-    const n = a.toLowerCase();
-    const orca = orcaTargets(env).find((t) => t.id === a || t.label.toLowerCase() === n);
-    const target = orca ? { dest: orca.dest, ...(orca.user ? { user: orca.user } : {}), ...(orca.port ? { port: orca.port } : {}) } : parseDest(a);
-    if (!target) throw new UsageError(MSG.hostUnknown(a));
-    console.log(MSG.hostConnecting(targetText(target)));
-    const p = await probe(target, { env, socketDir: privateDir(socketDirFor(env)) });
-    if (!p.ok) {
-      console.error(MSG.hostFailed(p.kind, targetText(target), p.err));
-      return 1;
-    }
-    const name = orca?.label ?? p.name;
-    const same = doc.hosts.find((h) => h.key === p.key);
-    if (same) {
-      console.log(MSG.hostSame(same.name));
-      return 0;
-    }
-    if (!p.roots.claude && !p.roots.codex) {
-      console.log(MSG.hostNoLogs(name));
-      return 1;
-    }
-    if (!p.rsync) {
-      console.log(MSG.hostNoRsync(name));
-      return 1;
-    }
-    doc.hosts.push({ key: p.key, name, via: orca ? { orca: orca.id } : { ssh: a }, roots: p.roots, platform: p.platform, addedAt: new Date().toISOString() });
-    doc.dismissed = doc.dismissed.filter((d) => d !== (orca ? `orca:${orca.id}` : a));
-    saveHosts(doc, env);
-    console.log(MSG.hostAdded(name, [p.roots.claude && 'Claude Code', p.roots.codex && 'Codex'].filter(Boolean).join(', ')));
-    return 0;
+    const r = await addHost(a, { env, onConnect: (w) => console.log(MSG.hostConnecting(w)) });
+    if (r.ok) { console.log(MSG.hostAdded(r.name, r.logs.join(', '))); return 0; }
+    if (r.kind === 'unknown') throw new UsageError(MSG.hostUnknown(a));
+    if (r.kind === 'same') { console.log(MSG.hostSame(r.same)); return 0; }
+    if (r.kind === 'no-logs') { console.log(MSG.hostNoLogs(r.name)); return 1; }
+    if (r.kind === 'no-rsync') { console.log(MSG.hostNoRsync(r.name)); return 1; }
+    console.error(MSG.hostFailed(r.kind, r.where, r.err, r.cmd));
+    return 1;
   }
   if (action === 'rename') {
     if (!a || !b || extra.length) throw new UsageError(MSG.hostsUsage);
