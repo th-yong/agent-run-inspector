@@ -246,6 +246,7 @@ interface SessionSummary {
 - 경로 순회 방지: 화면·API 는 파일 경로를 절대 받지 않는다. 세션·span 은 색인이 준 불투명 id 로만 찾는다. 서버 안에서 파일을 열 때도 `realpath` 가 등록된 기록 폴더 안인지 확인(심볼릭 링크로 밖을 가리키면 거절). 정적 파일은 패키지 `web/` 안에서 고정 목록으로만 제공.
 - 읽기 전용: 기록 파일을 쓰거나 지우지 않는다.
 - 기록 폴더 밖에서 읽는 파일은 하나: Codex sessions 폴더 바로 옆의 `session_index.jsonl`(스레드 이름). 고정 이름이고, realpath 가 그 자리인 일반 파일일 때만.
+- 원격 컴퓨터(§원격 컴퓨터)는 예외 하나: 사용자가 고른 SSH 대상에서 기록 파일을 **이 기계로 복사**해 온다. 원격 기록은 읽기만 하고, 복사본은 설정 폴더의 캐시에만 둔다.
 - 외부 요청은 업데이트 확인 하나뿐: CLI 가 하루 한 번 `registry.npmjs.org/agent-run-inspector/latest` 에서 버전 번호만 받아 새 버전이면 stderr 에 한 줄 알린다(`src/update-check.js`, 결과는 설정 폴더 `update-check.json` 에 캐시, 2초 타임아웃, 실패는 조용히 무시). `--no-update-check`·`ARI_NO_UPDATE_CHECK`·`NO_UPDATE_NOTIFIER`·`CI` 로 끔. 화면 자산(글꼴·스크립트)은 전부 패키지 안에 넣는다. CDN·텔레메트리 없음. 브라우저 열기는 `open`/`xdg-open`/`start` 를 인자 배열로 실행(셸 문자열 아님).
 - 마스킹: `--redact`(명령행에서만; 화면의 토글은 0.6.1 에서 없앰)
   - 입력·출력 미리보기 → "(1,234자 숨김)" 처럼 길이만.
@@ -275,7 +276,7 @@ interface SessionSummary {
 
 - 에이전트를 조작하는 기능(멈춤·재시작·메시지 보내기). 읽기만 한다.
 - 훅·프록시·SDK 계측. 기록 파일만 읽는다.
-- 원격 접속·여러 사용자·로그인·클라우드 동기화·공유 링크.
+- 인스펙터 화면을 다른 기계에 여는 원격 접속·여러 사용자·로그인·클라우드 동기화·공유 링크. (내 SSH 대상의 기록을 가져와 이 기계에서 보는 것은 §원격 컴퓨터)
 - Claude Code·Codex 외 다른 도구(Cursor, Gemini CLI 등)와 어댑터 플러그인 체계.
 - 기록을 DB 에 따로 저장하거나 내보내기(JSON 다운로드 포함). 필요하면 나중에.
 - 본문 검색, 대화 전체 보기(채팅 재생). 상세는 미리보기 2KB 까지.
@@ -324,3 +325,133 @@ interface SessionSummary {
 - 확인: 하루 한 번 `https://api.github.com/repos/th-yong/agent-run-inspector/releases/latest` 의 `tag_name`(v 제거). CLI 는 stderr 한 줄, 화면은 `/api/meta.latest` 배지, 서비스는 6시간마다 다시 확인(캐시는 하루).
 - Mac 앱: 6시간마다 같은 주소를 직접 확인. 우클릭 메뉴 "Check for Updates…"/"Update to X…", 패널 아래 "Update to X"(`postMessage({ update: true })`). 묻고 나서 로그인 셸(`zsh -lc`, PATH 앞에 Info.plist `ARINodeBin`)로 `npm i -g 'github:th-yong/agent-run-inspector#semver:*' && ari service install --no-open`(`#semver:*`: 가장 높은 릴리스 태그, main 이 아님), 성공하면 앱을 멈추고 다시 연다. 실패하면 명령과 로그(`~/Library/Logs/agent-run-inspector-update.log`)를 알림 창으로.
 
+
+## 원격 컴퓨터
+
+> 상태: 스펙 (2026-11-30), 아직 구현 안 함. 계기: "SSH 로 메인 컴에 붙어 개발하는데 그 로그는 못 보냐" 피드백.
+
+### 목표
+
+- 로컬에서도, SSH 로 붙은 컴퓨터에서도 에이전트를 돌리는 사람이 **창 하나**에서 둘 다 본다. 세션 목록·Home·메뉴 막대·합계가 반쪽이 되지 않는다.
+- Orca 로 SSH 작업을 하고 있었다면 설치는 그대로 두 줄(`npm i -g agent-run-inspector`, `ari service install`)이고, 앱이 원격 컴퓨터를 알아서 찾아 **한 번 묻는다**.
+- 원격 컴퓨터에는 아무것도 설치하지 않는다(ssh·rsync 만 있으면 됨, Node 필요 없음).
+
+### 흐름
+
+1. 앱이 원격 컴퓨터 **후보**를 찾는다(아래 "후보 찾기"). 아직 묻지 않은 후보가 있으면 세션 목록 위에 안내 줄 하나:
+   `Orca 에서 SSH 로 작업 중인 컴퓨터를 찾았어요 · AZURE-GPU-SERVER · thyong@40.82.138.2 · 프로젝트 3개 [로그 보기] [괜찮아요]`
+   안내 줄에 "원격 기록이 이 Mac 에 복사됩니다" 한 줄.
+2. **[로그 보기]** → 접속을 한 번 시험 → 성공하면 등록하고 가져오기 시작, 컴퓨터 필터에 칩이 생긴다. 실패하면 그 자리에 이유와 [다시 시도] (아래 "오류 안내").
+3. **[괜찮아요]** → 그 후보는 `dismissed` 로 저장, 다시 묻지 않는다.
+4. Orca 에 새 SSH 대상이 생기면(앱이 후보를 다시 읽을 때) 같은 안내.
+
+### 후보 찾기
+
+- 출처: Orca 프로필의 `orca-data.json`(`~/Library/Application Support/orca/profiles/*/orca-data.json`) 을 **읽기만** 한다.
+  - `sshTargets[]`: `{ id, label, host, port, username, configHost, source }`
+  - `projectHostSetups[]`/`repos[]` 의 `connectionId` 가 그 target `id` 인 것 → **프로젝트가 걸린 대상만 후보**. git 접속용 대상(`github.com`, `github-work` 처럼 ssh config 에서 들어온 것)은 이렇게 빠진다. 프로젝트 수는 화면에 보여 준다.
+- 공개 명령 `orca host list --json` 은 이름·연결 여부만 주고 host·user 를 안 준다 → 파일을 읽는다. 형식은 공개된 게 아니므로 읽다 실패하면(파일 없음·키 바뀜) 조용히 후보 0개. CLI 로 직접 추가는 계속 된다.
+- `~/.ssh/config` 의 `Host` 는 자동 후보로 쓰지 않는다(git 용이 섞여 구분이 안 됨). CLI 에서 별칭으로 추가할 때만.
+
+### CLI
+
+```
+ari hosts                       # 등록한 컴퓨터 + 아직 안 붙인 Orca 후보, 연결 상태
+ari hosts add <name>            # Orca label 또는 ~/.ssh/config 별칭
+ari hosts rename <name> <new>   # 보여 줄 이름 바꾸기
+ari hosts remove <name>         # 등록 해제 + 캐시 삭제
+```
+
+이름 바꾸기·제거는 CLI 만(앱에는 넣지 않음). 실행 중인 서비스는 `hosts.json` 변경을 감지해 다시 읽는다.
+
+### 저장
+
+`~/.config/agent-run-inspector/hosts.json`(0600). **그룹(`groups.json`)과 따로**: 그룹은 사용자가 앱에서 묶는 것, 컴퓨터는 기록이 어디서 왔는지.
+
+```json
+{ "hosts": [
+    { "key": "machine-id 또는 orca:<targetId>", "name": "AZURE-GPU-SERVER", "nameSetByUser": false,
+      "via": { "orca": "ssh-1783908403567-1736lq" } | { "sshAlias": "main-pc" },
+      "addedAt": "…" } ],
+  "dismissed": ["orca:ssh-…"] }
+```
+
+- 보여 줄 이름 기본값: Orca `label` → 없으면 원격 컴퓨터 이름(Mac `scutil --get ComputerName`, Linux `hostname`) → 별칭. `rename` 하면 `nameSetByUser: true` 로 고정.
+- 같은 기계 판별: 처음 접속 때 원격 기기 ID(Mac `ioreg -rd1 -c IOPlatformExpertDevice` 의 IOPlatformUUID, Linux `/etc/machine-id` → `/var/lib/dbus/machine-id`)를 받아 `key` 로 쓴다. 둘 다 없으면(컨테이너·최소 설치, 실험에서 없었음) 서버 호스트 키(`/etc/ssh/ssh_host_ed25519_key.pub`)의 지문. LAN 별칭과 Tailscale 별칭처럼 둘로 추가해도 하나로 합친다(뒤에 추가한 것은 "이미 등록됨").
+- 접속 정보(host·user·port)는 저장하지 않는다. 매번 Orca 파일이나 ssh config 에서 푼다 → Orca 에서 IP 를 바꾸면 따라간다.
+
+### 가져오기
+
+- 연결: 시스템 `ssh` 를 **인자 배열**로 실행(셸 문자열 아님).
+  `ssh -o BatchMode=yes -o ControlMaster=auto -o ControlPath=/tmp/ari-<uid>/%C -o ControlPersist=60 -o ConnectTimeout=10 [-p port] [-l user] -- <host> …`
+  `BatchMode` 라 암호·지문 질문 없이 바로 실패한다. 연결 하나를 rsync·부하 조회가 같이 쓴다.
+  - ControlPath 는 짧은 `/tmp/ari-<uid>/`(0700): macOS 소켓 경로는 104바이트 미만이어야 하고 `%C` 만 40자다(긴 경로면 `ControlPath too long` 으로 접속 자체가 실패, 실험으로 확인).
+  - 사용자 ssh 설정(`~/.ssh/config`)은 그대로 읽는다(`-F` 로 막지 않음): `UseKeychain`·`IdentityFile`·`ProxyJump` 가 따라온다.
+- 원격 기록 폴더: 등록할 때 한 번 원격 **로그인 셸**(`"$SHELL" -lc '…'`)로 `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects`, `${CODEX_HOME:-$HOME/.codex}/sessions` 를 묻고 `hosts.json` 에 적는다. 그냥 ssh 명령은 비대화형이라 `.profile` 에 둔 환경변수가 안 잡힌다(실험: 일반 `unset`, 로그인 셸은 값 있음). `.zshrc`·`.bashrc` 의 대화형 전용 줄에만 있으면 둘 다 못 본다 → `ari hosts` 가 쓴 폴더를 보여 준다.
+- 복사: `rsync -a --append --files-from=- -e "<위 ssh>" <host>:<root>/ <캐시>/`
+  - 캐시: `~/.cache/agent-run-inspector/hosts/<key>/{claude,codex}/`(0700).
+  - 대상 파일은 원격 `find <root> -name '*.jsonl' -mmin -<n>` 결과만. 처음 한 번은 `--since`(서비스 기본 30일), 그 뒤 2초마다는 최근 24시간에 바뀐 파일만(§6 의 tail 상한과 같음).
+  - 로그는 덧붙기만 하므로 `--append`. 단 `--append` 는 받는 쪽이 같거나 크면 **그냥 건너뛴다**(실험: 원격 파일을 짧게 바꿔도 캐시는 옛 내용 그대로). 그래서 `find` 가 크기도 같이 내고(Linux `-printf '%s\t%P\n'`, Mac `-exec stat -f '%z\t%N' {} +`), 캐시가 원격보다 크면 그 파일을 지우고 받는다. 같은 크기로 바뀐 경우는 놓친다(로그에선 없다고 봄).
+  - 이 Mac 의 rsync 는 openrsync(2.6.9 호환, `--append` 있음).
+- 캐시 폴더를 기존 root 처럼 색인·감시에 넣고 root 에 `host: <key>` 를 붙인다. 파서·비용·tail·SSE·Orca 연결은 그대로 쓴다. 세션 요약에 `host` 필드 하나 추가.
+- 반영 지연: 원격 세션은 2~3초(로컬 약 1초).
+- 부하(Home): 같은 연결로 10초마다 Linux `cat /proc/loadavg /proc/meminfo` + `nproc`, Mac `sysctl -n vm.loadavg hw.ncpu` + `vm_stat`. Home 이 열려 있을 때만.
+- 끊기면: 30초 → 1분 → 5분 간격으로 다시 시도. 받아 둔 세션은 남는다.
+
+### 화면
+
+- 세션 목록: 원격 세션에 호스트 배지(이름). 출처·기간 필터 옆에 **컴퓨터 필터**(All computers · This Mac · 등록한 컴퓨터들). 원격 컴퓨터가 하나도 없으면 필터를 숨긴다.
+- Home: 부하 그래프를 컴퓨터마다 한 줄. live flow·event stream 은 합치고 카드에 배지.
+- 메뉴 막대: 진행 중 수·비용은 전부 합산, 패널 세션 카드에 배지.
+- 연결 상태: 끊기면 칩·배지를 회색, 툴팁 "Disconnected · last update 3 min ago".
+- 툴팁(칩·배지): `user@host:port`.
+- 화면 글은 영어(§ 머리말 규칙). 위 한국어 문구는 뜻만.
+
+### 오류 안내 (안내 줄·`ari hosts`)
+
+| 원인(ssh 종료 코드·stderr) | 안내 |
+|---|---|
+| `Permission denied (publickey…)` (종료 255) | 암호 걸린 키가 agent 에 없을 때와 서버에 키가 등록 안 됐을 때 **같은 메시지**(실험). 둘 다 안내: `ssh-add --apple-use-keychain ~/.ssh/<key>`, 안 되면 서버 `authorized_keys` 확인 |
+| 처음 보는 서버(`Host key verification failed.`, 종료 255, 지문 바뀜 경고 없음) | 터미널에서 `ssh <host>` 로 한 번 접속해 지문 확인 |
+| 지문 바뀜(`REMOTE HOST IDENTIFICATION HAS CHANGED!` + 위와 같은 줄, 종료 255) | 그대로 멈춤, 직접 확인하라는 경고만(자동으로 넘기지 않음) |
+| 접속 시간 초과 | 네트워크·VPN 확인, 자동 재시도 |
+| 원격에 rsync 없음(`rsync: command not found`, 종료 127) | 원격에 rsync 설치 안내 |
+| 원격에 기록 폴더 없음 | "이 컴퓨터에는 Claude Code·Codex 기록이 없어요" |
+
+### API
+
+- `GET /api/hosts` → `{ hosts: [{ key, name, status, lastSync, tooltip }], candidates: [{ id, name, tooltip, projects }] }`
+- `POST /api/hosts` `{ candidate: "<orca target id>" }` → 접속 시험 + 등록. **후보 id 만** 받는다. host·user·port 는 서버가 Orca 파일에서 직접 읽는다(웹에서 넘긴 문자열이 ssh 인자로 가지 않게).
+- `POST /api/hosts/dismiss` `{ candidate }`.
+- 둘 다 Origin 필수(§8, `PUT /api/groups` 와 같음).
+
+### 보안
+
+- ssh 인자: host·user 는 `^[A-Za-z0-9._@%:\[\]-]+$` 이고 `-` 로 시작하지 않을 때만, destination 앞에 `--`. port 는 1–65535 정수. Orca 파일 값도 똑같이 검사(파일도 믿지 않음).
+- 원격에서 돌리는 명령은 고정 문자열뿐(find·부하 조회). 사용자·웹 입력이 원격 명령에 들어가지 않는다.
+- 복사본은 원격 기록 원문이다. `--redact` 는 화면에만 적용되고 캐시는 원문 그대로라는 것을 README 에 적는다. `remove` 는 캐시를 지운다.
+- 캐시 경로도 §8 의 realpath 검사 대상(등록 root 안).
+- 외부로 나가는 것은 사용자가 등록한 SSH 대상으로의 ssh 뿐. 받아 오기만 하고 보내지 않는다.
+
+### 넣지 않는 것
+
+- 앱 안에서 이름 바꾸기·제거(CLI 만). Orca 없이 `~/.ssh/config` 를 자동 후보로 쓰기.
+- 암호 입력 창(키 인증·ssh-agent 만).
+- 원격에 인스펙터 설치·원격 서버 모드. 포트 포워딩 방식은 README 안내로만.
+- Windows 원격, 경로가 다른 같은 프로젝트(`/Users/…` vs `/home/…`) 합치기(그룹으로 묶으면 됨).
+- Linux 에서 서비스(서비스 모드가 macOS 뿐이므로). `ari` 일반 실행은 원격 가져오기도 한다.
+
+### 확인 결과 (2026-11-30, Docker 리눅스 컨테이너: Debian bookworm, OpenSSH, GNU rsync 3.5.0 ↔ 이 Mac openrsync 2.6.9 호환)
+
+1. Orca 와 시스템 ssh: `AZURE-GPU-SERVER` 의 IP 가 시스템 `~/.ssh/known_hosts` 에 있다 → Orca 가 시스템 ssh(또는 같은 known_hosts)를 쓴다. 실제 서버 접속은 서버가 살아나면 다시 확인.
+2. 여러 프로필: 아직 확인 안 함(이 기계는 `local-default` 하나). 일단 `profiles/*` 전부 합치고 target id 로 중복 제거.
+3. 원격 환경변수: 비대화형 ssh 에서 안 잡힘, 로그인 셸에서 잡힘 → 위 "원격 기록 폴더".
+4. openrsync ↔ GNU rsync: `--files-from=-`·`--append`·하위 폴더 모두 동작. 줄어든 파일은 못 따라감 → 위 "복사".
+5. 비용: 원격 파일 5,000개(그중 최근 1개) 에서 `find` + rsync 한 번 약 50ms(같은 기계 안, ControlMaster 재사용). 30일치 5,000개·98MB 처음 받기 1.9초. 실제 네트워크에선 처음 받기가 대역폭만큼 더 걸린다.
+6. 서비스와 ssh-agent: `launchctl print gui/<uid>` 에 `SSH_AUTH_SOCK` 이 있다 → 같은 gui 도메인에서 도는 LaunchAgent 도 agent·키체인 키를 쓴다. 암호 걸린 키로 BatchMode 접속하면 agent 없을 때 바로 실패(질문 없음) 확인.
+
+### 남은 확인
+
+- 실제 원격(`AZURE-GPU-SERVER`)에서 등록 → 동기화 → 화면까지 한 번.
+- Mac 원격(ioreg·`stat -f`·`vm_stat`) 경로.
+- Orca 에 시험용 SSH 대상을 넣어 후보 찾기 → [로그 보기] 흐름(사용자 확인 후).
