@@ -260,8 +260,8 @@ function createStream() {
       else if (fresh.length) {
         queue.push(...fresh);
         queue.sort((a, b) => a.start - b.start);
-        if (!timer) drip();
       }
+      if (!timer && queue.length) drip(); // also picks up a queue left waiting while the page was hidden
       // forget ids that are neither on screen, waiting, nor still reported
       const live = new Set([...rows.keys(), ...queue.map((e) => e.id), ...all.map((e) => e.id)]);
       for (const id of seen) if (!live.has(id)) seen.delete(id);
@@ -508,7 +508,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem }) {
       }
       prevT = t;
       hud.live({ sessions: sessions.length, agents, rate });
-      stream.update(sessions);
+      stream.update([...sessions, ...(today ?? [])]); // calls of what ran earlier today too: the log is never blank between runs
       head.lastChild.textContent = S.home.flowCount(sessions.length);
       requestAnimationFrame(() => { drawWires(); sparkle(sessions); });
     } catch { /* offline: the next poll tries again */ } finally { busyLive = false; }

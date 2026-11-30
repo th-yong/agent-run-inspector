@@ -115,7 +115,7 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
       const midnight = new Date().setHours(0, 0, 0, 0);
       const today = index.list().filter((x) => x.status !== 'running' && !x.routine && (x.end ?? x.lastWrite) >= midnight)
         .sort((a, b) => (b.end ?? b.lastWrite) - (a.end ?? a.lastWrite)).slice(0, TODAY_MAX)
-        .map((x) => { const o = openSession(x.id); return o && { ...o.summary, agents: briefAgents(o.spans) }; })
+        .map((x) => { const o = openSession(x.id); return o && { ...o.summary, agents: briefAgents(o.spans), recent: recentCalls(o.spans) }; })
         .filter(Boolean);
       return send(res, 200, 'live', { sessions, today });
     }
