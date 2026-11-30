@@ -3,6 +3,17 @@ export const S = {
   appName: 'Run Inspector',
   theme: { toggle: 'Switch light / dark', toDark: 'Switch to dark theme', toLight: 'Switch to light theme' },
   live: { connected: 'Live · 127.0.0.1', connecting: 'Connecting…', reconnecting: 'Disconnected · reconnecting…', retry: 'Reconnect' },
+  home: {
+    row: 'Home', rowTip: 'This machine and everything running now',
+    cpu: 'CPU', memory: 'Memory', load: 'Load', live: 'Agents at work',
+    cores: (n) => `${n} cores`, memOf: (gb) => `in use · ${gb} GB`, loadAvg: (a, b) => `5m ${a} · 15m ${b}`,
+    agentsUnit: ' working', liveSub: (n, r) => `${n} ${n === 1 ? 'session' : 'sessions'} · ${r} calls/min`,
+    flow: 'Live flow', flowCount: (n) => (n ? `${n} running` : ''),
+    thinking: 'Thinking', idle: 'Waiting for its agents',
+    rootMeta: (n, t) => `${n} ${n === 1 ? 'agent' : 'agents'} · ${t}`,
+    done: (n) => `✓ ${n} done`, more: (n) => `+${n} more working`,
+    nothing: 'Nothing is running right now.', nothingHint: 'Start Claude Code or Codex: its agents show up here as they work.',
+  },
   mini: {
     none: 'Nothing running right now.', offline: 'The inspector service is not answering.',
     running: (n) => (n ? `Running · ${n}` : 'Running'),

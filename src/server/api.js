@@ -1,6 +1,7 @@
 // JSON API for the session views. Plug into startServer({ handler }).
 // Sessions and spans are addressed by opaque ids only; no response carries a record-file path.
 import { computeTotals } from '../model/totals.js';
+import { createSystemSampler } from './system.js';
 import { createRedactor } from '../model/redact.js';
 import { createDetailRoutes } from './api-detail.js';
 import { createLiveHub } from '../live/sse.js';
@@ -41,7 +42,7 @@ const fail = (res, status, error) => json(res, status, { error });
 export function briefAgents(spans) {
   const agents = new Map();
   for (const s of spans) {
-    if (s.kind === 'agent') agents.set(s.id, { id: s.id, name: s.name, role: s.role, depth: s.depth ?? 0, status: s.status, start: s.start, end: s.end, calls: 0, now: null, nowStart: 0 });
+    if (s.kind === 'agent') agents.set(s.id, { id: s.id, parentId: s.parentId ?? null, name: s.name, role: s.role, depth: s.depth ?? 0, status: s.status, start: s.start, end: s.end, model: s.model ?? null, calls: 0, now: null, nowStart: 0 });
   }
   for (const s of spans) {
     const a = s.kind === 'tool' ? agents.get(s.parentId) : null;
@@ -57,7 +58,7 @@ export function briefAgents(spans) {
  *   roots: { claude?: {path:string, origin?:string}[], codex?: {path:string, origin?:string}[] } }} opts
  * @returns {(req, res) => Promise<boolean>}
  */
-export function createApiHandler({ index, roots = {}, meta = { version: null, latest: null }, redactor = createRedactor(), groups = createGroupStore(), pingMs, live = createLiveHub({ index, redactor, pingMs }) }) {
+export function createApiHandler({ index, roots = {}, meta = { version: null, latest: null }, redactor = createRedactor(), groups = createGroupStore(), pingMs, live = createLiveHub({ index, redactor, pingMs }), system = createSystemSampler() }) {
   // Every response is serialized here, so redaction cannot be skipped by a route.
   const send = (res, status, kind, body) => json(res, status, redactor.apply(kind, body));
   const detail = createDetailRoutes({ index, redactor, send });
@@ -91,6 +92,7 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
       const saved = groups.set(await readJson(req, MAX_GROUPS_BODY));
       return saved ? send(res, 200, 'raw', saved) : fail(res, 400, 'bad_request');
     }
+    if (pathname === '/api/system' && req.method === 'GET') return send(res, 200, 'system', await system()); // Home: this machine's load
     if (pathname === '/api/live' && req.method === 'GET') { // running sessions with their agents (menu bar)
       const sessions = index.list().filter((x) => x.status === 'running')
         .map((x) => { const o = openSession(x.id); return o && { ...o.summary, agents: briefAgents(o.spans) }; })
