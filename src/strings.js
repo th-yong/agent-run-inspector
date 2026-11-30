@@ -2,6 +2,7 @@ export const HELP = `Usage: ari [options]
        ari roots <list|add|remove> [--codex] [dir]
        ari service <install|uninstall> [--port <n>]
        ari open
+       ari hosts [add <name> | rename <name> <new> | remove <name>]
 
 Local, read-only inspector for Claude Code and Codex CLI agent runs.
 
@@ -32,9 +33,38 @@ Commands:
   service uninstall     Stop it and remove it (and the app and its Dock icon)
   --no-dock             With service install: do not add the app to the Dock
   open                  Open the running service in the browser (signs in again)
+  hosts                 List remote computers, and Orca SSH targets not added yet
+  hosts add <name>      See a remote computer's logs too: an Orca SSH target's
+                        name, a ~/.ssh/config alias or user@host[:port]
+                        (copies its logs to this computer over ssh)
+  hosts rename <name> <new>   Change the name shown for it
+  hosts remove <name>   Stop and delete its copied logs
 `;
 
 export const MSG = {
+  hostsUsage: 'Usage: ari hosts [add <name> | rename <name> <new> | remove <name>]',
+  hostsNone: 'No remote computers. Add one with: ari hosts add <name>',
+  hostLine: (h) => `${h.name}  ${h.where ?? '(target not found)'}  ${[h.roots.claude && 'Claude Code', h.roots.codex && 'Codex'].filter(Boolean).join(', ') || 'no logs'}`,
+  hostCandidatesHead: 'Orca SSH targets with projects (add with: ari hosts add <name>):',
+  hostCandidate: (t, where) => `  ${t.label}  ${where}  ${t.projects} project${t.projects === 1 ? '' : 's'}`,
+  hostUnknown: (n) => `Error: "${n}" is not an Orca SSH target, and not a valid ssh alias or user@host[:port]`,
+  hostNotFound: (n) => `No remote computer named "${n}". See: ari hosts`,
+  hostConnecting: (w) => `Connecting to ${w}...`,
+  hostAdded: (name, roots) => `Added ${name}: ${roots}. Its logs show up in the inspector within a few seconds (it copies them to this computer).`,
+  hostSame: (name) => `That computer is already added as "${name}".`,
+  hostNoLogs: (name) => `${name} has no Claude Code or Codex logs (~/.claude/projects, ~/.codex/sessions). Not added.`,
+  hostNoRsync: (name) => `${name} has no rsync. Install it there (e.g. apt install rsync), then run this again.`,
+  hostRenamed: (a, b) => `Renamed ${a} to ${b}.`,
+  hostRemoved: (name) => `Removed ${name} and its copied logs.`,
+  hostBadName: 'Error: a name is 1-60 characters',
+  hostFailed: (kind, dest, err) => ({
+    'host-key-unknown': `This computer has not connected to ${dest} before. Run "ssh ${dest}" once in a terminal and confirm its fingerprint, then try again.`,
+    'host-key-changed': `${dest}'s host key has CHANGED since you last connected. That can mean someone is intercepting the connection. Check with the server's owner before fixing ~/.ssh/known_hosts.`,
+    auth: `ssh could not sign in to ${dest} without asking. If your key has a passphrase, add it once: ssh-add --apple-use-keychain ~/.ssh/<key>. Otherwise check that your key is in the server's ~/.ssh/authorized_keys.`,
+    unreachable: `Could not reach ${dest} (network, VPN or the server is off).`,
+    'no-local-tool': 'ssh or rsync is missing on this computer.',
+    'control-path': 'The ssh connection socket path is too long. Set XDG_CONFIG_HOME to a shorter folder.',
+  }[kind] ?? `ssh to ${dest} failed:\n${err}`),
   unknownOption: (m) => `Error: ${m}`,
   badValue: (flag, hint) => `Error: invalid value for ${flag} (${hint})`,
   conflictOpen: 'Error: --open and --no-open cannot be used together',

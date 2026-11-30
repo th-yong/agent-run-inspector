@@ -21,8 +21,9 @@ const signature = (e) => [e.main.mtimeMs, e.main.size, ...(e.subs ?? e.children)
  * @param {{ roots: { claude?: {path:string}[], codex?: {path:string}[] }, source?: string,
  *   since?: string|number, watcherNamePatterns?: string[], now?: () => number }} opts
  */
-export function createIndex({ roots, source = 'all', since, watcherNamePatterns = [], now = Date.now, pricer = loadPrices() }) {
-  const store = createFileStore([...(roots.claude ?? []), ...(roots.codex ?? [])].map((r) => r.path));
+export function createIndex({ roots, extraRoots = [], source = 'all', since, watcherNamePatterns = [], now = Date.now, pricer = loadPrices() }) {
+  // extraRoots: folders whose sub-roots come and go (the host mirror cache); files under them are readable
+  const store = createFileStore([...(roots.claude ?? []), ...(roots.codex ?? [])].filter((r) => !r.host).map((r) => r.path).concat(extraRoots));
   const headCache = new Map();
   const quick = new Map(); // session id -> { sig, summary }
   const opened = new Map(); // session id -> { sig, value } in use order

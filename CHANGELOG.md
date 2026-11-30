@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Remote computers: `ari hosts add <name>` (an Orca SSH target, a `~/.ssh/config` alias or `user@host[:port]`) copies that computer's Claude Code and Codex logs here with `rsync` over one shared `ssh` connection every two seconds, and its sessions join the list (live, about two seconds behind). `ari hosts` lists them and the Orca SSH targets with projects not added yet; `rename` and `remove`. Nothing is installed on the remote. Two inspector processes share one copy: one syncs, the other reads and takes over when the first stops.
+
 ### Fixed
 
 - Codex sessions have titles instead of "Untitled session": Codex's own thread name when it has one (`session_index.jsonl`), else the first line of the first prompt, as Codex shows it. `--redact` hides a first-prompt title, since it is the user's own words. Sessions opened with no prompt stay untitled.

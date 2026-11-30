@@ -15,6 +15,12 @@ import {
   COOKIE_MAX_AGE, DEFAULT_PORT, ServiceError, appDir, buildApp, installLoginItem, installService, loadService, logFile, serviceUrl, stableNode, uninstallService,
 } from '../src/service.js';
 import { pinToDock, unpinFromDock } from '../src/dock.js';
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { cacheRoot, findHost, loadHosts, saveHosts } from '../src/hosts/store.js';
+import { orcaTargets, parseDest, targetText } from '../src/hosts/target.js';
+import { privateDir, probe } from '../src/hosts/remote.js';
+import { socketDirFor } from '../src/hosts/index.js';
 
 const pkgUrl = new URL('../package.json', import.meta.url);
 const { version } = JSON.parse(readFileSync(pkgUrl, 'utf8'));
@@ -149,6 +155,82 @@ async function serviceCommand(positionals, values, env) {
   }
 }
 
+async function hostsCommand(positionals, env) {
+  const [, action, a, b, ...extra] = positionals;
+  const doc = loadHosts(env);
+  if (!action || action === 'list') {
+    if (a) throw new UsageError(MSG.hostsUsage);
+    const targets = orcaTargets(env);
+    const added = new Set(doc.hosts.map((h) => h.via.orca).filter(Boolean));
+    for (const h of doc.hosts) {
+      const t = h.via.orca ? targets.find((x) => x.id === h.via.orca) : parseDest(h.via.ssh);
+      console.log(MSG.hostLine({ ...h, ...(t ? { where: targetText(t) } : {}) }));
+    }
+    if (!doc.hosts.length) console.log(MSG.hostsNone);
+    const cands = targets.filter((t) => t.projects > 0 && !added.has(t.id));
+    if (cands.length) {
+      console.log(`\n${MSG.hostCandidatesHead}`);
+      for (const t of cands) console.log(MSG.hostCandidate(t, targetText(t)));
+    }
+    return 0;
+  }
+  if (action === 'add') {
+    if (!a || b || extra.length) throw new UsageError(MSG.hostsUsage);
+    const n = a.toLowerCase();
+    const orca = orcaTargets(env).find((t) => t.id === a || t.label.toLowerCase() === n);
+    const target = orca ? { dest: orca.dest, ...(orca.user ? { user: orca.user } : {}), ...(orca.port ? { port: orca.port } : {}) } : parseDest(a);
+    if (!target) throw new UsageError(MSG.hostUnknown(a));
+    console.log(MSG.hostConnecting(targetText(target)));
+    const p = await probe(target, { env, socketDir: privateDir(socketDirFor(env)) });
+    if (!p.ok) {
+      console.error(MSG.hostFailed(p.kind, targetText(target), p.err));
+      return 1;
+    }
+    const name = orca?.label ?? p.name;
+    const same = doc.hosts.find((h) => h.key === p.key);
+    if (same) {
+      console.log(MSG.hostSame(same.name));
+      return 0;
+    }
+    if (!p.roots.claude && !p.roots.codex) {
+      console.log(MSG.hostNoLogs(name));
+      return 1;
+    }
+    if (!p.rsync) {
+      console.log(MSG.hostNoRsync(name));
+      return 1;
+    }
+    doc.hosts.push({ key: p.key, name, via: orca ? { orca: orca.id } : { ssh: a }, roots: p.roots, platform: p.platform, addedAt: new Date().toISOString() });
+    doc.dismissed = doc.dismissed.filter((d) => d !== (orca ? `orca:${orca.id}` : a));
+    saveHosts(doc, env);
+    console.log(MSG.hostAdded(name, [p.roots.claude && 'Claude Code', p.roots.codex && 'Codex'].filter(Boolean).join(', ')));
+    return 0;
+  }
+  if (action === 'rename') {
+    if (!a || !b || extra.length) throw new UsageError(MSG.hostsUsage);
+    const h = findHost(doc, a);
+    if (!h) { console.log(MSG.hostNotFound(a)); return 1; }
+    const name = b.trim();
+    if (!name || name.length > 60) throw new UsageError(MSG.hostBadName);
+    const old = h.name;
+    h.name = name; h.nameSetByUser = true;
+    saveHosts(doc, env);
+    console.log(MSG.hostRenamed(old, name));
+    return 0;
+  }
+  if (action === 'remove') {
+    if (!a || b || extra.length) throw new UsageError(MSG.hostsUsage);
+    const h = findHost(doc, a);
+    if (!h) { console.log(MSG.hostNotFound(a)); return 1; }
+    doc.hosts = doc.hosts.filter((x) => x !== h);
+    saveHosts(doc, env);
+    rmSync(join(cacheRoot(env), h.key), { recursive: true, force: true });
+    console.log(MSG.hostRemoved(h.name));
+    return 0;
+  }
+  throw new UsageError(MSG.hostsUsage);
+}
+
 async function openCommand(values, env) {
   const s = loadService(env);
   if (!s) throw new UsageError(MSG.serviceNone);
@@ -168,6 +250,7 @@ async function main(argv, env) {
   }
   if (positionals[0] === 'roots') return rootsCommand(positionals, values, env);
   if (positionals[0] === 'service') return serviceCommand(positionals, values, env);
+  if (positionals[0] === 'hosts') return hostsCommand(positionals, env);
   if (positionals[0] === 'open' && positionals.length === 1) return openCommand(values, env);
   if (positionals.length) throw new UsageError(MSG.unknownCommand(positionals[0]));
   // Service mode: fixed port and token from the token file, a lasting cookie, no address printed (the log is not secret).
@@ -186,7 +269,7 @@ async function main(argv, env) {
     flags: { root: values.root, codexRoot: values['codex-root'] },
   });
   for (const p of roots.missing) console.error(`Warning: folder not found: ${p}`);
-  if (!roots.claude.length && !roots.codex.length) {
+  if (!roots.claude.length && !roots.codex.length && !loadHosts(env).hosts.length) {
     console.error(MSG.noRoots);
     return 1;
   }

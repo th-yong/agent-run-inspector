@@ -76,8 +76,8 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
   const detail = createDetailRoutes({ index, redactor, send });
   const rootsBody = () => ({
     roots: [
-      ...(roots.claude ?? []).map((r) => ({ source: 'claude-code', path: r.path, origin: r.origin ?? 'default' })),
-      ...(roots.codex ?? []).map((r) => ({ source: 'codex', path: r.path, origin: r.origin ?? 'default' })),
+      ...(roots.claude ?? []).filter((r) => !r.host).map((r) => ({ source: 'claude-code', path: r.path, origin: r.origin ?? 'default' })), // a host's mirror is not a folder of this Mac
+      ...(roots.codex ?? []).filter((r) => !r.host).map((r) => ({ source: 'codex', path: r.path, origin: r.origin ?? 'default' })), // a host's mirror is not a folder of this Mac
     ],
   });
 

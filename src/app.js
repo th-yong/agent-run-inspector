@@ -8,6 +8,7 @@ import { createWatcher } from './live/watch.js';
 import { loadPrices } from './cost.js';
 import { MSG } from './strings.js';
 import { createGroupStore, groupsPath } from './groups.js';
+import { createHosts } from './hosts/index.js';
 
 /**
  * @param {{ config: object, roots: {claude: object[], codex: object[]}, port?: number, source?: string,
@@ -17,7 +18,9 @@ import { createGroupStore, groupsPath } from './groups.js';
  */
 export async function startApp({ meta, config, roots, port = 0, source, since, redact, prices, session, webDir, usePolling, token, cookieMaxAge }) {
   const pricer = loadPrices({ file: prices, config: config.prices });
-  const index = createIndex({ roots, source, since, watcherNamePatterns: config.watcherNamePatterns, pricer });
+  // Remote computers: their mirror folders join `roots` (the same arrays the index scans).
+  const hosts = createHosts({ roots, since });
+  const index = createIndex({ extraRoots: [hosts.cache], roots, source, since, watcherNamePatterns: config.watcherNamePatterns, pricer });
   const redactor = createRedactor({ mode: redact ?? 'off' });
   const api = createApiHandler({ index, roots, redactor, meta, groups: createGroupStore({ file: groupsPath() }) });
 
@@ -36,7 +39,7 @@ export async function startApp({ meta, config, roots, port = 0, source, since, r
 
   const srv = await startServer({ port, handler, token, cookieMaxAge, ...(webDir ? { webDir } : {}) });
   const watcher = createWatcher({
-    roots: [...roots.claude, ...roots.codex].map((r) => r.path),
+    roots: [...roots.claude, ...roots.codex].filter((r) => !r.host).map((r) => r.path).concat(hosts.cache), // the cache holds every host's mirror
     store: index.store,
     onBatch: api.live.onBatch,
     usePolling,
@@ -50,6 +53,7 @@ export async function startApp({ meta, config, roots, port = 0, source, since, r
   const close = () => {
     closing ??= (async () => {
       watcher.stop();
+      await hosts.close();
       api.live.close();
       await srv.close();
     })();

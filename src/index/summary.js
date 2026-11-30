@@ -41,6 +41,7 @@ function base(entry, extra) {
     status: 'unknown', agentCount: 1, callCount: 0, errorCount: 0, totals: emptyTotals(), models: [],
     inferredLinks: 0, detail: false,
     ...(entry.origin ? { origin: entry.origin } : {}),
+    ...(entry.host ? { host: entry.host } : {}),
     ...extra,
   };
 }
