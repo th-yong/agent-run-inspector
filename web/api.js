@@ -26,7 +26,7 @@ async function getJson(path) {
 export const fetchSessions = async () => (await getJson('/api/sessions')).sessions;
 export const fetchRoots = async () => (await getJson('/api/roots')).roots;
 export const fetchMeta = () => getJson('/api/meta');
-export const fetchLive = async () => (await getJson('/api/live')).sessions;
+export const fetchLive = () => getJson('/api/live?today=1'); // { sessions: running, today: finished earlier today }
 export const fetchSystem = (since = 0) => getJson(`/api/system?since=${since}`);
 export const fetchSession = (id) => getJson(`/api/sessions/${encodeURIComponent(id)}`);
 export const fetchSpanDetail = (spanId, sessionId) =>

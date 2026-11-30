@@ -111,6 +111,15 @@ test('GET /api/live lists only running sessions', async () => {
   assert.ok(JSON.parse(r.body).sessions.every((s) => s.status === 'running' && Array.isArray(s.agents)));
 });
 
+test('GET /api/live?today=1 adds finished sessions of today; GET /api/system reports this machine', async () => {
+  const live = JSON.parse((await get('/api/live?today=1')).body);
+  assert.ok(Array.isArray(live.today) && live.today.every((s) => s.status !== 'running' && Array.isArray(s.agents)));
+  assert.equal(JSON.parse((await get('/api/live')).body).today, undefined, 'the menu bar asks without it');
+  const sys = JSON.parse((await get('/api/system')).body);
+  assert.ok(sys.cores > 0 && sys.load.length === 3 && sys.mem.total > 0 && Array.isArray(sys.history));
+  assert.equal((await get('/api/system', { cookie: false })).status, 401);
+});
+
 test('briefAgents: tool count and the tool running now, per agent, orchestrator first', () => {
   const spans = [
     { kind: 'agent', id: 'w', name: 'tests', depth: 1, start: 5, status: 'running' },

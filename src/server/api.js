@@ -53,6 +53,8 @@ export function briefAgents(spans) {
   return [...agents.values()].sort((x, y) => x.depth - y.depth || x.start - y.start);
 }
 
+const TODAY_MAX = 8; // finished sessions Home shows from earlier today
+
 /** A session's newest calls for Home's event stream: what each was, who made it, when. */
 export function recentCalls(spans, max = 12) {
   const names = new Map(spans.filter((s) => s.kind === 'agent').map((s) => [s.id, s.name]));
@@ -108,7 +110,14 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
         .map((x) => { const o = openSession(x.id); return o && { ...o.summary, agents: briefAgents(o.spans), recent: recentCalls(o.spans) }; })
         .filter(Boolean)
         .sort((a, b) => b.lastWrite - a.lastWrite);
-      return send(res, 200, 'live', { sessions });
+      if (url.searchParams.get('today') !== '1') return send(res, 200, 'live', { sessions });
+      // Home also shows what ran earlier today (finished; Orca's scheduled runs left out), newest first
+      const midnight = new Date().setHours(0, 0, 0, 0);
+      const today = index.list().filter((x) => x.status !== 'running' && !x.routine && (x.end ?? x.lastWrite) >= midnight)
+        .sort((a, b) => (b.end ?? b.lastWrite) - (a.end ?? a.lastWrite)).slice(0, TODAY_MAX)
+        .map((x) => { const o = openSession(x.id); return o && { ...o.summary, agents: briefAgents(o.spans) }; })
+        .filter(Boolean);
+      return send(res, 200, 'live', { sessions, today });
     }
     if (pathname !== '/api/roots' && pathname !== '/api/sessions' && !pathname.startsWith('/api/sessions/')) return false;
     if (req.method !== 'GET' && req.method !== 'HEAD') {

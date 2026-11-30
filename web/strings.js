@@ -13,6 +13,8 @@ export const S = {
     rootMeta: (n, t) => `${n} ${n === 1 ? 'agent' : 'agents'} · ${t}`,
     done: (n) => `+${n} more done`, more: (n) => `+${n} more working`,
     ended: { ok: '✓ Done', error: '▲ Failed', cancelled: 'Stopped', unknown: 'Ended' },
+    mark: { ok: '✓', error: '▲', cancelled: '■', unknown: '·' },
+    earlier: 'Earlier today', endedAt: (word, t) => `${word} · ${t}`,
     events: 'Event stream', eventsNone: 'Calls show up here as agents work.', perMin: (n) => `${n}/min`,
     model: 'Model', at: (t, v) => `${t} · ${v}`, ago: (m) => (m ? `-${m}m` : 'now'),
     nothing: 'Nothing is running right now.', nothingHint: 'Start Claude Code or Codex: its agents show up here as they work.',

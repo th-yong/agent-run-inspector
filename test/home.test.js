@@ -2,7 +2,7 @@
 // history, and a session's recent calls for the event stream.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { laneOf, callsPerMin } from '../web/home.js';
+import { laneOf, callsPerMin, mergeHistory } from '../web/home.js';
 import { createSystemSampler, HISTORY_MS } from '../src/server/system.js';
 import { recentCalls, briefAgents } from '../src/server/api.js';
 
@@ -40,11 +40,14 @@ test('system sampler: CPU from the change between samples, history for the last 
   const a = await sample();
   assert.equal(a.cpu, null, 'no earlier sample yet');
   assert.deepEqual(a.history, []);
-  busy = 300; t += 1000; // 300 busy, 700 idle
+  busy = 999; t += 100;
+  assert.equal((await sample()).t, a.t, 'asked again within 1.5 s: the same sample');
+  busy = 0; t -= 100;
+  busy = 300; t += 2000; // 300 busy, 1700 idle
   const b = await sample();
-  assert.ok(Math.abs(b.cpu - 0.3) < 1e-9);
+  assert.ok(Math.abs(b.cpu - 0.15) < 1e-9);
   assert.equal(b.mem.used, 0.4);
-  t += 1000;
+  t += 2000;
   const c = await sample(b.t);
   assert.deepEqual(c.history.map((h) => h.t), [c.t], 'only what is newer than `since`');
   t += HISTORY_MS + 1;
@@ -64,4 +67,10 @@ test('recentCalls: newest calls first with their agent; briefAgents carries pare
   assert.equal(recentCalls(spans)[0].command, 'npm test');
   const w = briefAgents(spans).find((a) => a.id === 'w');
   assert.deepEqual([w.parentId, w.model], ['r', 'claude-x']);
+});
+
+test('mergeHistory keeps time moving forward when two answers overlap', () => {
+  const h = mergeHistory([], [{ t: 1 }, { t: 2 }, { t: 3 }]);
+  mergeHistory(h, [{ t: 2 }, { t: 3 }, { t: 4 }]);
+  assert.deepEqual(h.map((x) => x.t), [1, 2, 3, 4]);
 });
