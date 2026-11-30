@@ -30,12 +30,14 @@ export function createIndex({ roots, extraRoots = [], hostName = () => undefined
   let entries = new Map();
 
   // Codex's own thread name beats the first-prompt title; it is a title, not a message body.
-  function named(summary) {
+  // one look at each Codex index file per list(), not one per session
+  const codexNames = () => (roots.codex ?? []).map((r) => threadNames(r.path));
+  function named(summary, names = summary.source === 'codex' ? codexNames() : []) {
     if (summary.host) summary = { ...summary, hostName: hostName(summary.host) ?? summary.host }; // renames apply at once
     if (summary.source !== 'codex') return summary;
     const id = summary.id.slice(3); // cx:<thread>
-    for (const r of roots.codex ?? []) {
-      const name = threadNames(r.path).get(id);
+    for (const m of names) {
+      const name = m.get(id);
       if (name) {
         const { promptTitle, ...rest } = summary;
         return { ...rest, title: name };
@@ -48,15 +50,16 @@ export function createIndex({ roots, extraRoots = [], hostName = () => undefined
   function list() {
     const found = scanRoots({ roots, source, since, now: now(), store, headCache });
     entries = new Map(found.map((e) => [e.id, e]));
+    const names = codexNames();
     return found.map((e) => {
       const sig = signature(e);
       const hit = quick.get(e.id);
       const t = now();
       // A running summary goes stale by the clock alone, with no file change to tell us.
-      if (hit && hit.sig === sig && (hit.summary.status !== 'running' || t - e.lastWrite < RUNNING_MS)) return named(hit.summary);
+      if (hit && hit.sig === sig && (hit.summary.status !== 'running' || t - e.lastWrite < RUNNING_MS)) return named(hit.summary, names);
       const summary = quickSummary(e, store, t);
       quick.set(e.id, { sig, summary });
-      return named(summary);
+      return named(summary, names);
     });
   }
 

@@ -60,7 +60,7 @@ export const MSG = {
   hostFailed: (kind, dest, err, cmd = `ssh ${dest}`) => ({
     'host-key-unknown': `This computer has not connected to ${dest} before. Run "${cmd}" once in a terminal and confirm its fingerprint, then try again.`,
     'host-key-changed': `${dest}'s host key has CHANGED since you last connected. That can mean someone is intercepting the connection. Check with the server's owner before fixing ~/.ssh/known_hosts.`,
-    auth: `ssh could not sign in to ${dest} without asking. If your key has a passphrase, add it once: ssh-add --apple-use-keychain ~/.ssh/<key>. Otherwise check that your key is in the server's ~/.ssh/authorized_keys.`,
+    auth: `ssh could not sign in to ${dest} without asking. If your key has a passphrase, store it in the keychain once: ssh-add --apple-use-keychain ~/.ssh/<key>, and so it still works after a restart, add "UseKeychain yes" and "AddKeysToAgent yes" under "Host *" in ~/.ssh/config. Otherwise check that your key is in the server's ~/.ssh/authorized_keys.`,
     unreachable: `Could not reach ${dest} (network, VPN or the server is off).`,
     'no-local-tool': 'ssh or rsync is missing on this computer.',
     'control-path': 'The ssh connection socket path is too long. Set XDG_CONFIG_HOME to a shorter folder.',

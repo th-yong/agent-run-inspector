@@ -107,7 +107,7 @@ test('probe: a fake ssh answers the probe script; the machine id is hashed, root
   // first call: the probe; second: the folder check (only Claude Code exists)
   writeFileSync(fake, `#!/bin/sh
 cat >/dev/null
-if [ -f ${dir}/called ]; then echo '@@ARI@@claude=1'; exit 0; fi
+if [ -f ${dir}/called ]; then echo '@@ARI@@claude=/home/u/.claude'; exit 0; fi
 touch ${dir}/called
 printf 'motd line\\n@@ARI@@os=Linux\\n@@ARI@@id=m-123\\n@@ARI@@name=gpu-box\\n@@ARI@@rsync=yes\\n@@ARI@@claude=/home/u/.claude\\n@@ARI@@codex=/home/u/.codex\\n'
 `);
@@ -130,6 +130,9 @@ test('prune: copies of remote files that are gone are deleted; others and non-lo
   const { readdirSync } = await import('node:fs');
   assert.deepEqual(readdirSync(join(fs, 'home', 'u', 'p')).sort(), ['keep.jsonl', 'note.txt']);
   assert.ok(!listScript({ claude: '/c' }, null).includes('-mmin'));
+  const s = listScript({ claude: '/c', codex: '/x' }, 5);
+  assert.ok(s.indexOf('end=1') > s.lastIndexOf('find'), 'end comes after every find');
+  assert.equal((s.match(/fail=1/g) ?? []).length, 2);
 });
 
 test('parseLoad: Linux and macOS forms; junk is null', async () => {
@@ -138,4 +141,12 @@ test('parseLoad: Linux and macOS forms; junk is null', async () => {
   assert.deepEqual(parseLoad('@@ARI@@load= 1.92 2.11 2.03 \n@@ARI@@cores=10\n'), { load: [1.92, 2.11, 2.03], cores: 10 });
   assert.equal(parseLoad('@@ARI@@load=x\n@@ARI@@cores=4\n'), null);
   assert.equal(parseLoad(''), null);
+});
+
+test('lookBack: a day normally; after a longer gap, back to the last good pass; never past --since', async () => {
+  const { lookBack } = await import('../src/hosts/remote.js');
+  const now = 1e12; const H = 3600e3;
+  assert.equal(lookBack(43200, now - 2000, now), 1440);
+  assert.equal(lookBack(43200, now - 72 * H, now), 72 * 60 + 10);
+  assert.equal(lookBack(2880, now - 72 * H, now), 2880);
 });

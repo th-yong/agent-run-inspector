@@ -107,7 +107,7 @@ ari hosts                       # 원격 컴퓨터, 아직 안 붙인 Orca SSH �
 ari hosts add AZURE-GPU-SERVER  # Orca SSH 대상 이름, ~/.ssh/config 별칭, user@host[:port]
 ```
 
-그 컴퓨터의 Claude Code·Codex 기록을 `ssh` 연결 하나로 2초마다 `rsync` 해 `~/.cache/agent-run-inspector/hosts/` 에 복사합니다(처음에는 최근 30일 또는 `--since`). 그쪽에는 아무것도 설치하거나 쓰지 않고, `ssh`·`rsync` 만 있으면 됩니다(Node 필요 없음). ssh 가 묻지 않고 로그인할 수 있어야 합니다: 암호 걸린 키는 `ssh-add --apple-use-keychain ~/.ssh/<key>` 로 한 번 키체인에 넣으세요. 실행 중인 인스펙터(Mac 앱 포함)는 `hosts add`·`hosts remove` 를 몇 초 안에 반영합니다. `ari hosts rename` 은 보여 줄 이름을, `ari hosts remove` 는 복사본까지 지웁니다.
+그 컴퓨터의 Claude Code·Codex 기록을 `ssh` 연결 하나로 2초마다 `rsync` 해 `~/.cache/agent-run-inspector/hosts/` 에 복사합니다(처음에는 최근 30일 또는 `--since`). 그쪽에는 아무것도 설치하거나 쓰지 않고, `ssh`·`rsync` 만 있으면 됩니다(Node 필요 없음). ssh 가 묻지 않고 로그인할 수 있어야 합니다: 암호 걸린 키는 `ssh-add --apple-use-keychain ~/.ssh/<key>` 로 한 번 키체인에 넣고, 재시동 뒤에도 되도록 `~/.ssh/config` 의 `Host *` 아래에 `UseKeychain yes` 와 `AddKeysToAgent yes` 를 넣으세요. 실행 중인 인스펙터(Mac 앱 포함)는 `hosts add`·`hosts remove` 를 몇 초 안에 반영합니다. `ari hosts rename` 은 보여 줄 이름을, `ari hosts remove` 는 복사본까지 지웁니다.
 
 ## Opening inside Orca
 

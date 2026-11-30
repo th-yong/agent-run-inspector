@@ -117,7 +117,7 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
       if (pathname === '/api/hosts/dismiss') { dismissHost(id, env); return send(res, 200, 'raw', { ok: true }); }
       const r = await addHost(id, { env, orcaOnly: true });
       if (r.ok) hosts.refresh();
-      return send(res, 200, 'raw', r.ok ? { ok: true, name: r.name } : { ok: false, kind: r.kind, ...(r.where ? { where: r.where, cmd: r.cmd } : {}) });
+      return send(res, 200, 'hostAdd', r.ok ? { ok: true, name: r.name } : { ok: false, kind: r.kind, ...(r.where ? { where: r.where, cmd: r.cmd } : {}) });
     }
     if (pathname === '/api/system' && req.method === 'GET') return send(res, 200, 'system', await system(Number(url.searchParams.get('since')) || 0)); // Home: this machine's load
     if (pathname === '/api/live' && req.method === 'GET') { // running sessions with their agents (menu bar)

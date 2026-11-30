@@ -46,17 +46,17 @@ export const S = {
   },
   hosts: {
     found: 'Orca has an SSH computer you work on. See its agent runs here too?',
-    meta: (where, n) => `${where} · ${n} ${n === 1 ? 'project' : 'projects'}`,
+    meta: (where, n) => `${where ? `${where} · ` : ''}${n} ${n === 1 ? 'project' : 'projects'}`,
     copyNote: 'Its Claude Code and Codex logs are copied to this computer over ssh, every two seconds.',
     show: 'Show its logs', retry: 'Try again', notNow: 'Not now', ok: 'OK', connecting: 'Connecting…',
     added: (name) => `${name} added. Its sessions show up in a few seconds.`,
-    fail: (kind, where, name, cmd = `ssh ${where}`) => ({
+    fail: (kind, where = name, name = 'it', cmd = 'ssh <host>') => ({
       same: `${name} is already added (under another name).`,
       'no-logs': `${name} has no Claude Code or Codex logs.`,
       'no-rsync': `${name} has no rsync. Install it there (e.g. apt install rsync), then try again.`,
       'host-key-unknown': `This computer has not connected to ${where} before. Run "${cmd}" once in a terminal and confirm its fingerprint, then try again.`,
       'host-key-changed': `${where}'s host key has CHANGED since you last connected. That can mean someone is intercepting the connection: check with the server's owner first.`,
-      auth: `ssh could not sign in to ${where} without asking. If your key has a passphrase, add it once in a terminal: ssh-add --apple-use-keychain ~/.ssh/<key>. Otherwise check that the key is in the server's ~/.ssh/authorized_keys.`,
+      auth: `ssh could not sign in to ${where} without asking. If your key has a passphrase, store it in the keychain once in a terminal: ssh-add --apple-use-keychain ~/.ssh/<key>, and so it still works after a restart, add "UseKeychain yes" and "AddKeysToAgent yes" under "Host *" in ~/.ssh/config. Otherwise check that the key is in the server's ~/.ssh/authorized_keys.`,
       unreachable: `Could not reach ${where} (network, VPN, or the computer is off).`,
     }[kind] ?? `Could not connect to ${where}.`),
     why: {

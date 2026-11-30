@@ -62,6 +62,8 @@ test('strict: names, addresses and ssh error text are not sent', async () => {
   const r = await call(strict, '/api/hosts');
   assert.deepEqual(r.body.hosts[0], { key: 'k1', name: 'Remote', platform: 'linux', state: { status: 'error', kind: 'auth' } });
   assert.deepEqual(r.body.candidates[0], { id: 'ssh-1', name: 'Remote', projects: 1 });
+  const add = await call(strict, '/api/hosts', { method: 'POST', body: { candidate: 'ssh-1' } });
+  assert.deepEqual(add.body, { ok: false, kind: 'auth' });
 });
 
 test('POST /api/hosts/dismiss: the candidate is not offered again', async () => {

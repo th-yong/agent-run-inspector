@@ -1,7 +1,7 @@
 // The running set of remote computers: starts a sync per host in hosts.json, adds its mirror
 // folders to the index roots, and follows changes to hosts.json (ari hosts add/remove/rename)
 // while the inspector runs.
-import { mkdirSync, statSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { cacheRoot, hostRoots, hostsPath, loadHosts } from './store.js';
 import { resolveTarget, targetText } from './target.js';
@@ -53,6 +53,11 @@ export function createHosts({ env = process.env, roots, since }) {
       running.set(host.key, { host, target, sync });
     }
     setRoots();
+    // a mirror whose host was removed (by `ari hosts remove` while this ran, or long ago) goes too;
+    // mirrors are copies, so this never loses a log
+    let dirs = [];
+    try { dirs = readdirSync(cache); } catch { /* none */ }
+    for (const d of dirs) if (/^[a-z0-9-]{1,64}$/.test(d) && !keys.has(d)) rmSync(join(cache, d), { recursive: true, force: true });
   }
 
   function check() {

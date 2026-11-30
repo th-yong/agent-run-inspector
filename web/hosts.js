@@ -98,7 +98,7 @@ export function createHostBanner() {
     try {
       const r = await post('/api/hosts', c.id);
       result = r.ok ? { id: c.id, ok: true, text: S.hosts.added(r.name) }
-        : { id: c.id, ok: r.kind === 'same', text: S.hosts.fail(r.kind, r.where ?? c.where, c.name, r.cmd) };
+        : { id: c.id, ok: r.kind === 'same', text: S.hosts.fail(r.kind, r.where ?? c.where ?? c.name, c.name, r.cmd ?? (c.where ? `ssh ${c.where}` : undefined)) };
     } catch {
       result = { id: c.id, ok: false, text: S.hosts.fail('failed', c.where, c.name) };
     }

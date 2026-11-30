@@ -107,7 +107,7 @@ ari hosts                       # your remote computers, and Orca SSH targets yo
 ari hosts add AZURE-GPU-SERVER  # an Orca SSH target's name, a ~/.ssh/config alias or user@host[:port]
 ```
 
-The inspector copies that computer's Claude Code and Codex logs to `~/.cache/agent-run-inspector/hosts/` with `rsync` over one shared `ssh` connection, every two seconds (the first time, the last 30 days or `--since`). Nothing is installed or written there; it needs `ssh` and `rsync`, not Node. ssh must sign in without asking: a key with a passphrase goes into the keychain once with `ssh-add --apple-use-keychain ~/.ssh/<key>`. A running inspector (the Mac app too) picks up `hosts add` and `hosts remove` within a few seconds. `ari hosts rename` changes the shown name; `ari hosts remove` deletes the copies.
+The inspector copies that computer's Claude Code and Codex logs to `~/.cache/agent-run-inspector/hosts/` with `rsync` over one shared `ssh` connection, every two seconds (the first time, the last 30 days or `--since`). Nothing is installed or written there; it needs `ssh` and `rsync`, not Node. ssh must sign in without asking: a key with a passphrase goes into the keychain once with `ssh-add --apple-use-keychain ~/.ssh/<key>`, and `UseKeychain yes` plus `AddKeysToAgent yes` under `Host *` in `~/.ssh/config` keep it working after a restart. A running inspector (the Mac app too) picks up `hosts add` and `hosts remove` within a few seconds. `ari hosts rename` changes the shown name; `ari hosts remove` deletes the copies.
 
 ## Opening inside Orca
 

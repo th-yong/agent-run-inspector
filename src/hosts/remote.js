@@ -20,21 +20,22 @@ const PRUNE_MS = 60 * 60_000; // copies of files the remote deleted (Claude Code
 /** Single-quoted shell word. Remote paths come from the remote's own probe; still quoted. */
 const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 
-function run(cmd, args, { input, timeoutMs = 60_000 } = {}) {
+function run(cmd, args, { input, timeoutMs = 60_000, onChild = () => {} } = {}) {
   return new Promise((done) => {
-    let out = ''; let err = '';
+    let out = ''; let err = ''; let truncated = false;
     let child;
     try {
       child = spawn(cmd, args, { stdio: ['pipe', 'pipe', 'pipe'] });
+      onChild(child);
     } catch (e) {
       done({ code: -1, out, err: String(e.message) });
       return;
     }
     const timer = setTimeout(() => child.kill('SIGTERM'), timeoutMs);
-    child.stdout.on('data', (d) => { if (out.length < 8 << 20) out += d; });
+    child.stdout.on('data', (d) => { if (out.length < 32 << 20) out += d; else truncated = true; });
     child.stderr.on('data', (d) => { if (err.length < 64 << 10) err += d; });
     child.on('error', (e) => { clearTimeout(timer); done({ code: -1, out, err: `${err}${e.code === 'ENOENT' ? `${cmd}: not found` : e.message}` }); });
-    child.on('close', (code) => { clearTimeout(timer); done({ code: code ?? -1, out, err }); });
+    child.on('close', (code) => { clearTimeout(timer); onChild(null); done({ code: code ?? -1, out, err, truncated }); });
     child.stdin.on('error', () => {});
     child.stdin.end(input ?? '');
   });
@@ -86,12 +87,14 @@ export async function probe(target, { env = process.env, socketDir, ssh = env.AR
   const dirs = {};
   for (const k of ['claude', 'codex']) { const p = absPath(m[k]); if (p) dirs[k] = p; }
   // which log folders really exist there
-  const check = Object.entries(dirs).map(([k, p]) => `[ -d ${q(`${p}/${k === 'claude' ? 'projects' : 'sessions'}`)} ] && echo ${MARK}${k}=1`).join('\n');
+  // which log folders really exist there, by their physical path (a symlinked ~/.claude would otherwise
+  // reach the mirror as a link)
+  const check = Object.entries(dirs).map(([k, p]) => `(cd ${q(`${p}/${k === 'claude' ? 'projects' : 'sessions'}`)} 2>/dev/null && cd .. && printf '${MARK}${k}=%s\\n' "$(pwd -P)")`).join('\n');
   const roots = {};
   if (check) {
     const c = await run(ssh, [...sshArgs(target, { socketDir, env }), '--', target.dest, 'sh -s'], { input: `${check}\ntrue\n`, timeoutMs: 30_000 });
     const has = parseMarks(c.out);
-    for (const k of Object.keys(dirs)) if (has[k] === '1') roots[k] = dirs[k];
+    for (const k of Object.keys(dirs)) { const p = absPath(has[k]); if (p) roots[k] = p; }
   }
   return {
     ok: true,
@@ -107,12 +110,14 @@ export async function probe(target, { env = process.env, socketDir, ssh = env.AR
 export function listScript(roots, minutes) {
   const age = minutes ? ` -mmin -${minutes}` : '';
   const parts = [];
-  if (roots.claude) parts.push(`cd ${q(`${roots.claude}/projects`)} 2>/dev/null && find "$PWD" -type f \\( -name '*.jsonl' -o -name '*.meta.json' \\)${age}`);
+  // a folder that cannot be listed prints fail=1; `end` comes last, so a cut or failed listing is never
+  // mistaken for "these files are gone" (prune)
+  if (roots.claude) parts.push(`(cd ${q(`${roots.claude}/projects`)} && find "$PWD" -type f \\( -name '*.jsonl' -o -name '*.meta.json' \\)${age}) || echo ${MARK}fail=1`);
   if (roots.codex) {
-    parts.push(`cd ${q(`${roots.codex}/sessions`)} 2>/dev/null && find "$PWD" -type f -name '*.jsonl'${age}`);
+    parts.push(`(cd ${q(`${roots.codex}/sessions`)} && find "$PWD" -type f -name '*.jsonl'${age}) || echo ${MARK}fail=1`);
     parts.push(`[ -f ${q(`${roots.codex}/session_index.jsonl`)} ] && echo ${q(`${roots.codex}/session_index.jsonl`)}`);
   }
-  return `${parts.map((p) => `(${p})`).join('\n')}\n${LOAD_SCRIPT}true\n`;
+  return `${parts.join('\n')}\necho ${MARK}end=1\n${LOAD_SCRIPT}true\n`;
 }
 
 // The remote's load average, cores and memory in use, read in the same pass (Linux /proc, macOS sysctl).
@@ -134,6 +139,9 @@ export function parseLoad(out) {
   return { load: load.slice(0, 3), cores, ...(Number.isFinite(mem) && mem >= 0 && mem <= 1 ? { mem } : {}) };
 }
 
+/** Minutes a pass looks back: a day, or since the last good pass plus 10 minutes, at most `sinceMin`. */
+export const lookBack = (sinceMin, lastOk, now = Date.now()) => Math.min(sinceMin, Math.max(RECENT_MIN, Math.ceil((now - lastOk) / 60_000) + 10));
+
 /** rsync's -e is split on spaces by rsync itself, so no argument may hold one. */
 function rshCommand(ssh, args) {
   const all = [ssh, ...args];
@@ -152,7 +160,8 @@ function takeLock(dir) {
       return () => { try { if (readFileSync(file, 'utf8') === String(process.pid)) rmSync(file); } catch { /* gone */ } };
     } catch (e) {
       if (e.code !== 'EEXIST') return null;
-      const pid = Number(readFileSync(file, 'utf8'));
+      let pid = NaN;
+      try { pid = Number(readFileSync(file, 'utf8')); } catch { continue; } // removed meanwhile: try again
       let alive = false;
       try { process.kill(pid, 0); alive = pid !== process.pid; } catch (k) { alive = k.code === 'EPERM'; }
       if (alive) return null;
@@ -203,7 +212,9 @@ export function startSync({ host, target, cache, socketDir, sinceMin, env = proc
   const rsh = rshCommand(ssh, args);
   let state = { status: 'starting' };
   const set = (s) => { state = { ...s, at: Date.now() }; onState(state); };
-  let timer = null; let stopped = false; let fails = 0; let first = true; let prunedAt = 0; let load = null;
+  let timer = null; let stopped = false; let fails = 0; let first = true; let prunedAt = 0; let load = null; let lastOk = 0;
+  let child = null;
+  const track = (c) => { child = c; };
   let release = null;
   if (!rsh) {
     set({ status: 'error', kind: 'failed', err: 'ssh arguments hold a space' });
@@ -226,23 +237,27 @@ export function startSync({ host, target, cache, socketDir, sinceMin, env = proc
     timer = null;
     if (stopped) return;
     if (Date.now() - prunedAt > PRUNE_MS) {
-      const all = await run(ssh, [...args, '--', target.dest, 'sh -s'], { input: listScript(host.roots, null) });
+      const all = await run(ssh, [...args, '--', target.dest, 'sh -s'], { input: listScript(host.roots, null), onChild: track });
       if (stopped) return;
-      if (all.code === 0) { prune(join(dir, 'fs'), new Set(all.out.split('\n').filter((l) => l.startsWith('/')))); prunedAt = Date.now(); }
+      const m = parseMarks(all.out);
+      if (all.code === 0 && !all.truncated && m.end === '1' && !m.fail) { prune(join(dir, 'fs'), new Set(all.out.split('\n').filter((l) => l.startsWith('/')))); prunedAt = Date.now(); }
     }
-    const minutes = first ? sinceMin : RECENT_MIN;
-    const list = await run(ssh, [...args, '--', target.dest, 'sh -s'], { input: listScript(host.roots, minutes) });
+    // after a gap (asleep over a weekend, offline), look back to the last good pass, not just a day
+    const minutes = first ? sinceMin : lookBack(sinceMin, lastOk);
+    const list = await run(ssh, [...args, '--', target.dest, 'sh -s'], { input: listScript(host.roots, minutes), onChild: track });
     let r = list;
     if (list.code === 0) {
       load = parseLoad(list.out) ?? load;
       const files = list.out.split('\n').filter((l) => l.startsWith('/') && !l.split('/').includes('..'));
       r = files.length
-        ? await run(rsync, ['-a', '--files-from=-', '-e', rsh, `${target.dest.includes(':') ? `[${target.dest}]` : target.dest}:/`, `${join(dir, 'fs')}/`], { input: `${files.join('\n')}\n`, timeoutMs: 30 * 60_000 })
+        // -rt: files and times only, never links (a link in the listing would point at this computer)
+        ? await run(rsync, ['-rt', '--files-from=-', '-e', rsh, `${target.dest.includes(':') ? `[${target.dest}]` : target.dest}:/`, `${join(dir, 'fs')}/`], { input: `${files.join('\n')}\n`, timeoutMs: 30 * 60_000, onChild: track })
         : { code: 0, out: '', err: '' };
     }
     if (stopped) return;
-    if (r.code === 0) {
-      first = false; fails = 0;
+    // rsync 23/24: some files could not be read or vanished meanwhile; the rest is copied, carry on
+    if (r.code === 0 || (r !== list && (r.code === 23 || r.code === 24))) {
+      first = false; fails = 0; lastOk = Date.now();
       set({ status: 'ok', lastSync: Date.now(), ...(load ? { load } : {}) });
       timer = setTimeout(pass, TICK_MS);
     } else {
@@ -260,6 +275,7 @@ export function startSync({ host, target, cache, socketDir, sinceMin, env = proc
     async stop() {
       stopped = true;
       if (timer) clearTimeout(timer);
+      child?.kill('SIGTERM'); // an rsync must not write after `ari hosts remove` deleted the folder
       if (!release) return;
       release();
       await run(ssh, [...args, '-O', 'exit', '--', target.dest], { timeoutMs: 5000 });

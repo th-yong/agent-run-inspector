@@ -2,7 +2,7 @@
 // it came from the command line, Orca's data file or the remote itself; ssh always runs from an
 // argument array (no shell on this side) and the destination always follows "--".
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -34,6 +34,17 @@ export const orcaDir = (env = process.env) => env.ARI_ORCA_DIR || join(env.HOME 
  * unexpected gives an empty list). `projects` = how many Orca projects use the target.
  * @returns {{ id: string, label: string, dest: string, user?: string, port?: number, projects: number }[]}
  */
+const orcaCache = new Map(); // file -> { sig, data } (the app asks every 10 s)
+function readOrca(file) {
+  const st = statSync(file);
+  const sig = `${st.mtimeMs}:${st.size}`;
+  const hit = orcaCache.get(file);
+  if (hit?.sig === sig) return hit.data;
+  const data = JSON.parse(readFileSync(file, 'utf8'));
+  orcaCache.set(file, { sig, data });
+  return data;
+}
+
 export function orcaTargets(env = process.env) {
   const out = new Map();
   let profiles = [];
@@ -45,7 +56,7 @@ export function orcaTargets(env = process.env) {
   for (const p of profiles) {
     let data;
     try {
-      data = JSON.parse(readFileSync(join(orcaDir(env), 'profiles', p, 'orca-data.json'), 'utf8'));
+      data = readOrca(join(orcaDir(env), 'profiles', p, 'orca-data.json'));
     } catch {
       continue;
     }
