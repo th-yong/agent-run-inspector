@@ -9,7 +9,7 @@ English | [한국어](README.ko.md)
 
 A local, read-only inspector for Claude Code and Codex CLI agent runs, Orca bots included: see who called whom, what each call cost and where it failed, live, in your browser.
 
-![Demo: the run "Add rate limiting to the login API" appears; the orchestrator starts a planner, then a backend developer and a test writer, then a reviewer; their calls stream in, a failed test run is opened to show its details, and the run ends with a pull request](docs/demo.webp)
+![Demo: Home shows this machine's load and the run "Add rate limiting to the login API" as a live flow: the orchestrator, then a planner, a backend developer and a test writer working, with their calls scrolling in the event stream; opening the run shows the agent graph as the reviewer finishes and a pull request is opened](docs/demo.webp)
 
 ## Get started
 
@@ -35,6 +35,8 @@ It opens the inspector in your browser and runs until you press Ctrl+C.
 ## What you see
 
 - **Home** (the first screen, also the app name at the top left): this machine's CPU, memory and load, and how many agents are at work, each with a graph of the last 15 minutes (point at it for a value). Below, a live flow of every running session: its main agent, the agents working for it (what each is doing now) and the latest finished ones, joined by lines that move while they work; sessions that finished earlier today follow, dimmed. Beside it, an event stream of the newest calls that keeps scrolling. Home asks for these numbers only while it is on screen.
+
+  ![Home: CPU, memory, load and agents at work with 15-minute graphs; the run "Add rate limiting to the login API" as a live flow with backend-dev and test-writer working and planner done; an event stream of their calls](docs/home.png)
 - **Session list**: running sessions on top, then recent ones (fold them with a click). Filter by tool (Claude Code, Codex CLI) and period (Today by default), or search by title or project. **Groups**: make one with "+ New group", then drag sessions onto it or right-click a session; pick a group to see only its sessions. Groups are kept in `~/.config/agent-run-inspector/groups.json`. Agent-team teammates and [Orca workers](#orca-bots) are folded into the run that started them instead of being listed on their own.
 - **Graph**: one card per agent, from the orchestrator down. Each card shows its latest calls, status, cost, time and call count. Click a card to total that agent; "Hide finished agents" keeps only the ones still working.
 - **Timeline**: every agent and call on one time axis, with turns and context compactions. Open a call to see its details.

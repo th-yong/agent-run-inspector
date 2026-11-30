@@ -6,6 +6,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-11-30
+
+### Fixed
+
+- An Orca worker is found under its bot when the bot cut `worker-start`'s output to its last line (no ids left): Orca's report to the bot and the bot's own `orchestration send --to dispatch:…` name the worker too. Each follow-up gives a worker a new task id; all of them now find its card. A send or report never takes a worker from the session that started it, and adds no card for a worker it cannot find.
+
+### Changed
+
+- The README demo and a new Home screenshot show the 0.11 screen (made-up data); the Korean README describes Home too and says the update check runs every hour.
+
 ## [0.11.0] - 2026-11-30
 
 ### Added
@@ -317,7 +327,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.11.1...HEAD
+[0.11.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.10.6...v0.11.0
 [0.10.6]: https://github.com/th-yong/agent-run-inspector/compare/v0.10.5...v0.10.6
 [0.10.5]: https://github.com/th-yong/agent-run-inspector/compare/v0.10.4...v0.10.5
