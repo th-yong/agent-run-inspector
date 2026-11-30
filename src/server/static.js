@@ -30,6 +30,7 @@ export const WEB_FILES = [
   'mini.js',
   'groups.js',
   'hosts.js',
+  'activity.js',
   'list-resize.js',
   'graph.js',
   'icons.js',

@@ -11,6 +11,7 @@ import { startMini } from './mini.js';
 import { createHome } from './home.js';
 import { mountListResize } from './list-resize.js';
 import { createGroupPicker, getGroups, loadGroups, onGroups } from './groups.js';
+import { createActivity } from './activity.js';
 import { createHostBanner, getHosts, getSuggest, hostTip, loadHosts, offline, onHosts } from './hosts.js';
 
 const $ = (id) => document.getElementById(id);
@@ -88,6 +89,7 @@ async function loadRoots() {
 let head = null; // { id, header } - rebuilt per session so numbers do not roll in from another run
 let view = null;
 let timeline = null; // rebuilt per session, like the head
+let activity = null; // the Activity tab (Orca work items), one per page
 let graph = null; // { id, graph } - one per session, like the head
 let home = null; // the Home screen while no session is chosen
 let stopStream = null;
@@ -162,6 +164,14 @@ function renderMain() {
     view.classList.toggle('with-panel', Boolean(agent));
     graph.panel.update({ agent, spans, totals: agent ? run.data?.totals?.byAgent?.[agent.id] : null, sessionId: state.s, openId: state.gopen });
     graph.graph.update({ spans, totals: run.data?.totals, selectedId: state.gsel, hide: state.hide, detailOpen: Boolean(agent) });
+    return;
+  }
+  if (state.tab === 'activity' && ready) {
+    timeline?.destroy();
+    activity ??= createActivity({ onShowWorker: (id) => { state = { ...state, tab: 'graph', gsel: id, gopen: null }; writeUrl(false); renderMain(); } });
+    activity.update({ sessionId: state.s, spans, scopeId: state.gsel });
+    if (view.firstChild !== activity.el) view.replaceChildren(activity.el);
+    if (main.firstChild !== header.el) main.replaceChildren(header.el, header.tabs, view);
     return;
   }
   const note = run.status === 'loading' ? S.run.loading : run.status === 'missing' ? S.run.notFound : run.status === 'error' ? S.run.loadFailed : S.views[state.tab];

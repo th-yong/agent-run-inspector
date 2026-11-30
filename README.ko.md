@@ -50,6 +50,7 @@ Orca 봇은 오래 살아 있는 Claude Code 세션으로, 자기 워크트리�
 - **Bot 배지**: 봇 세션(`~/.orca/bots/<이름>` 에서 도는 세션)은 세션 목록에 골드 **Bot** 배지로 표시되고 봇 이름으로 나옵니다. 그래프 맨 위 카드는 골드 테두리로 감싸이고 Orchestrator 대신 "Bot · <이름>" 으로 나옵니다.
 - **봇 아래 작업자**: `orca orchestration worker-start` 로 띄운 작업자마다 봇 아래 카드가 하나씩 생깁니다. 이름은 `--name`(없으면 워크스페이스 폴더 이름), 작업 내용은 `--task-title` 이고, 작업자 자신의 호출·비용·상태가 보입니다. 작업자 세션은 목록에 따로 나오지 않습니다.
 - **합계 하나**: 실행의 시간·비용·토큰에 작업자 몫이 들어갑니다. 작업자가 일하는 동안 봇도 실행 중으로 나옵니다.
+- **Activity**: 작업자가 Orca 작업 항목을 맡은 실행에는 Graph·Timeline 옆에 Activity 탭이 생깁니다. Orca 의 항목 Activity 처럼 작업자 시작·끝, 항목 추가, In progress 로 옮김, 봇의 메시지와 첨부(이름만), 연결된 PR, done 처리가 시간순으로 나옵니다. 그래프에서 작업자를 고르면 그 작업자의 항목만, ↗ 는 그 작업자로 돌아갑니다. Orca 의 `bot-items.sqlite` 를 `sqlite3` 명령으로 읽기만 하며, `--redact` 는 메시지를 가립니다.
 
 ![shop-api 라는 Orca 봇과 작업자 셋: rate-limit 과 api-docs 는 끝났고 login-tests 는 테스트를 돌리는 중. 세션 목록에는 두 번째 봇 pull-request-review 도 보인다](docs/orca-bots.png)
 

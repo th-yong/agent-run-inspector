@@ -620,3 +620,30 @@ body.mini { height: auto; background: var(--bg); }
 .brand-home { display: inline-flex; align-items: center; gap: inherit; color: inherit; text-decoration: none; border-radius: 6px; }
 .brand-home:hover #appName { color: var(--accent); }
 .brand-home:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Activity tab: Orca work items as timelines */
+.activity { padding: 16px; display: grid; gap: 14px; max-width: 760px; overflow: auto; }
+.act-scope { font-size: 13px; color: var(--muted); }
+.act-item { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--panel); display: grid; gap: 2px; }
+.act-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.act-title { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+.act-st { font-size: 11px; border-radius: 999px; padding: 1px 8px; border: 1px solid var(--line-2); color: var(--muted); white-space: nowrap; }
+.act-st.st-working { color: var(--run); border-color: var(--run); }
+.act-st.st-done { color: var(--ok); border-color: var(--ok); }
+.act-st.st-needs_you { color: var(--llm); border-color: var(--llm); }
+.act-pr { font-size: 12px; color: var(--muted); }
+.act-ev { display: grid; grid-template-columns: 14px 1fr; gap: 10px; position: relative; padding: 4px 0; }
+.act-ev::before { content: ''; position: absolute; left: 6px; top: 18px; bottom: -6px; width: 1px; background: var(--line); }
+.act-ev:last-child::before { display: none; }
+.act-dot { width: 13px; height: 13px; border-radius: 50%; border: 1.5px solid var(--faint); margin-top: 3px; box-sizing: border-box; background: var(--panel); position: relative; }
+.act-ev.ic-working .act-dot { border-color: var(--run); }
+.act-ev.ic-done .act-dot, .act-ev.ic-end .act-dot { border-color: var(--ok); }
+.act-ev.ic-stop .act-dot { border-color: var(--err); }
+.act-line { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.act-line b { color: var(--text); font-weight: 600; }
+.act-ev.msg .act-main { border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 10px; background: var(--panel-2); }
+.act-body { font-size: 13px; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 4px; max-height: 18em; overflow: auto; }
+.act-files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.act-file { font-size: 12px; color: var(--muted); border: 1px solid var(--line-2); border-radius: 4px; padding: 0 6px; }
+.act-at { font-size: 11px; color: var(--faint); margin-top: 2px; }
+.act-line .act-open { display: inline; font-size: 12px; padding: 0 2px; margin: 0; width: auto; }

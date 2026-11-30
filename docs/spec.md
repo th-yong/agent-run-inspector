@@ -455,3 +455,20 @@ ari hosts remove <name>         # 등록 해제 + 캐시 삭제
 - 실제 원격(`AZURE-GPU-SERVER`)에서 등록 → 동기화 → 화면까지 한 번.
 - Mac 원격(ioreg·`stat -f`·`vm_stat`) 경로.
 - Orca 에 시험용 SSH 대상을 넣어 후보 찾기 → [로그 보기] 흐름(사용자 확인 후).
+
+## Orca 작업 항목 Activity
+
+> 상태: 구현 (2026-12-01, 브랜치 `feat/orca-activity`). 구현에서 더한 것: 본문의 `@"<경로>"` 첨부는 파일 이름만 남기고 본문에서 뺌, dispatch 만 잇는 linked 줄은 숨김(워커 시작 줄과 같음). 계기: Orca 의 작업 항목 Activity(워커 시작·끝, In progress 로 옮김, 봇 메시지·첨부, done) 를 세션에서도 보고 싶다는 요청.
+
+- 출처: Orca 의 `~/Library/Application Support/orca/bot-items.sqlite`(공개 형식 아님). **읽기만**, `sqlite3` CLI 를 `file:…?immutable=1` 로 연다(Orca 가 쓰는 중에도 잠그지 않음). 형식이 다르거나 파일·`sqlite3` 이 없으면 조용히 "항목 없음".
+  - `items(uid, number, title, status, done_means, created_at, closed_at, close_note, owner_bot_id)`
+  - `item_events(item_uid, kind, actor, data, created_at)`: kind `made`(title·status·doneMeans) · `status`(from·to·cause·note) · `commented`(text·ask·answers·images[{name,path,bytes}]) · `linked`(links)
+  - `item_links(item_uid, kind, ref)`: kind `dispatch`(ref `ctx_…`) · `pr`(ref `owner/repo#n`)
+- 잇기: 실행 안 Orca 워커가 가진 dispatch id(`ctx_…`, 워커 카드를 묶을 때 이미 씀)가 `item_links.dispatch` 에 있으면 그 항목이 이 실행의 것. 워커 스팬에 `orcaIds` 를 붙인다.
+- 화면: 실행 화면 탭 **Activity**(그래프·타임라인 옆). Orca 항목이 있는 실행에만 보인다. 항목마다 `#번호 제목`, 상태, 연결된 PR, 그리고 시간순 줄:
+  - 워커 시작·끝(우리 스팬에서: 워커 카드 이름과 과제, 끝난 상태)
+  - made → "added this item", status → "moved this to In progress" / "marked this done" / "canceled" (`note` 가 있으면 한 줄), commented → 봇·사용자 메시지(본문, 첨부 이름), linked → 연결된 PR
+  - 행위자: 봇은 `~/.orca/bots/*/bot.json` 의 id→name, 사용자는 "You".
+- API: `GET /api/sessions/:id/activity` → `{ items: [...] }`. 실행을 열어 워커 dispatch id 를 모은 뒤 질의(id 는 `^ctx_[0-9a-z]+$` 만, SQL 에 그대로 넣기 전 검사).
+- 가리기: `--redact` 는 댓글 본문·close note·답변을 길이만, 첨부는 이름 숨김. `strict` 는 항목 제목·PR 도.
+- 넣지 않는 것: 첨부 파일 열기(경로는 내보내지 않음), 항목 고치기·댓글 달기(읽기 전용), 원격 컴퓨터의 Orca(이 Mac 의 Orca 만).
