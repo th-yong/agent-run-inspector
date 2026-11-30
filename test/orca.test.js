@@ -34,9 +34,11 @@ const rec = (sid, cwd) => ({
 // titled: the worker's session has its own title.
 // retried: the task was first given out under another dispatch (that try never started), then again: the worker
 //   runs under the second dispatch id, which the bot printed alone.
+// tailed: the bot cut the worker-start output to its last line (no ids); Orca's report to the bot names it later.
+// sender: another session sends the worker more work (`orchestration send --to dispatch:…`) before the bot's start.
 // followUp: the bot sends more work to the running worker: a new dispatch id, seen only later in the worker's file.
 const HELPER = '00000000-0000-4000-8000-0000000000b6';
-function setup({ quoterFirst = false, rivalFirst = null, busy = false, grepped = false, helper = false, titled = false, retried = false, followUp = false } = {}) {
+function setup({ quoterFirst = false, rivalFirst = null, busy = false, grepped = false, helper = false, titled = false, retried = false, followUp = false, tailed = false, sender = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'ari-orca-'));
   const put = (dir, sid, rows) => { mkdirSync(join(root, dir), { recursive: true }); writeFileSync(join(root, dir, `${sid}.jsonl`), jl(rows)); };
   const b = rec(BOT, '/Users/dev/.orca/bots/shop-bot');
@@ -44,7 +46,8 @@ function setup({ quoterFirst = false, rivalFirst = null, busy = false, grepped =
     b.user(10, '[Orca: your live work now]'),
     grepped ? b.bash(11, 'tw', 'O=orca; $O orchestration worker-start --item 3 --agent claude --spec-file /tmp/x.md | grep -oE "dispatchId=\\S+"')
       : b.bash(11, 'tw', 'O=orca; $O orchestration worker-start --name api-tests --task-title "Write API tests" --agent claude --spec-file /tmp/x.md'),
-    b.result(12, 'tw', retried ? 'dispatchId=ctx_0aa taskId=task_0a1 state=ready' : grepped ? 'dispatchId=ctx_0f1 N=3' : `Linked to item 1\n${RESULT}\nNext: Orca wakes you`),
+    b.result(12, 'tw', tailed ? 'Next: Orca wakes you when workers report' : retried ? 'dispatchId=ctx_0aa taskId=task_0a1 state=ready' : grepped ? 'dispatchId=ctx_0f1 N=3' : `Linked to item 1\n${RESULT}\nNext: Orca wakes you`),
+    ...(tailed ? [b.user(25, 'Worker done: tests written.\n[Payload: {"taskId":"task_0a1","dispatchId":"ctx_0f1","outcome":"succeeded"}]')] : []),
     ...(followUp ? [b.bash(12.6, 'tw3', 'orca orchestration worker-start --item 3 --agent claude | grep -oE "dispatchId=\\S+"'), b.result(12.8, 'tw3', 'dispatchId=ctx_0bb')] : []),
     ...(retried ? [b.bash(12.2, 'tw2', 'orca orchestration worker-start --item 3 --agent claude | grep -oE "dispatchId=\\S+"'), b.result(12.4, 'tw2', 'dispatchId=ctx_0f1')] : []),
     b.done(13),
@@ -61,6 +64,10 @@ function setup({ quoterFirst = false, rivalFirst = null, busy = false, grepped =
       // it quotes a shortened prompt: no worker line, no dispatch id
       { ...h.user(13, 'Generate a short git branch name for the task below.\nUser request:\nYou are working inside Orca, a multi-agent IDE. Your task ID is: task_0a1 === TASK === x'), entrypoint: 'sdk-cli' }, h.done(13.5),
       { sessionId: HELPER, type: 'attachment', entrypoint: 'sdk-cli', timestamp: at(13.5), attachment: { content: 'y'.repeat(20 * 1024) } }]);
+  }
+  if (sender) {
+    const r = rec(RIVAL, '/Users/dev/.orca/bots/review-bot');
+    put('-Users-dev--orca-bots-review-bot', RIVAL, [r.user(5, 'review'), r.bash(6, 'ts', 'orca orchestration send --to dispatch:ctx_0f1 --subject "fix the docs"'), r.result(7, 'ts', 'sent'), r.done(8)]);
   }
   if (rivalFirst !== null) {
     const r = rec(RIVAL, '/Users/dev/elsewhere');
@@ -213,4 +220,15 @@ test('a task given out again under a new dispatch id, or more work sent to its w
     const agents = idx.open(BOT).spans.filter((s) => s.kind === 'agent' && s.id.startsWith('ext:'));
     assert.deepEqual(agents.map((s) => [s.id, s.status]), [['ext:task_0a1', 'ok']], JSON.stringify(opt));
   }
+});
+
+test("a worker is found from Orca's report or a send when the bot printed no ids; a send never takes another's worker", () => {
+  const idx = setup({ tailed: true });
+  assert.ok(!idx.list().some((s) => s.id === WORKER), 'the worker is folded in');
+  assert.deepEqual(idx.open(BOT).spans.filter((s) => s.id.startsWith('ext:')).map((s) => [s.id, s.status]), [['ext:task_0a1', 'ok']]);
+
+  const idx2 = setup({ sender: true, grepped: true }); // both name the worker by its dispatch id
+  idx2.list();
+  assert.deepEqual(idx2.open(BOT).spans.filter((s) => s.id.startsWith('ext:')).map((s) => s.id), ['ext:ctx_0f1']);
+  assert.deepEqual(idx2.open(RIVAL).spans.filter((s) => s.id.startsWith('ext:')), [], 'the sender gets no card');
 });
