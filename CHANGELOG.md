@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-01
+
 ### Added
 
 - "+ Add computer" at the end of the Computer row (shown even before the first one): type an ssh alias, `user@host[:port]` or an Orca SSH target's name (suggested as you type) and it is added like `ari hosts add`; the outcome, or what to fix, shows above the list.
@@ -350,7 +352,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.10.6...v0.11.0
