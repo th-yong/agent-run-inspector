@@ -34,6 +34,7 @@ function hideSpan(s, mode) {
 function hideSummary(s) {
   const out = { ...s, project: MSG.hidden };
   delete out.title;
+  if (out.hostName) out.hostName = MSG.remote; // which computer, by name, is for the user only
   delete out.cwd;
   delete out.branch;
   return out;
@@ -86,6 +87,13 @@ export function createRedactor({ mode = 'off' } = {}) {
         return body;
       case 'roots':
         return isStrict() ? { ...body, roots: body.roots.map(({ path, ...rest }) => rest) } : body;
+      case 'hostAdd': // the answer to the banner's button: no address or command on a shared screen
+        return isStrict() ? { ok: body.ok, ...(body.kind ? { kind: body.kind } : {}), ...(body.name ? { name: MSG.remote } : {}) } : body;
+      case 'hosts': // remote computers: names and addresses are the user's own, hidden for screen sharing
+        return isStrict() ? {
+          hosts: body.hosts.map(({ where, state, ...h }) => ({ ...h, name: MSG.remote, state: { status: state?.status, kind: state?.kind, lastSync: state?.lastSync, load: state?.load } })),
+          candidates: body.candidates.map(({ where, ...c }) => ({ ...c, name: MSG.remote })),
+        } : body;
       default:
         return body;
     }

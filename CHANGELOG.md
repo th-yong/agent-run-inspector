@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Remote computers: `ari hosts add <name>` (an Orca SSH target, a `~/.ssh/config` alias or `user@host[:port]`) copies that computer's Claude Code and Codex logs here with `rsync` over one shared `ssh` connection every two seconds, and its sessions join the list (live, about two seconds behind). `ari hosts` lists them and the Orca SSH targets with projects not added yet; `rename` and `remove`. Nothing is installed on the remote. Two inspector processes share one copy: one syncs, the other reads and takes over when the first stops. Copies of logs the remote deleted are removed within the hour. In the session list a remote session carries its computer's name, and a Computer filter (All computers, This computer, each remote) shows when there is one; `--redact=strict` shows "Remote" instead of the name.
+- The app offers Orca SSH targets that have projects, once each, in a line above the session list ("Show its logs" / "Not now"). If ssh cannot sign in without asking, it says why and what to run (for a new server, the exact `ssh -p … user@host` to confirm its fingerprint). A remote computer that stops answering is shown dashed and dimmed, with when it last synced; its copied sessions stay, and it resumes by itself.
+- Sync safety: after a gap (asleep, offline) a pass looks back to the last good one, not just a day; copies are pruned only from a complete listing; an unreadable or vanished file does not stop the rest; a symlinked `~/.claude` is followed to its real folder and links are never copied; `ari hosts remove` stops an rsync in flight and the app drops copies of removed computers.
+- Home shows a line per remote computer under the tiles (load average against its cores, 5 and 15 minutes, memory in use), read in the same ssh pass as the logs. Home's cards and the menu bar panel name the computer a session ran on; the menu bar count includes remote sessions.
+
 ### Fixed
 
 - Codex sessions have titles instead of "Untitled session": Codex's own thread name when it has one (`session_index.jsonl`), else the first line of the first prompt, as Codex shows it. `--redact` hides a first-prompt title, since it is the user's own words. Sessions opened with no prompt stay untitled.

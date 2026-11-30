@@ -79,6 +79,10 @@ Orca 봇은 오래 살아 있는 Claude Code 세션으로, 자기 워크트리�
 | `ari service uninstall` | 서비스 멈추고 지우기 |
 | `--no-dock` | `service install` 때 앱을 Dock 에 넣지 않음 |
 | `ari open` | 실행 중인 서비스를 브라우저로 열기 |
+| `ari hosts` | 원격 컴퓨터 목록, 아직 안 붙인 Orca SSH 대상 |
+| `ari hosts add <name>` | 원격 컴퓨터의 기록도 보기 ([원격 컴퓨터](#remote-computers-ssh) 참고) |
+| `ari hosts rename <name> <new>` | 보여 줄 이름 바꾸기 |
+| `ari hosts remove <name>` | 멈추고 복사해 둔 기록 지우기 |
 
 ## Finding your logs
 
@@ -93,6 +97,17 @@ Orca 봇은 오래 살아 있는 Claude Code 세션으로, 자기 워크트리�
 ari roots add ~/some/profile/projects
 ari roots add --codex ~/some/codex/sessions
 ```
+
+### Remote computers (SSH)
+
+다른 컴퓨터에 SSH 로 붙어서도 에이전트를 돌린다면, 그 컴퓨터를 한 번 더해 두면 세션이 같은 목록에 들어옵니다. 세션마다 그 컴퓨터 이름이 붙고, 목록 위에 Computer 필터가 생기고, Home 에는 컴퓨터마다 부하 한 줄이 붙습니다. Orca 로 그 컴퓨터에서 작업한다면 앱이 알아서 찾아 줍니다: 세션 목록 위 안내 줄이 프로젝트가 걸린 Orca SSH 대상을 하나씩 묻습니다("Show its logs" 또는 "Not now", 한 번만). 터미널에서는:
+
+```sh
+ari hosts                       # 원격 컴퓨터, 아직 안 붙인 Orca SSH 대상
+ari hosts add AZURE-GPU-SERVER  # Orca SSH 대상 이름, ~/.ssh/config 별칭, user@host[:port]
+```
+
+그 컴퓨터의 Claude Code·Codex 기록을 `ssh` 연결 하나로 2초마다 `rsync` 해 `~/.cache/agent-run-inspector/hosts/` 에 복사합니다(처음에는 최근 30일 또는 `--since`). 그쪽에는 아무것도 설치하거나 쓰지 않고, `ssh`·`rsync` 만 있으면 됩니다(Node 필요 없음). ssh 가 묻지 않고 로그인할 수 있어야 합니다: 암호 걸린 키는 `ssh-add --apple-use-keychain ~/.ssh/<key>` 로 한 번 키체인에 넣고, 재시동 뒤에도 되도록 `~/.ssh/config` 의 `Host *` 아래에 `UseKeychain yes` 와 `AddKeysToAgent yes` 를 넣으세요. 실행 중인 인스펙터(Mac 앱 포함)는 `hosts add`·`hosts remove` 를 몇 초 안에 반영합니다. `ari hosts rename` 은 보여 줄 이름을, `ari hosts remove` 는 복사본까지 지웁니다.
 
 ## Opening inside Orca
 
@@ -133,6 +148,7 @@ Orca 안에서는 주소가 Orca 브라우저 새 탭으로 열립니다(`orca t
 - 외부 요청은 업데이트 확인뿐입니다. CLI 는 한 시간에 한 번 GitHub(`api.github.com`, 이 프로젝트의 최신 릴리스)에 묻고, 더 새 버전이 있으면 터미널에 한 줄 알려 줍니다. Mac 앱도 한 시간마다 같은 것을 묻고, 새 버전을 제안하기 전에 npm(`registry.npmjs.org`)에 그 버전 패키지가 있는지 확인합니다. 사용자나 기록에 관한 정보는 보내지 않습니다. CLI 확인은 `--no-update-check` 나 `ARI_NO_UPDATE_CHECK=1` 로 끌 수 있습니다(`CI`·`NO_UPDATE_NOTIFIER` 가 있으면 저절로 꺼짐). 스크립트·아이콘은 패키지 안에 있고 글꼴은 시스템 글꼴을 씁니다: CDN·웹 글꼴·텔레메트리 없음.
 - 업데이트는 Mac 앱에서 Update 를 눌렀을 때만 설치됩니다: `npm i -g agent-run-inspector`(최신 릴리스, 아직 릴리스 안 된 작업은 아님) 와 `ari service install` 을 실행하고, 결과를 `~/Library/Logs/agent-run-inspector-update.log` 에 남깁니다.
 - 보안 문제를 찾았다면 [SECURITY.md](SECURITY.md) 를 봐 주세요.
+- 원격 컴퓨터(`ari hosts add`)는 "밖으로 나가지 않음"의 유일한 예외입니다: 그 기록을 사용자 자신의 ssh 로 이 컴퓨터 `~/.cache/agent-run-inspector/hosts/` 에 **가져옵니다**. 복사본은 기록 원문이고, `--redact` 는 화면에서만 가립니다. ssh 는 암호를 묻지 않으며(BatchMode), 그쪽에서는 고정 명령(`find`, `rsync`)만 돕니다.
 - 읽기 전용: 기록 파일을 쓰거나 지우지 않습니다. 화면은 파일 경로를 보내지 않고, 파일은 불투명 id 로만 찾으며 알려진 기록 폴더 안이어야 합니다.
 
 ### Redaction

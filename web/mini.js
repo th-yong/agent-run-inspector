@@ -75,7 +75,7 @@ export function miniCard(s, now = Date.now()) {
   const t = s.totals ?? {};
   const tokens = (t.input ?? 0) + (t.output ?? 0) + (t.cacheRead ?? 0);
   const meta = el('div', 'mini-meta');
-  for (const part of [s.project, s.start ? fmtDuration(now - s.start) : null, t.usd != null ? fmtUsd(t.usd) : null, tokens ? S.mini.tokens(fmtTokens(tokens)) : null]) {
+  for (const part of [s.project, s.hostName, s.start ? fmtDuration(now - s.start) : null, t.usd != null ? fmtUsd(t.usd) : null, tokens ? S.mini.tokens(fmtTokens(tokens)) : null]) {
     if (part) meta.append(el('span', 'num', part));
   }
   if (s.errorCount) meta.append(el('span', 'mini-err num', S.mini.errors(s.errorCount)));

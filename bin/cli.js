@@ -15,6 +15,11 @@ import {
   COOKIE_MAX_AGE, DEFAULT_PORT, ServiceError, appDir, buildApp, installLoginItem, installService, loadService, logFile, serviceUrl, stableNode, uninstallService,
 } from '../src/service.js';
 import { pinToDock, unpinFromDock } from '../src/dock.js';
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { cacheRoot, findHost, loadHosts, saveHosts } from '../src/hosts/store.js';
+import { orcaTargets, parseDest, targetText } from '../src/hosts/target.js';
+import { addHost } from '../src/hosts/add.js';
 
 const pkgUrl = new URL('../package.json', import.meta.url);
 const { version } = JSON.parse(readFileSync(pkgUrl, 'utf8'));
@@ -149,6 +154,61 @@ async function serviceCommand(positionals, values, env) {
   }
 }
 
+async function hostsCommand(positionals, env) {
+  const [, action, a, b, ...extra] = positionals;
+  const doc = loadHosts(env);
+  if (!action || action === 'list') {
+    if (a) throw new UsageError(MSG.hostsUsage);
+    const targets = orcaTargets(env);
+    const added = new Set(doc.hosts.map((h) => h.via.orca).filter(Boolean));
+    for (const h of doc.hosts) {
+      const t = h.via.orca ? targets.find((x) => x.id === h.via.orca) : parseDest(h.via.ssh);
+      console.log(MSG.hostLine({ ...h, ...(t ? { where: targetText(t) } : {}) }));
+    }
+    if (!doc.hosts.length) console.log(MSG.hostsNone);
+    const cands = targets.filter((t) => t.projects > 0 && !added.has(t.id));
+    if (cands.length) {
+      console.log(`\n${MSG.hostCandidatesHead}`);
+      for (const t of cands) console.log(MSG.hostCandidate(t, targetText(t)));
+    }
+    return 0;
+  }
+  if (action === 'add') {
+    if (!a || b || extra.length) throw new UsageError(MSG.hostsUsage);
+    const r = await addHost(a, { env, onConnect: (w) => console.log(MSG.hostConnecting(w)) });
+    if (r.ok) { console.log(MSG.hostAdded(r.name, r.logs.join(', '))); return 0; }
+    if (r.kind === 'unknown') throw new UsageError(MSG.hostUnknown(a));
+    if (r.kind === 'same') { console.log(MSG.hostSame(r.same)); return 0; }
+    if (r.kind === 'no-logs') { console.log(MSG.hostNoLogs(r.name)); return 1; }
+    if (r.kind === 'no-rsync') { console.log(MSG.hostNoRsync(r.name)); return 1; }
+    console.error(MSG.hostFailed(r.kind, r.where, r.err, r.cmd));
+    return 1;
+  }
+  if (action === 'rename') {
+    if (!a || !b || extra.length) throw new UsageError(MSG.hostsUsage);
+    const h = findHost(doc, a);
+    if (!h) { console.log(MSG.hostNotFound(a)); return 1; }
+    const name = b.trim();
+    if (!name || name.length > 60) throw new UsageError(MSG.hostBadName);
+    const old = h.name;
+    h.name = name; h.nameSetByUser = true;
+    saveHosts(doc, env);
+    console.log(MSG.hostRenamed(old, name));
+    return 0;
+  }
+  if (action === 'remove') {
+    if (!a || b || extra.length) throw new UsageError(MSG.hostsUsage);
+    const h = findHost(doc, a);
+    if (!h) { console.log(MSG.hostNotFound(a)); return 1; }
+    doc.hosts = doc.hosts.filter((x) => x !== h);
+    saveHosts(doc, env);
+    rmSync(join(cacheRoot(env), h.key), { recursive: true, force: true });
+    console.log(MSG.hostRemoved(h.name));
+    return 0;
+  }
+  throw new UsageError(MSG.hostsUsage);
+}
+
 async function openCommand(values, env) {
   const s = loadService(env);
   if (!s) throw new UsageError(MSG.serviceNone);
@@ -168,6 +228,7 @@ async function main(argv, env) {
   }
   if (positionals[0] === 'roots') return rootsCommand(positionals, values, env);
   if (positionals[0] === 'service') return serviceCommand(positionals, values, env);
+  if (positionals[0] === 'hosts') return hostsCommand(positionals, env);
   if (positionals[0] === 'open' && positionals.length === 1) return openCommand(values, env);
   if (positionals.length) throw new UsageError(MSG.unknownCommand(positionals[0]));
   // Service mode: fixed port and token from the token file, a lasting cookie, no address printed (the log is not secret).
@@ -186,7 +247,7 @@ async function main(argv, env) {
     flags: { root: values.root, codexRoot: values['codex-root'] },
   });
   for (const p of roots.missing) console.error(`Warning: folder not found: ${p}`);
-  if (!roots.claude.length && !roots.codex.length) {
+  if (!roots.claude.length && !roots.codex.length && !loadHosts(env).hosts.length) {
     console.error(MSG.noRoots);
     return 1;
   }

@@ -11,6 +11,7 @@ import { startMini } from './mini.js';
 import { createHome } from './home.js';
 import { mountListResize } from './list-resize.js';
 import { createGroupPicker, getGroups, loadGroups, onGroups } from './groups.js';
+import { createHostBanner, getHosts, hostTip, loadHosts, offline, onHosts } from './hosts.js';
 
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
@@ -64,6 +65,8 @@ const list = mount($('list'), {
   onSelect: (id) => select(id),
   getSelected: () => state.s,
   getGroups,
+  banner: createHostBanner(),
+  hostState: () => ({ off: offline(), tip: hostTip }),
 });
 
 function renderList() {
@@ -127,7 +130,7 @@ function renderMain() {
       return void main.replaceChildren(emptyBlock(roots));
     }
     // nothing chosen: Home (this machine and everything running)
-    home ??= createHome({ onOpen: openFromHome, fetchLive, fetchSystem });
+    home ??= createHome({ onOpen: openFromHome, fetchLive, fetchSystem, getHosts, onHosts });
     if (main.firstChild !== home.el) main.replaceChildren(home.el);
     return void home.start();
   }
@@ -314,6 +317,9 @@ if (state.mini) {
   mountListResize(document.querySelector('.app'), S.list.resize);
   onGroups(() => list.repaint());
   loadGroups();
+  onHosts(() => list.repaint());
+  loadHosts();
+  setInterval(loadHosts, 10_000); // sync state for the grey tags; new Orca targets for the banner
   setInterval(showMeta, 60 * 60 * 1000);
   setLive('connecting');
 

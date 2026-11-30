@@ -79,6 +79,10 @@ A worker is joined to its bot by the task id in `worker-start`'s result, so a se
 | `ari service uninstall` | Stop and remove the service |
 | `--no-dock` | With `service install`: do not add the app to the Dock |
 | `ari open` | Open the running service in the browser |
+| `ari hosts` | List remote computers, and Orca SSH targets not added yet |
+| `ari hosts add <name>` | See a remote computer's logs too (see [Remote computers](#remote-computers-ssh)) |
+| `ari hosts rename <name> <new>` | Change the name shown for it |
+| `ari hosts remove <name>` | Stop and delete its copied logs |
 
 ## Finding your logs
 
@@ -93,6 +97,17 @@ If your logs live elsewhere, for example in a per-profile folder of another app,
 ari roots add ~/some/profile/projects
 ari roots add --codex ~/some/codex/sessions
 ```
+
+### Remote computers (SSH)
+
+If you also run agents on another computer over SSH, add it once and its sessions join the list, each marked with that computer's name, with a Computer filter above the list; Home adds a load line per computer. If you work there through Orca, the app finds it for you: a line above the session list offers each Orca SSH target that has projects ("Show its logs" or "Not now", asked once). Or from a terminal:
+
+```sh
+ari hosts                       # your remote computers, and Orca SSH targets you have not added
+ari hosts add AZURE-GPU-SERVER  # an Orca SSH target's name, a ~/.ssh/config alias or user@host[:port]
+```
+
+The inspector copies that computer's Claude Code and Codex logs to `~/.cache/agent-run-inspector/hosts/` with `rsync` over one shared `ssh` connection, every two seconds (the first time, the last 30 days or `--since`). Nothing is installed or written there; it needs `ssh` and `rsync`, not Node. ssh must sign in without asking: a key with a passphrase goes into the keychain once with `ssh-add --apple-use-keychain ~/.ssh/<key>`, and `UseKeychain yes` plus `AddKeysToAgent yes` under `Host *` in `~/.ssh/config` keep it working after a restart. A running inspector (the Mac app too) picks up `hosts add` and `hosts remove` within a few seconds. `ari hosts rename` changes the shown name; `ari hosts remove` deletes the copies.
 
 ## Opening inside Orca
 
@@ -133,6 +148,7 @@ Run logs can hold customer data and secrets, so nothing leaves your machine exce
 - Outside requests are update checks only. The CLI asks GitHub (`api.github.com`, the latest release of this project) once an hour and prints a line in the terminal if there is a newer version. The Mac app asks the same every hour, and before it offers a newer version it checks that npm (`registry.npmjs.org`) has that version's package. Neither sends anything about you or your logs. Turn the CLI check off with `--no-update-check` or `ARI_NO_UPDATE_CHECK=1` (also off when `CI` or `NO_UPDATE_NOTIFIER` is set). Scripts and icons ship in the package and text uses the system's own fonts: no CDN, web fonts or telemetry.
 - Updates install only when you press Update in the Mac app: it runs `npm i -g agent-run-inspector` (the newest release, not unreleased work) and `ari service install`, and writes what happened to `~/Library/Logs/agent-run-inspector-update.log`.
 - Found a security problem? See [SECURITY.md](SECURITY.md).
+- Remote computers (`ari hosts add`) are the one exception to "nothing leaves": their logs come *to* this machine over your own ssh, into `~/.cache/agent-run-inspector/hosts/`. The copies are the full logs; `--redact` hides them on screen only. ssh never asks for a password (BatchMode), and only fixed commands run there (`find`, `rsync`).
 - Read-only: log files are never written or deleted. The screen never sends a file path; files are found by opaque ids and must stay inside the known log folders.
 
 ### Redaction

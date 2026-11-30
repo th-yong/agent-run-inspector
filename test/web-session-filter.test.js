@@ -68,3 +68,11 @@ test('fmtStart shows time today and date otherwise', () => {
   assert.equal(fmtStart(new Date(2026, 2, 3, 11, 0).getTime(), NOW), 'Mar 3 11:00');
   assert.equal(fmtStart(0, NOW), '—');
 });
+
+test('computer filter: all, this computer (no host) or one remote computer', () => {
+  const list = [{ id: 'a', status: 'ok' }, { id: 'b', status: 'ok', host: 'k1' }, { id: 'c', status: 'ok', host: 'k2' }];
+  const ids = (host) => filterSessions(list, { host }).map((s) => s.id);
+  assert.deepEqual(ids('all'), ['a', 'b', 'c']);
+  assert.deepEqual(ids('local'), ['a']);
+  assert.deepEqual(ids('k2'), ['c']);
+});

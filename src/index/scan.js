@@ -355,9 +355,17 @@ function linkOrcaWorkers(list, store, cache) {
   return rest;
 }
 
+// Folder marks tell local folders apart; a remote computer's folder has its host badge instead.
+function localLabels(roots) {
+  const local = roots.map((r, i) => [r, i]).filter(([r]) => !r.host);
+  const out = [];
+  if (local.length > 1) rootLabels(local.map(([r]) => r.path)).forEach((l, j) => { out[local[j][1]] = l; });
+  return out;
+}
+
 function scanClaude(roots, store, accept, cache = new Map()) {
   const found = [];
-  const labels = roots.length > 1 ? rootLabels(roots.map((r) => r.path)) : [];
+  const labels = localLabels(roots);
   roots.forEach((root, ri) => {
     let projects = [];
     try {
@@ -404,7 +412,8 @@ function scanClaude(roots, store, accept, cache = new Map()) {
         const lastWrite = Math.max(main.mtimeMs, ...subs.map((s) => s.mtimeMs));
         found.push({
           id: sid, source: 'claude-code', main, subs, lastWrite, project: proj.name, dir: `${ri}/${proj.name}`,
-          ...(labels.length ? { origin: labels[ri] } : {}),
+          ...(labels[ri] ? { origin: labels[ri] } : {}),
+          ...(root.host ? { host: root.host } : {}),
         });
       }
     }
@@ -425,7 +434,7 @@ function codexHead(store, file, cache) {
 }
 
 function scanCodex(roots, store, accept, cache) {
-  const labels = roots.length > 1 ? rootLabels(roots.map((r) => r.path)) : [];
+  const labels = localLabels(roots);
   const files = [];
   roots.forEach((root, ri) => {
     walk(root.path, (p, name) => {
@@ -433,7 +442,7 @@ function scanCodex(roots, store, accept, cache) {
       try {
         const f = statOf(p, store.add(p));
         const m = UUID_END.exec(name);
-        files.push({ ...f, nameId: m ? m[1] : null, origin: labels[ri] });
+        files.push({ ...f, nameId: m ? m[1] : null, origin: labels[ri], host: root.host });
       } catch {
         // skip unreadable
       }
@@ -468,6 +477,7 @@ function scanCodex(roots, store, accept, cache) {
       main: { fileId: t.fileId, size: t.size, mtimeMs: t.mtimeMs },
       children, lastWrite,
       ...(t.origin ? { origin: t.origin } : {}),
+      ...(t.host ? { host: t.host } : {}),
     });
   }
   return out;
