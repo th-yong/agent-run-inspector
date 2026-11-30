@@ -120,3 +120,14 @@ printf 'motd line\\n@@ARI@@os=Linux\\n@@ARI@@id=m-123\\n@@ARI@@name=gpu-box\\n@@
   writeFileSync(fake, "#!/bin/sh\ncat >/dev/null\necho 'Host key verification failed.' >&2\nexit 255\n");
   assert.deepEqual(await probe({ dest: 'h' }, { env: {}, ssh: fake }), { ok: false, kind: 'host-key-unknown', err: 'Host key verification failed.' });
 });
+
+test('prune: copies of remote files that are gone are deleted; others and non-log files stay', async () => {
+  const { prune } = await import('../src/hosts/remote.js');
+  const fs = mkdtempSync(join(tmpdir(), 'ari-prune-'));
+  mkdirSync(join(fs, 'home', 'u', 'p'), { recursive: true });
+  for (const f of ['keep.jsonl', 'gone.jsonl', 'gone.meta.json', 'note.txt']) writeFileSync(join(fs, 'home', 'u', 'p', f), 'x');
+  assert.equal(prune(fs, new Set(['/home/u/p/keep.jsonl'])), 2);
+  const { readdirSync } = await import('node:fs');
+  assert.deepEqual(readdirSync(join(fs, 'home', 'u', 'p')).sort(), ['keep.jsonl', 'note.txt']);
+  assert.ok(!listScript({ claude: '/c' }, null).includes('-mmin'));
+});

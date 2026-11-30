@@ -163,3 +163,10 @@ test('preview is cut at 2 KB on a character boundary', async () => {
     } finally { await srv.close(); }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('strict: a remote computer is "Remote", not its name; basic keeps the name', async () => {
+  const { createRedactor } = await import('../src/model/redact.js');
+  const s = { id: 'x', source: 'claude-code', project: 'p', host: 'k1', hostName: 'GPU box' };
+  assert.equal(createRedactor({ mode: 'strict' }).apply('sessions', { sessions: [s] }).sessions[0].hostName, 'Remote');
+  assert.equal(createRedactor({ mode: 'basic' }).apply('sessions', { sessions: [s] }).sessions[0].hostName, 'GPU box');
+});

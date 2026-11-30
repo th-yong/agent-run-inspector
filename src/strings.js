@@ -101,6 +101,7 @@ export const MSG = {
   unknownFormat: 'Unknown format',
   codexSession: 'Codex session',
   hidden: '(hidden)',
+  remote: 'Remote',
   charsHidden: (n) => `(${n.toLocaleString('en-US')} chars hidden)`,
   noWebUi: 'The web UI is not part of this build. The JSON API is available under /api/.',
   portInUse: (p) => `Error: port ${p} is already in use. Try another with --port, or omit it to pick a free one.`,

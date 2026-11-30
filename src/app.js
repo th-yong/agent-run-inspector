@@ -20,7 +20,7 @@ export async function startApp({ meta, config, roots, port = 0, source, since, r
   const pricer = loadPrices({ file: prices, config: config.prices });
   // Remote computers: their mirror folders join `roots` (the same arrays the index scans).
   const hosts = createHosts({ roots, since });
-  const index = createIndex({ extraRoots: [hosts.cache], roots, source, since, watcherNamePatterns: config.watcherNamePatterns, pricer });
+  const index = createIndex({ extraRoots: [hosts.cache], hostName: hosts.nameOf, roots, source, since, watcherNamePatterns: config.watcherNamePatterns, pricer });
   const redactor = createRedactor({ mode: redact ?? 'off' });
   const api = createApiHandler({ index, roots, redactor, meta, groups: createGroupStore({ file: groupsPath() }) });
 

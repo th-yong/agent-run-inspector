@@ -21,7 +21,7 @@ const signature = (e) => [e.main.mtimeMs, e.main.size, ...(e.subs ?? e.children)
  * @param {{ roots: { claude?: {path:string}[], codex?: {path:string}[] }, source?: string,
  *   since?: string|number, watcherNamePatterns?: string[], now?: () => number }} opts
  */
-export function createIndex({ roots, extraRoots = [], source = 'all', since, watcherNamePatterns = [], now = Date.now, pricer = loadPrices() }) {
+export function createIndex({ roots, extraRoots = [], hostName = () => undefined, source = 'all', since, watcherNamePatterns = [], now = Date.now, pricer = loadPrices() }) {
   // extraRoots: folders whose sub-roots come and go (the host mirror cache); files under them are readable
   const store = createFileStore([...(roots.claude ?? []), ...(roots.codex ?? [])].filter((r) => !r.host).map((r) => r.path).concat(extraRoots));
   const headCache = new Map();
@@ -31,6 +31,7 @@ export function createIndex({ roots, extraRoots = [], source = 'all', since, wat
 
   // Codex's own thread name beats the first-prompt title; it is a title, not a message body.
   function named(summary) {
+    if (summary.host) summary = { ...summary, hostName: hostName(summary.host) ?? summary.host }; // renames apply at once
     if (summary.source !== 'codex') return summary;
     const id = summary.id.slice(3); // cx:<thread>
     for (const r of roots.codex ?? []) {

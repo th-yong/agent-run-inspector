@@ -4,8 +4,8 @@
 // paths reach them as single-quoted words. Nothing is ever written on the remote.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { closeSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeSync, chmodSync } from 'node:fs';
-import { join } from 'node:path';
+import { chmodSync, closeSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
 import { sshArgs } from './target.js';
 
 const DEFAULT_SSH = 'ssh';
@@ -15,6 +15,7 @@ const BACKOFF_MS = [30_000, 60_000, 300_000];
 const RECENT_MIN = 24 * 60; // after the first pass, only files written in the last day (see spec §6)
 const MARK = '@@ARI@@';
 const LOCK_RETRY_MS = 10_000;
+const PRUNE_MS = 60 * 60_000; // copies of files the remote deleted (Claude Code drops old logs) go this often
 
 /** Single-quoted shell word. Remote paths come from the remote's own probe; still quoted. */
 const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
@@ -102,12 +103,13 @@ export async function probe(target, { env = process.env, socketDir, ssh = env.AR
   };
 }
 
-/** The remote `find` for one pass: log files under each root changed in the last `minutes`, as absolute paths. */
+/** The remote `find` for one pass: log files under each root changed in the last `minutes` (null: all), as absolute paths. */
 export function listScript(roots, minutes) {
+  const age = minutes ? ` -mmin -${minutes}` : '';
   const parts = [];
-  if (roots.claude) parts.push(`cd ${q(`${roots.claude}/projects`)} 2>/dev/null && find "$PWD" -type f \\( -name '*.jsonl' -o -name '*.meta.json' \\) -mmin -${minutes}`);
+  if (roots.claude) parts.push(`cd ${q(`${roots.claude}/projects`)} 2>/dev/null && find "$PWD" -type f \\( -name '*.jsonl' -o -name '*.meta.json' \\)${age}`);
   if (roots.codex) {
-    parts.push(`cd ${q(`${roots.codex}/sessions`)} 2>/dev/null && find "$PWD" -type f -name '*.jsonl' -mmin -${minutes}`);
+    parts.push(`cd ${q(`${roots.codex}/sessions`)} 2>/dev/null && find "$PWD" -type f -name '*.jsonl'${age}`);
     parts.push(`[ -f ${q(`${roots.codex}/session_index.jsonl`)} ] && echo ${q(`${roots.codex}/session_index.jsonl`)}`);
   }
   return `${parts.map((p) => `(${p})`).join('\n')}\ntrue\n`;
@@ -141,6 +143,24 @@ function takeLock(dir) {
   return null;
 }
 
+/** Deletes mirrored log files whose remote file is gone. `keep`: the remote's absolute paths. Returns the count. */
+export function prune(fsDir, keep) {
+  let n = 0;
+  const walk = (d) => {
+    let list = [];
+    try { list = readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of list) {
+      const p = join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.isFile() && /\.(jsonl|meta\.json)$/.test(e.name) && !keep.has(`/${relative(fsDir, p).split(sep).join('/')}`)) {
+        try { rmSync(p); n++; } catch { /* gone */ }
+      }
+    }
+  };
+  walk(fsDir);
+  return n;
+}
+
 /** A 0700 folder that is ours (sockets go here). */
 export function privateDir(dir) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -164,7 +184,7 @@ export function startSync({ host, target, cache, socketDir, sinceMin, env = proc
   const rsh = rshCommand(ssh, args);
   let state = { status: 'starting' };
   const set = (s) => { state = { ...s, at: Date.now() }; onState(state); };
-  let timer = null; let stopped = false; let fails = 0; let first = true;
+  let timer = null; let stopped = false; let fails = 0; let first = true; let prunedAt = 0;
   let release = null;
   if (!rsh) {
     set({ status: 'error', kind: 'failed', err: 'ssh arguments hold a space' });
@@ -186,6 +206,11 @@ export function startSync({ host, target, cache, socketDir, sinceMin, env = proc
   async function pass() {
     timer = null;
     if (stopped) return;
+    if (Date.now() - prunedAt > PRUNE_MS) {
+      const all = await run(ssh, [...args, '--', target.dest, 'sh -s'], { input: listScript(host.roots, null) });
+      if (stopped) return;
+      if (all.code === 0) { prune(join(dir, 'fs'), new Set(all.out.split('\n').filter((l) => l.startsWith('/')))); prunedAt = Date.now(); }
+    }
     const minutes = first ? sinceMin : RECENT_MIN;
     const list = await run(ssh, [...args, '--', target.dest, 'sh -s'], { input: listScript(host.roots, minutes) });
     let r = list;

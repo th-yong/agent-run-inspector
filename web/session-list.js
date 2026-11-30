@@ -48,11 +48,13 @@ export function periodStart(period, now) {
 }
 
 /** Sessions that are running always stay, whatever the period. `only`: a Set of ids (a group), or null. */
-export function filterSessions(sessions, { source = 'all', period = 'all', query = '', only = null } = {}, now = Date.now()) {
+/** `host`: 'all', 'local' (this computer) or a host key. */
+export function filterSessions(sessions, { source = 'all', period = 'all', query = '', only = null, host = 'all' } = {}, now = Date.now()) {
   const since = periodStart(period, now);
   const q = String(query).trim().toLowerCase();
   return sessions.filter((s) => {
     if (source !== 'all' && s.source !== source) return false;
+    if (host !== 'all' && (s.host ?? 'local') !== host) return false;
     if (only && !only.has(s.id)) return false;
     if (s.status !== 'running' && since && touched(s) < since) return false;
     if (q && !`${s.title ?? ''}\n${s.project ?? ''}`.toLowerCase().includes(q)) return false;
@@ -149,6 +151,11 @@ export function sessionRow(s, { selected = false, now = Date.now(), group = null
   if (s.status === 'running' || s.status === 'error') {
     m.append(el('span', s.status === 'error' ? 'st-err' : s.background ? 'st-run bg' : 'st-run', s.status === 'error' ? `▲ ${S.status.error}` : s.background ? S.status.background : S.status.running));
   }
+  if (s.host) {
+    const h = el('span', 'host-tag', s.hostName ?? s.host);
+    h.title = S.list.hostTip(s.hostName ?? s.host);
+    m.append(h);
+  }
   if (s.origin && s.origin !== 'default') {
     const o = el('span', 'origin', s.origin);
     o.title = S.list.originTip(s.origin);
@@ -183,7 +190,7 @@ export function emptyBlock(roots) {
  * { update({ sessions, error }), filter() }. `onSelect(id)` is called when a row is chosen.
  */
 export function mount(box, { onSelect, getSelected, onFilter, getGroups = () => [] }) {
-  const filter = { source: 'all', period: 'today', query: '', group: 'all' };
+  const filter = { source: 'all', period: 'today', query: '', group: 'all', host: 'all' };
   let data = { sessions: null, error: false };
   // "Recent" can be folded (long lists); remembered per browser.
   let recentFolded = false;
@@ -216,10 +223,14 @@ export function mount(box, { onSelect, getSelected, onFilter, getGroups = () => 
   });
   const filters = el('div', 'row-flex wrap');
   filters.append(srcSeg);
+  // Computer filter: only when some session came from a remote computer
+  const hostChips = el('div', 'row-flex wrap host-chips');
+  hostChips.setAttribute('role', 'group');
+  hostChips.setAttribute('aria-label', S.list.computerLabel);
   const grpChips = el('div', 'row-flex wrap grp-chips');
   grpChips.setAttribute('role', 'group');
   grpChips.setAttribute('aria-label', S.groups.label);
-  head.append(search, filters, chips, grpChips);
+  head.append(search, filters, chips, hostChips, grpChips);
   // Home sits above the list, outside the filters: a filter that matches nothing cannot hide it
   const home = el('button', 'sess home-row');
   home.type = 'button';
@@ -248,6 +259,17 @@ export function mount(box, { onSelect, getSelected, onFilter, getGroups = () => 
   function paint() {
     for (const b of srcBtns) b.setAttribute('aria-pressed', String(b.dataset.v === filter.source));
     for (const b of perBtns) b.setAttribute('aria-pressed', String(b.dataset.v === filter.period));
+    const hosts = new Map();
+    for (const s of data.sessions ?? []) if (s.host && !hosts.has(s.host)) hosts.set(s.host, s.hostName ?? s.host);
+    if (filter.host !== 'all' && filter.host !== 'local' && !hosts.has(filter.host)) filter.host = 'all';
+    hostChips.hidden = hosts.size === 0;
+    hostChips.replaceChildren(...[['all', S.list.computers.all], ['local', S.list.computers.local], ...hosts].map(([k, name]) => {
+      const b = el('button', 'chip', name);
+      b.type = 'button';
+      b.dataset.h = k;
+      b.setAttribute('aria-pressed', String(k === filter.host));
+      return b;
+    }));
     const groups = getGroups();
     if (filter.group !== 'all' && !groups.some((g) => g.id === filter.group)) filter.group = 'all';
     if (!grpChips.contains(document.activeElement)) { // keep a name being typed
@@ -317,6 +339,10 @@ export function mount(box, { onSelect, getSelected, onFilter, getGroups = () => 
     const b = e.target.closest('button');
     if (b) change({ period: b.dataset.v });
   });
+  hostChips.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-h]');
+    if (b) change({ host: b.dataset.h });
+  });
   // New group from the list: the "+" chip becomes a name field; a session dropped on it goes in.
   function newGroupField(sessionId = null) {
     const input = el('input', 'grp-new');
@@ -384,7 +410,7 @@ export function mount(box, { onSelect, getSelected, onFilter, getGroups = () => 
     }
     if (act?.dataset.act === 'clear') {
       search.value = '';
-      change({ source: 'all', period: 'all', query: '', group: 'all' });
+      change({ source: 'all', period: 'all', query: '', group: 'all', host: 'all' });
       return;
     }
     const row = e.target.closest('.sess');

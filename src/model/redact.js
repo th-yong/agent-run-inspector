@@ -34,6 +34,7 @@ function hideSpan(s, mode) {
 function hideSummary(s) {
   const out = { ...s, project: MSG.hidden };
   delete out.title;
+  if (out.hostName) out.hostName = MSG.remote; // which computer, by name, is for the user only
   delete out.cwd;
   delete out.branch;
   return out;
