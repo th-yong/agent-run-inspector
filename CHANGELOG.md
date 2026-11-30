@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.6] - 2026-11-30
+
+### Fixed
+
+- An Orca bot's graph no longer shows Unknown "Another session" cards (`ctx_…`) for workers that already have their own card. A bot can print a worker's dispatch id alone and later with its task id, give a task out again under a new dispatch id, or send more work to a running worker under a new dispatch id; a linked worker now answers to all of these.
+
 ## [0.10.5] - 2026-11-26
 
 ### Changed
@@ -298,7 +304,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.10.5...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.10.6...HEAD
+[0.10.6]: https://github.com/th-yong/agent-run-inspector/compare/v0.10.5...v0.10.6
 [0.10.5]: https://github.com/th-yong/agent-run-inspector/compare/v0.10.4...v0.10.5
 [0.10.4]: https://github.com/th-yong/agent-run-inspector/compare/v0.10.3...v0.10.4
 [0.10.3]: https://github.com/th-yong/agent-run-inspector/compare/v0.10.2...v0.10.3

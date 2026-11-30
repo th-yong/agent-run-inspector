@@ -1,7 +1,7 @@
 import { providerOf } from '../../model/provider.js';
 import { ClaudeCodeSession } from './index.js';
 import { AGENT_TOOLS } from './tools.js';
-import { OrcaDispatches } from './orca.js';
+import { OrcaDispatches, dispatchIdsIn } from './orca.js';
 import { MSG } from '../../strings.js';
 
 const RECENT_MS = 10 * 60 * 1000;
@@ -170,6 +170,9 @@ export class AgentCollector {
       });
     }
     for (const [task, c] of this.orca.tasks) {
+      // another id of a worker that has its own card (printed both ways, or the task given out again): no second card
+      const found = lookup?.find(undefined, task);
+      if (found && found.agentId !== task) continue;
       out.push(this.#mateSpan(task, c, c.name ?? c.folder ?? task, { lookup, now, base, ref: { fileId: this.ctx.fileId, line: c.line }, orca: true }));
     }
     return out;
@@ -218,6 +221,7 @@ export class AgentLookup {
     this.entries.push(entry);
     if (str(entry.meta?.toolUseId)) this.byToolUse.set(entry.meta.toolUseId, entry);
     this.byAgent.set(entry.agentId, entry);
+    for (const id of entry.aliases ?? []) if (!this.byAgent.has(id)) this.byAgent.set(id, entry);
   }
   find(toolUseId, agentId) {
     return this.byToolUse.get(toolUseId) ?? (agentId ? this.byAgent.get(agentId) : undefined);
@@ -251,7 +255,8 @@ export function buildSessionTree({ main, subagents = [], now }) {
     const s = new ClaudeCodeSession({ fileId: f.fileId, sessionId: sid, parentId: spanId, depth, now: clock });
     s.push(f.text);
     const lastLlm = s.llm.lastModel();
-    const entry = { agentId: f.agentId, meta, title: s.title, lastTs: s.lastTs, firstTs: s.firstTs, mtime: f.mtime, model: lastLlm, fileId: f.fileId, ...(f.mate ? { mate: true, turnEnded: s.turnEnded, shutDown: s.shutDown } : {}) };
+    const aliases = f.aliases ? [...new Set([...f.aliases, ...dispatchIdsIn(f.text)])] : undefined; // an Orca worker's other ids
+    const entry = { agentId: f.agentId, ...(aliases ? { aliases } : {}), meta, title: s.title, lastTs: s.lastTs, firstTs: s.firstTs, mtime: f.mtime, model: lastLlm, fileId: f.fileId, ...(f.mate ? { mate: true, turnEnded: s.turnEnded, shutDown: s.shutDown } : {}) };
     lookup.add(entry);
     parsed.push({ f, s, entry, spanId, depth });
   }

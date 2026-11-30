@@ -7,7 +7,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createIndex } from '../src/index/index.js';
-import { botOf, workerOf } from '../src/adapters/claude-code/orca.js';
+import { botOf, workerOf, OrcaDispatches } from '../src/adapters/claude-code/orca.js';
 
 const T0 = Date.now() - 120e3;
 const at = (s) => new Date(T0 + s * 1000).toISOString();
@@ -32,8 +32,11 @@ const rec = (sid, cwd) => ({
 // grepped: the bot cut the result down to the dispatch id (no task id, no name, no workspace).
 // helper: Orca's branch-name helper ran for the worker, ending with one big record after its answer.
 // titled: the worker's session has its own title.
+// retried: the task was first given out under another dispatch (that try never started), then again: the worker
+//   runs under the second dispatch id, which the bot printed alone.
+// followUp: the bot sends more work to the running worker: a new dispatch id, seen only later in the worker's file.
 const HELPER = '00000000-0000-4000-8000-0000000000b6';
-function setup({ quoterFirst = false, rivalFirst = null, busy = false, grepped = false, helper = false, titled = false } = {}) {
+function setup({ quoterFirst = false, rivalFirst = null, busy = false, grepped = false, helper = false, titled = false, retried = false, followUp = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'ari-orca-'));
   const put = (dir, sid, rows) => { mkdirSync(join(root, dir), { recursive: true }); writeFileSync(join(root, dir, `${sid}.jsonl`), jl(rows)); };
   const b = rec(BOT, '/Users/dev/.orca/bots/shop-bot');
@@ -41,13 +44,16 @@ function setup({ quoterFirst = false, rivalFirst = null, busy = false, grepped =
     b.user(10, '[Orca: your live work now]'),
     grepped ? b.bash(11, 'tw', 'O=orca; $O orchestration worker-start --item 3 --agent claude --spec-file /tmp/x.md | grep -oE "dispatchId=\\S+"')
       : b.bash(11, 'tw', 'O=orca; $O orchestration worker-start --name api-tests --task-title "Write API tests" --agent claude --spec-file /tmp/x.md'),
-    b.result(12, 'tw', grepped ? 'dispatchId=ctx_0f1 N=3' : `Linked to item 1\n${RESULT}\nNext: Orca wakes you`),
+    b.result(12, 'tw', retried ? 'dispatchId=ctx_0aa taskId=task_0a1 state=ready' : grepped ? 'dispatchId=ctx_0f1 N=3' : `Linked to item 1\n${RESULT}\nNext: Orca wakes you`),
+    ...(followUp ? [b.bash(12.6, 'tw3', 'orca orchestration worker-start --item 3 --agent claude | grep -oE "dispatchId=\\S+"'), b.result(12.8, 'tw3', 'dispatchId=ctx_0bb')] : []),
+    ...(retried ? [b.bash(12.2, 'tw2', 'orca orchestration worker-start --item 3 --agent claude | grep -oE "dispatchId=\\S+"'), b.result(12.4, 'tw2', 'dispatchId=ctx_0f1')] : []),
     b.done(13),
   ]);
   const w = rec(WORKER, '/Users/dev/orca/workspaces/shop/api-tests');
   // Orca's dispatch prompt sits behind ~64 KB of attachment records, as in real worker files
   const pad = { sessionId: WORKER, type: 'attachment', entrypoint: 'orca', timestamp: at(14), attachment: { content: 'x'.repeat(70 * 1024) } };
   put('-Users-dev-orca-workspaces-shop-api-tests', WORKER, [pad, w.user(14, PROMPT), ...(busy ? [w.bash(15, 'wb', 'npm test')] : [w.done(20)]),
+    ...(followUp ? [w.user(21, 'You are working inside Orca. More work: when blocked, orca orchestration send --dispatch-id ctx_0bb'), w.done(22)] : []),
     ...(titled ? [{ type: 'ai-title', aiTitle: 'Login API tests', sessionId: WORKER }] : [])]);
   if (helper) {
     const h = rec(HELPER, '/Users/dev/orca/workspaces/shop/api-tests');
@@ -187,4 +193,24 @@ test("an Orca bot's scheduled runs (Look around, Tidy-up) are named and marked; 
   assert.deepEqual([by.get(chat).bot, by.get(chat).routine], ['demo', undefined]);
   const full = idx.open(look).summary;
   assert.deepEqual([full.title, full.routine], ['Look around', true]);
+});
+
+test('a worker the bot printed both ways (dispatch id alone, then with its task id) is one worker', () => {
+  for (const lines of [['dispatchId=ctx_0f1', 'dispatchId=ctx_0f1 taskId=task_0a1'], ['dispatchId=ctx_0f1 taskId=task_0a1', 'dispatchId=ctx_0f1']]) {
+    const d = new OrcaDispatches();
+    lines.forEach((text, i) => {
+      d.onAssistant({ message: { content: [{ type: 'tool_use', id: `t${i}`, name: 'Bash', input: { command: 'orca orchestration worker-start --item 1' } }] } }, i, i);
+      d.onUser({ message: { content: [{ type: 'tool_result', tool_use_id: `t${i}`, content: text }] } });
+    });
+    assert.deepEqual([...d.tasks.keys()], [lines[0].includes('taskId') ? 'task_0a1' : 'ctx_0f1']);
+  }
+});
+
+test('a task given out again under a new dispatch id, or more work sent to its worker, has one card', () => {
+  for (const opt of [{ retried: true }, { followUp: true }]) {
+    const idx = setup(opt);
+    assert.ok(!idx.list().some((s) => s.id === WORKER), 'the worker is folded in');
+    const agents = idx.open(BOT).spans.filter((s) => s.kind === 'agent' && s.id.startsWith('ext:'));
+    assert.deepEqual(agents.map((s) => [s.id, s.status]), [['ext:task_0a1', 'ok']], JSON.stringify(opt));
+  }
 });
