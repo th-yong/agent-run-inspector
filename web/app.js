@@ -1,6 +1,6 @@
 import { S } from './strings.js';
 import { parseState, toSearch } from './state.js';
-import { onAuthLost, fetchSession, fetchRoots, watchList, watchSession, mergeSpan, trimSpans, upsertSession, ApiError, fetchMeta } from './api.js';
+import { onAuthLost, fetchSession, fetchRoots, watchList, watchSession, mergeSpan, trimSpans, upsertSession, ApiError, fetchMeta, fetchLive, fetchSystem } from './api.js';
 import { liveState, createFlushGate } from './live-follow.js';
 import { mount, emptyBlock } from './session-list.js';
 import { createRunHeader } from './run-header.js';
@@ -8,6 +8,7 @@ import { createTimeline } from './timeline.js';
 import { createGraph } from './graph.js';
 import { createAgentPanel } from './agent-panel.js';
 import { startMini } from './mini.js';
+import { createHome } from './home.js';
 import { mountListResize } from './list-resize.js';
 import { createGroupPicker, getGroups, loadGroups, onGroups } from './groups.js';
 
@@ -83,6 +84,7 @@ let head = null; // { id, header } - rebuilt per session so numbers do not roll 
 let view = null;
 let timeline = null; // rebuilt per session, like the head
 let graph = null; // { id, graph } - one per session, like the head
+let home = null; // the Home screen while no session is chosen
 let stopStream = null;
 
 function ensureHead() {
@@ -119,11 +121,18 @@ function renderMain() {
     graph?.panel.destroy();
     graph = null;
     if (listEmpty()) {
+      home?.destroy();
+      home = null;
       loadRoots();
       return void main.replaceChildren(emptyBlock(roots));
     }
-    return void main.replaceChildren(el('div', 'placeholder', S.run.choose));
+    // nothing chosen: Home (this machine and everything running)
+    home ??= createHome({ onOpen: openFromHome, fetchLive, fetchSystem });
+    if (main.firstChild !== home.el) main.replaceChildren(home.el);
+    return void home.start();
   }
+  home?.destroy();
+  home = null;
   const header = ensureHead();
   const full = run.id === state.s ? run.data?.summary : null; // the detail summary has the title; the list one may not
   const fromList = sessions?.find((s) => s.id === state.s);
@@ -163,6 +172,12 @@ function renderMain() {
     view.replaceChildren(el('div', 'placeholder', note));
   }
   if (main.firstChild !== header.el) main.replaceChildren(header.el, header.tabs, view);
+}
+
+function openFromHome(id, agentId) {
+  state = { ...state, s: id, tab: 'graph', sel: null, open: null, gsel: agentId, gopen: null };
+  writeUrl(true);
+  render();
 }
 
 function selectAgent(id) {
@@ -302,6 +317,13 @@ if (state.mini) {
   setInterval(showMeta, 60 * 60 * 1000);
   setLive('connecting');
 
+  // the app name at the top left goes Home (a real link: a modified click still opens a new tab)
+  $('brandHome').title = S.home.rowTip;
+  $('brandHome').addEventListener('click', (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    if (state.s) select(null);
+  });
   $('list').addEventListener('click', (e) => {
     const row = e.target.closest('.sess');
     if (row) select(row.dataset.id);

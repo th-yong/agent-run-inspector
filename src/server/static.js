@@ -26,6 +26,7 @@ export const WEB_FILES = [
   'card.js',
   'format.js',
   'graph-layout.js',
+  'home.js',
   'mini.js',
   'groups.js',
   'list-resize.js',

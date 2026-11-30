@@ -1,6 +1,7 @@
 // JSON API for the session views. Plug into startServer({ handler }).
 // Sessions and spans are addressed by opaque ids only; no response carries a record-file path.
 import { computeTotals } from '../model/totals.js';
+import { createSystemSampler } from './system.js';
 import { createRedactor } from '../model/redact.js';
 import { createDetailRoutes } from './api-detail.js';
 import { createLiveHub } from '../live/sse.js';
@@ -41,7 +42,7 @@ const fail = (res, status, error) => json(res, status, { error });
 export function briefAgents(spans) {
   const agents = new Map();
   for (const s of spans) {
-    if (s.kind === 'agent') agents.set(s.id, { id: s.id, name: s.name, role: s.role, depth: s.depth ?? 0, status: s.status, start: s.start, end: s.end, calls: 0, now: null, nowStart: 0 });
+    if (s.kind === 'agent') agents.set(s.id, { id: s.id, parentId: s.parentId ?? null, name: s.name, role: s.role, depth: s.depth ?? 0, status: s.status, start: s.start, end: s.end, model: s.model ?? null, calls: 0, now: null, nowStart: 0 });
   }
   for (const s of spans) {
     const a = s.kind === 'tool' ? agents.get(s.parentId) : null;
@@ -52,12 +53,24 @@ export function briefAgents(spans) {
   return [...agents.values()].sort((x, y) => x.depth - y.depth || x.start - y.start);
 }
 
+const TODAY_MAX = 8; // finished sessions Home shows from earlier today
+
+/** A session's newest calls for Home's event stream: what each was, who made it, when. */
+export function recentCalls(spans, max = 12) {
+  const names = new Map(spans.filter((s) => s.kind === 'agent').map((s) => [s.id, s.name]));
+  return spans.filter((s) => (s.kind === 'llm' || s.kind === 'tool') && names.has(s.parentId))
+    .sort((a, b) => b.start - a.start).slice(0, max)
+    .map((s) => ({ id: s.id, kind: s.kind, name: s.name, agentId: s.parentId, agent: names.get(s.parentId), status: s.status, start: s.start, end: s.end ?? null,
+      ...(s.model ? { model: s.model } : {}), ...(s.toolCategory ? { toolCategory: s.toolCategory } : {}), ...(s.toolBrand ? { toolBrand: s.toolBrand } : {}),
+      ...(typeof s.command === 'string' ? { command: s.command.slice(0, 160) } : {}) }));
+}
+
 /**
  * @param {{ index: { list(): object[], open(id: string): object },
  *   roots: { claude?: {path:string, origin?:string}[], codex?: {path:string, origin?:string}[] } }} opts
  * @returns {(req, res) => Promise<boolean>}
  */
-export function createApiHandler({ index, roots = {}, meta = { version: null, latest: null }, redactor = createRedactor(), groups = createGroupStore(), pingMs, live = createLiveHub({ index, redactor, pingMs }) }) {
+export function createApiHandler({ index, roots = {}, meta = { version: null, latest: null }, redactor = createRedactor(), groups = createGroupStore(), pingMs, live = createLiveHub({ index, redactor, pingMs }), system = createSystemSampler() }) {
   // Every response is serialized here, so redaction cannot be skipped by a route.
   const send = (res, status, kind, body) => json(res, status, redactor.apply(kind, body));
   const detail = createDetailRoutes({ index, redactor, send });
@@ -91,12 +104,20 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
       const saved = groups.set(await readJson(req, MAX_GROUPS_BODY));
       return saved ? send(res, 200, 'raw', saved) : fail(res, 400, 'bad_request');
     }
+    if (pathname === '/api/system' && req.method === 'GET') return send(res, 200, 'system', await system(Number(url.searchParams.get('since')) || 0)); // Home: this machine's load
     if (pathname === '/api/live' && req.method === 'GET') { // running sessions with their agents (menu bar)
       const sessions = index.list().filter((x) => x.status === 'running')
-        .map((x) => { const o = openSession(x.id); return o && { ...o.summary, agents: briefAgents(o.spans) }; })
+        .map((x) => { const o = openSession(x.id); return o && { ...o.summary, agents: briefAgents(o.spans), recent: recentCalls(o.spans) }; })
         .filter(Boolean)
         .sort((a, b) => b.lastWrite - a.lastWrite);
-      return send(res, 200, 'sessions', { sessions });
+      if (url.searchParams.get('today') !== '1') return send(res, 200, 'live', { sessions });
+      // Home also shows what ran earlier today (finished; Orca's scheduled runs left out), newest first
+      const midnight = new Date().setHours(0, 0, 0, 0);
+      const today = index.list().filter((x) => x.status !== 'running' && !x.routine && (x.end ?? x.lastWrite) >= midnight)
+        .sort((a, b) => (b.end ?? b.lastWrite) - (a.end ?? a.lastWrite)).slice(0, TODAY_MAX)
+        .map((x) => { const o = openSession(x.id); return o && { ...o.summary, agents: briefAgents(o.spans), recent: recentCalls(o.spans) }; })
+        .filter(Boolean);
+      return send(res, 200, 'live', { sessions, today });
     }
     if (pathname !== '/api/roots' && pathname !== '/api/sessions' && !pathname.startsWith('/api/sessions/')) return false;
     if (req.method !== 'GET' && req.method !== 'HEAD') {

@@ -220,8 +220,24 @@ export function mount(box, { onSelect, getSelected, onFilter, getGroups = () => 
   grpChips.setAttribute('role', 'group');
   grpChips.setAttribute('aria-label', S.groups.label);
   head.append(search, filters, chips, grpChips);
+  // Home sits above the list, outside the filters: a filter that matches nothing cannot hide it
+  const home = el('button', 'sess home-row');
+  home.type = 'button';
+  home.dataset.id = '';
+  home.title = S.home.rowTip;
+  const homeT = el('div', 't');
+  const house = document.createElementNS(SVG, 'svg');
+  house.setAttribute('viewBox', '0 0 24 24');
+  house.setAttribute('class', 'home-ico');
+  house.setAttribute('aria-hidden', 'true');
+  const roof = document.createElementNS(SVG, 'path');
+  roof.setAttribute('d', 'M3.5 11 12 4l8.5 7M6 9.5V20h4.5v-5.5h3V20H18V9.5');
+  house.append(roof);
+  const homeN = el('span', 'home-n num');
+  homeT.append(house, el('span', 'name', S.home.row), homeN);
+  home.append(homeT);
   const body = el('div', 'list-body');
-  box.replaceChildren(head, body);
+  box.replaceChildren(head, home, body);
 
   function note(text, ...extra) {
     const n = el('div', 'note', text);
@@ -249,6 +265,9 @@ export function mount(box, { onSelect, getSelected, onFilter, getGroups = () => 
       add.title = S.groups.dropHint;
       grpChips.replaceChildren(...chipsOut, add);
     }
+    home.setAttribute('aria-current', String(!getSelected()));
+    const live = data.sessions?.filter((s) => s.status === 'running').length ?? 0;
+    homeN.replaceChildren(...(live ? [el('span', 'dot pulse'), document.createTextNode(String(live))] : []));
     const { sessions, error } = data;
     if (!sessions) return void body.replaceChildren(note(error ? S.list.loadFailed : S.list.loading));
     if (!sessions.length) return void body.replaceChildren(note(S.list.none));

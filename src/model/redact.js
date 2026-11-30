@@ -57,6 +57,8 @@ export function createRedactor({ mode = 'off' } = {}) {
     switch (kind) {
       case 'sessions':
         return { ...body, sessions: body.sessions.map(summary) };
+      case 'live': // running sessions for the menu bar and Home: their recent calls are spans
+        return { ...body, sessions: body.sessions.map((s) => ({ ...summary(s), ...(s.recent ? { recent: s.recent.map(span) } : {}) })), ...(body.today ? { today: body.today.map((s) => ({ ...summary(s), ...(s.recent ? { recent: s.recent.map(span) } : {}) })) } : {}) };
       case 'session':
         return {
           ...body,

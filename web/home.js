@@ -1,0 +1,552 @@
+// Home: this machine's load (GET /api/system) and every running session as a live flow (GET /api/live):
+// the session's main agent on the left, its working agents to the right, joined by wires that light up
+// while they work. Polled only while Home is on screen and the page is visible.
+import { S } from './strings.js';
+import { fmtDuration } from './format.js';
+import { providerTile, iconNode, callIcon, toolLabel } from './card.js';
+import { nowOf } from './mini.js';
+
+const LIVE_MS = 3000;
+const SYS_MS = 2000;
+const SHOWN = 6; // working agents drawn per session; the rest are counted
+const SHOWN_DONE = 4; // finished agents drawn per session, latest first
+const SPARKS_MAX = 12;
+const EVENTS = 40; // rows in the event stream
+const SCROLL_PX_S = 18; // how fast the event stream scrolls
+const SVG = 'http://www.w3.org/2000/svg';
+const reduceMotion = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+const svgEl = (tag, attrs = {}) => {
+  const e = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+  return e;
+};
+
+/** One session's flow: its main agent, then its agents in two columns (depth 1, deeper), each with the
+ *  node it hangs from: the working ones (up to `max`), then the latest finished ones (up to `maxDone`), dimmed.
+ *  `done` / `more` count the finished and working ones that did not fit. */
+export function laneOf(session, max = SHOWN, maxDone = SHOWN_DONE) {
+  const agents = session.agents ?? [];
+  const root = agents.find((a) => a.depth === 0) ?? null;
+  const kids = agents.filter((a) => a.depth > 0);
+  const running = kids.filter((a) => a.status === 'running').sort((a, b) => (b.nowStart || b.start) - (a.nowStart || a.start));
+  const finished = kids.filter((a) => a.status !== 'running').sort((a, b) => (b.end ?? b.start) - (a.end ?? a.start));
+  const shown = [...running.slice(0, max), ...finished.slice(0, maxDone)];
+  const ids = new Set(shown.map((a) => a.id));
+  const hangs = (a) => a.depth > 1 && a.parentId && ids.has(a.parentId);
+  const nodes = shown.map((a) => ({ ...a, from: hangs(a) ? a.parentId : root?.id ?? null, col: hangs(a) ? 2 : 1 }));
+  return { root, nodes, done: Math.max(0, finished.length - maxDone), more: Math.max(0, running.length - max) };
+}
+
+/** Calls per minute: the calls each agent made since the last look (`seen`: agent id -> calls then), over `dt` ms.
+ *  An agent seen for the first time brings its whole past, so it counts from the next look. Updates `seen`. */
+export function callsPerMin(sessions, seen, dt) {
+  let n = 0;
+  const now = new Map();
+  for (const s of sessions) for (const a of s.agents ?? []) {
+    const c = a.calls ?? 0;
+    if (seen.has(a.id)) n += Math.max(0, c - seen.get(a.id));
+    now.set(a.id, c);
+  }
+  seen.clear();
+  for (const [k, v] of now) seen.set(k, v);
+  return dt > 0 ? (n / dt) * 60000 : 0;
+}
+
+const pct = (v) => (v == null ? '—' : String(Math.round(v * 100)));
+const WINDOW = 15 * 60 * 1000; // the charts show the last 15 minutes
+const clockOf = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+
+// Kept for the page's life, so Home picks up where it left off (the server keeps the system's last 15 min too).
+const sysHist = []; // { t, cpu, mem, load }
+const actHist = []; // { t, rate, working }
+const trim = (arr, now) => { while (arr.length && arr[0].t < now - WINDOW) arr.shift(); };
+/** Adds samples newer than the last one held: two answers can overlap, and a graph must never run backwards. */
+export function mergeHistory(arr, samples) {
+  for (const h of samples) if (!arr.length || h.t > arr.at(-1).t) arr.push(h);
+  return arr;
+}
+
+/** A chart of one value over the last 15 minutes: area and line, grid at quarters, a time axis, and a
+ *  readout of the nearest sample under the pointer. */
+function createChart({ cls, fmt }) {
+  const W = 300;
+  const H = 70;
+  const box = el('div', `h-chart ${cls}`);
+  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+  for (const y of [0.25, 0.5, 0.75]) svg.append(svgEl('line', { class: 'h-grid', x1: 0, x2: W, y1: H * y, y2: H * y }));
+  const area = svgEl('path', { class: 'h-area' });
+  const line = svgEl('path', { class: 'h-line' });
+  svg.append(area, line);
+  const top = el('span', 'h-ylab num');
+  const cursor = el('i', 'h-cursor');
+  const dot = el('i', 'h-cdot');
+  const axis = el('div', 'h-axis num');
+  for (const m of [15, 10, 5, 0]) axis.append(el('span', '', S.home.ago(m)));
+  box.append(svg, top, cursor, dot);
+  const wrap = el('div', 'h-chart-wrap');
+  wrap.append(box, axis);
+  let pts = [];
+  let max = 1;
+  let onHover = () => {};
+  const xOf = (t, now) => ((t - (now - WINDOW)) / WINDOW) * W;
+  box.addEventListener('pointermove', (e) => {
+    if (!pts.length) return;
+    const r = box.getBoundingClientRect();
+    const fx = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    const now = Date.now();
+    const t = now - WINDOW + fx * WINDOW;
+    let best = pts[0];
+    for (const p of pts) if (Math.abs(p.t - t) < Math.abs(best.t - t)) best = p;
+    const x = xOf(best.t, now) / W;
+    const y = 1 - Math.min(1, best.v / max);
+    cursor.style.left = dot.style.left = `${(x * 100).toFixed(2)}%`;
+    dot.style.top = `${(y * 100).toFixed(2)}%`;
+    box.classList.add('hover');
+    onHover(S.home.at(clockOf(best.t), fmt(best.v)));
+  });
+  box.addEventListener('pointerleave', () => { box.classList.remove('hover'); onHover(null); });
+  return {
+    el: wrap,
+    hover(fn) { onHover = fn; },
+    update(points, now, top_) {
+      pts = points.filter((p) => p.v != null && p.t >= now - WINDOW);
+      max = top_;
+      top.textContent = fmt(top_);
+      if (!pts.length) { line.setAttribute('d', ''); area.setAttribute('d', ''); return; }
+      const xy = pts.map((p) => [xOf(p.t, now), H - Math.min(1, p.v / max) * (H - 2)]);
+      const d = xy.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ');
+      line.setAttribute('d', d);
+      area.setAttribute('d', `${d} L${xy.at(-1)[0].toFixed(1)} ${H} L${xy[0][0].toFixed(1)} ${H} Z`);
+    },
+  };
+}
+
+function tile(key, chart) {
+  const t = el('div', 'h-tile');
+  const head = el('div', 'h-tile-h');
+  const v = el('div', 'h-tile-v num');
+  head.append(el('span', 'h-tile-k', key), v);
+  const sub = el('div', 'h-tile-sub num');
+  t.append(head, chart.el, sub);
+  let text = '';
+  chart.hover((h) => { sub.textContent = h ?? text; sub.classList.toggle('hot', Boolean(h)); });
+  return { el: t, v, setSub(x) { text = x; if (!sub.classList.contains('hot')) sub.textContent = x; } };
+}
+
+function createHud() {
+  const box = el('div', 'h-hud');
+  const charts = {
+    cpu: createChart({ cls: 'c-cpu', fmt: (v) => `${Math.round(v * 100)}%` }),
+    mem: createChart({ cls: 'c-mem', fmt: (v) => `${Math.round(v * 100)}%` }),
+    load: createChart({ cls: 'c-load', fmt: (v) => v.toFixed(1) }),
+    act: createChart({ cls: 'c-act', fmt: (v) => S.home.perMin(Math.round(v)) }),
+  };
+  const cpu = tile(S.home.cpu, charts.cpu);
+  const mem = tile(S.home.memory, charts.mem);
+  const load = tile(S.home.load, charts.load);
+  const act = tile(S.home.live, charts.act);
+  box.append(cpu.el, mem.el, load.el, act.el);
+  return {
+    el: box,
+    system(s) {
+      const now = Date.now();
+      cpu.v.replaceChildren(pct(s.cpu), el('span', 'h-tile-u', '%'));
+      cpu.setSub(S.home.cores(s.cores));
+      mem.v.replaceChildren(pct(s.mem.used), el('span', 'h-tile-u', '%'));
+      mem.setSub(S.home.memOf(Math.round(s.mem.total / 2 ** 30)));
+      const [l1, l5, l15] = s.load;
+      load.v.replaceChildren(l1.toFixed(1));
+      load.setSub(S.home.loadAvg(l5.toFixed(1), l15.toFixed(1)));
+      load.el.classList.toggle('hot', l1 > s.cores * 0.85);
+      charts.cpu.update(sysHist.map((h) => ({ t: h.t, v: h.cpu })), now, 1);
+      charts.mem.update(sysHist.map((h) => ({ t: h.t, v: h.mem })), now, 1);
+      const peak = Math.max(...sysHist.map((h) => h.load), 0);
+      charts.load.update(sysHist.map((h) => ({ t: h.t, v: h.load })), now, Math.max(s.cores, Math.ceil(peak)));
+    },
+    live({ sessions, agents, rate }) {
+      const now = Date.now();
+      act.v.replaceChildren(String(agents), el('span', 'h-tile-u', S.home.agentsUnit));
+      act.setSub(S.home.liveSub(sessions, Math.round(rate)));
+      const peak = Math.max(...actHist.map((h) => h.rate), 0);
+      charts.act.update(actHist.map((h) => ({ t: h.t, v: h.rate })), now, Math.max(10, Math.ceil((peak * 1.2) / 10) * 10));
+    },
+  };
+}
+
+/** The newest calls of running (and today's) sessions as a log that never stops: it scrolls up slowly
+ *  through the last EVENTS calls in time order and starts over after a divider. New calls join the end;
+ *  the pointer over it, or a hidden page, holds it still. */
+function createStream() {
+  const box = el('section', 'h-stream');
+  const head = el('div', 'h-flow-head');
+  const count = el('span', 'h-flow-live num');
+  head.append(el('span', 'h-tile-k', S.home.events), count);
+  const list = el('div', 'h-ev-list');
+  const track = el('div', 'h-ev-track');
+  // two copies of the log, each followed by a divider: when the first has scrolled by, the view jumps back
+  // by one copy and nothing visible changes
+  const copies = [el('div', 'h-ev-copy'), el('div', 'h-ev-copy')];
+  const divs = copies.map(() => el('div', 'h-ev-wrap num', S.home.loop));
+  track.append(copies[0], divs[0], copies[1], divs[1]);
+  copies[1].setAttribute('aria-hidden', 'true');
+  copies[1].inert = true;
+  const none = el('div', 'h-ev-none', S.home.eventsNone);
+  list.append(track, none);
+  box.append(head, list);
+  const rows = new Map(); // id -> [row, its copy]
+  const seen = new Set();
+  let y = 0;
+  let last = 0;
+  let raf = 0;
+  let held = false;
+  list.addEventListener('pointerenter', () => { held = true; });
+  list.addEventListener('pointerleave', () => { held = false; });
+  list.addEventListener('focusin', () => { held = true; });
+  list.addEventListener('focusout', () => { held = false; });
+
+  function rowOf(e) {
+    const b = el('button', 'h-ev');
+    b.type = 'button';
+    b.dataset.sid = e.sid;
+    b.dataset.aid = e.agentId;
+    b.dataset.eid = e.id;
+    const ico = el('span', 'h-ev-i');
+    ico.append(iconNode(callIcon(e)));
+    b.append(el('span', 'h-ev-t num', clockOf(e.start)), ico, el('span', `h-ev-who ${e.role}`, e.who),
+      el('span', 'h-ev-what', e.kind === 'llm' ? S.home.model : toolLabel(e)), el('span', 'h-ev-d num'));
+    return b;
+  }
+  function paintRow(pair, e) {
+    for (const r of pair) {
+      r.lastChild.replaceChildren(e.end ? document.createTextNode(fmtDuration(e.end - e.start)) : el('span', 'dot pulse'));
+      r.classList.toggle('err', e.status === 'error');
+    }
+  }
+  function add(e, isNew) {
+    const pair = [rowOf(e), rowOf(e)];
+    if (isNew) pair.forEach((r) => r.classList.add('new'));
+    copies[0].append(pair[0]);
+    copies[1].append(pair[1]);
+    rows.set(e.id, pair);
+    paintRow(pair, e);
+    while (copies[0].children.length > EVENTS) {
+      rows.delete(copies[0].firstElementChild.dataset.eid);
+      copies[0].firstElementChild.remove();
+      copies[1].firstElementChild.remove();
+    }
+  }
+  function frame(t) {
+    raf = requestAnimationFrame(frame);
+    const dt = last ? Math.min(100, t - last) : 0;
+    last = t;
+    const cycle = copies[0].offsetHeight + divs[0].offsetHeight;
+    const moving = !held && !document.hidden && !reduceMotion() && copies[0].offsetHeight > list.clientHeight;
+    track.classList.toggle('looping', copies[0].offsetHeight > list.clientHeight);
+    if (!moving) return;
+    y += (SCROLL_PX_S * dt) / 1000;
+    if (y >= cycle) y -= cycle;
+    track.style.transform = `translateY(${(-y).toFixed(1)}px)`;
+  }
+  return {
+    el: box,
+    update(sessions) {
+      const now = Date.now();
+      const all = [];
+      for (const s of sessions) {
+        const root = (s.agents ?? []).find((a) => a.depth === 0);
+        for (const e of s.recent ?? []) all.push({ ...e, sid: s.id, who: e.agentId === root?.id ? (s.bot ? `${S.list.bot} · ${s.bot}` : rootTitle(s)) : e.agent, role: e.agentId === root?.id ? (s.bot ? 'bot' : 'root') : 'agent' });
+      }
+      all.sort((a, b) => a.start - b.start);
+      for (const e of all) { const pair = rows.get(e.id); if (pair) paintRow(pair, e); }
+      const first = seen.size === 0;
+      const fresh = all.filter((e) => !seen.has(e.id)).slice(-EVENTS);
+      for (const e of fresh) { seen.add(e.id); add(e, !first); }
+      const keep = new Set([...rows.keys(), ...all.map((e) => e.id)]);
+      for (const id of seen) if (!keep.has(id)) seen.delete(id);
+      none.hidden = rows.size > 0;
+      track.hidden = rows.size === 0;
+      count.textContent = S.home.perMin(all.filter((e) => e.start > now - 60000).length);
+      if (!raf) raf = requestAnimationFrame(frame);
+    },
+    destroy() { cancelAnimationFrame(raf); },
+  };
+}
+
+function rootTitle(s) {
+  return s.bot ? `${S.list.bot} · ${s.title && !s.routine ? s.title : s.bot}` : s.title || s.project || S.list.untitled;
+}
+
+function nowText(a, now) {
+  if (!a) return '';
+  if (a.status !== 'running') return `${S.home.mark[a.status] ?? S.home.mark.ok}${a.end ? ` ${fmtDuration(a.end - a.start)}` : ''}`; // one line: the name keeps the room
+  if (a.now) return `${a.now}${a.nowStart ? ` · ${fmtDuration(now - a.nowStart)}` : ''}`;
+  return S.home.thinking;
+}
+
+export function createHome({ onOpen, fetchLive, fetchSystem }) {
+  const root = el('div', 'home');
+  const hud = createHud();
+  const flow = el('section', 'h-flow');
+  const head = el('div', 'h-flow-head');
+  head.append(el('span', 'h-tile-k', S.home.flow), el('span', 'h-flow-live num'));
+  const lanesBox = el('div', 'h-lanes');
+  // what ran earlier today, finished: the same lanes, quiet
+  const pastHead = el('div', 'h-flow-head h-past-head');
+  const pastCount = el('span', 'h-flow-live num');
+  pastHead.append(el('span', 'h-tile-k', S.home.earlier), pastCount);
+  const pastBox = el('div', 'h-lanes h-past');
+  flow.append(head, lanesBox, pastHead, pastBox);
+  const stream = createStream();
+  const body = el('div', 'h-body');
+  body.append(flow, stream.el);
+  root.append(hud.el, body);
+  root.addEventListener('click', (e) => {
+    const n = e.target.closest('[data-sid]');
+    if (n) onOpen(n.dataset.sid, n.dataset.aid || null);
+  });
+
+  const lanes = new Map(); // session id -> { el, svg, rootBtn, cols, chips: Map, lane }
+  const lastCalls = new Map(); // agent id -> calls seen
+  let sparks = 0;
+  let prevT = 0;
+  const seenCalls = new Map(); // agent id -> calls at the last look (calls/min)
+  let rate = 0;
+  let timers = [];
+  let alive = true;
+
+  function chipFor(lane, a, sid) {
+    let c = lane.chips.get(a.id);
+    if (!c) {
+      const b = el('button', 'h-node agent');
+      b.type = 'button';
+      b.dataset.sid = sid;
+      b.dataset.aid = a.id;
+      const tileBox = el('span', 'h-orb');
+      tileBox.append(providerTile(a.model));
+      const txt = el('span', 'h-nd-t');
+      const nm = el('span', 'h-nm');
+      const now = el('span', 'h-now num');
+      txt.append(nm, now);
+      b.append(tileBox, txt);
+      c = { el: b, nm, now };
+      lane.chips.set(a.id, c);
+    }
+    c.nm.textContent = a.name;
+    return c;
+  }
+
+  function laneFor(s) {
+    let l = lanes.get(s.id);
+    if (!l) {
+      const box = el('div', 'h-lane');
+      const svg = svgEl('svg', { class: 'h-lane-wires', 'aria-hidden': 'true' });
+      const rootBtn = el('button', 'h-node root');
+      rootBtn.type = 'button';
+      rootBtn.dataset.sid = s.id;
+      const orb = el('span', 'h-orb');
+      const txt = el('span', 'h-nd-t');
+      const nm = el('span', 'h-nm');
+      const now = el('span', 'h-now num');
+      const meta = el('span', 'h-meta num');
+      txt.append(nm, now, meta);
+      rootBtn.append(orb, txt);
+      const c1 = el('div', 'h-lane-col');
+      const c2 = el('div', 'h-lane-col');
+      box.append(svg, rootBtn, c1, c2);
+      l = { el: box, svg, rootBtn, orb, nm, now, meta, cols: [c1, c2], chips: new Map(), wires: new Map(), model: null };
+      lanes.set(s.id, l);
+    }
+    return l;
+  }
+
+  function place(parent, kids) {
+    const same = parent.children.length === kids.length && kids.every((k, i) => parent.children[i] === k);
+    if (!same) parent.replaceChildren(...kids); // moving nodes restarts their animations: only when the order changed
+  }
+
+  function paintLive(sessions, today = []) {
+    const now = Date.now();
+    const order = sessions.map((s) => paintLane(s, now, false));
+    const past = today.map((s) => paintLane(s, now, true));
+    let agents = 0;
+    for (const s of sessions) for (const a of s.agents ?? []) if (a.status === 'running') agents += 1;
+    const ids = new Set([...sessions, ...today].map((s) => s.id));
+    for (const [id, l] of lanes) if (!ids.has(id)) { l.el.remove(); lanes.delete(id); }
+    if (!sessions.length) lanesBox.replaceChildren(emptyNote());
+    else place(lanesBox, order);
+    place(pastBox, past);
+    pastHead.hidden = !past.length;
+    pastCount.textContent = past.length ? String(past.length) : '';
+    return { agents };
+  }
+
+  function paintLane(s, now, past) {
+    const model = laneOf(s);
+    const l = laneFor(s);
+    l.model = model;
+    l.el.classList.toggle('bot', Boolean(s.bot));
+    l.el.classList.toggle('routine', Boolean(s.routine));
+    if (!l.orb.firstChild || l.orb.dataset.m !== (model.root?.model ?? s.models?.[0] ?? '')) {
+      l.orb.dataset.m = model.root?.model ?? s.models?.[0] ?? '';
+      l.orb.replaceChildren(providerTile(l.orb.dataset.m || null));
+    }
+    l.nm.replaceChildren(...(s.bot ? [el('span', 'badge bot', S.list.bot), document.createTextNode(s.routine ? s.title ?? s.bot : s.bot)] : [document.createTextNode(rootTitle(s))]));
+    l.el.classList.toggle('past', past);
+    const n = past ? null : nowOf(s.agents ?? []);
+    l.now.textContent = past ? S.home.endedAt(S.home.ended[s.status] ?? S.home.ended.ok, clockOf(s.end ?? s.lastWrite))
+      : n ? `${n.agent.depth > 0 ? `${n.agent.name} · ` : ''}${n.tool ?? S.home.thinking}${n.since ? ` · ${fmtDuration(now - n.since)}` : ''}` : s.background ? S.status.background : S.home.idle;
+    l.meta.textContent = S.home.rootMeta((s.agents?.length ?? 1), fmtDuration((past ? s.end ?? s.lastWrite : now) - (s.start || now)));
+    const cols = [[], []];
+    const keep = new Set();
+    for (const a of model.nodes) {
+      const c = chipFor(l, a, s.id);
+      c.now.textContent = nowText(a, now);
+      c.el.classList.toggle('off', a.status !== 'running');
+      c.el.classList.toggle('failed', a.status === 'error');
+      cols[a.col - 1].push(c.el);
+      keep.add(a.id);
+    }
+    for (const [id, c] of l.chips) if (!keep.has(id)) { c.el.remove(); l.chips.delete(id); }
+    const tail = [];
+    if (model.more) tail.push(el('span', 'h-node h-more num', S.home.more(model.more)));
+    if (model.done) {
+      const d = el('button', 'h-node h-done-chip num', S.home.done(model.done));
+      d.type = 'button';
+      d.dataset.sid = s.id;
+      tail.push(d);
+    }
+    place(l.cols[0], [...cols[0], ...tail]);
+    place(l.cols[1], cols[1]);
+    l.el.classList.toggle('solo', !cols[0].length && !tail.length);
+    return l.el;
+  }
+
+  function emptyNote() {
+    const n = el('div', 'h-flow-empty');
+    n.append(el('b', '', S.home.nothing), el('span', '', S.home.nothingHint));
+    return n;
+  }
+
+  // wires: from the main agent (or the agent it hangs from) to each working agent; redrawn after layout
+  function drawWires() {
+    for (const l of lanes.values()) {
+      const box = l.el.getBoundingClientRect();
+      if (!box.width) continue;
+      const at = (node, side) => {
+        const r = node.getBoundingClientRect();
+        return { x: (side === 'r' ? r.right : r.left) - box.left, y: r.top + r.height / 2 - box.top };
+      };
+      const paths = [];
+      const from = (a) => (a.from && a.from !== l.model.root?.id ? l.chips.get(a.from)?.el : l.rootBtn) ?? l.rootBtn;
+      for (const a of l.model.nodes) {
+        const c = l.chips.get(a.id);
+        if (c) paths.push({ id: a.id, a: at(from(a), 'r'), b: at(c.el, 'l'), run: a.status === 'running' });
+      }
+      for (const n of l.cols[0].querySelectorAll('.h-done-chip, .h-more')) paths.push({ id: `~${n.className}`, a: at(l.rootBtn, 'r'), b: at(n, 'l'), run: false });
+      const keep = new Set();
+      for (const p of paths) {
+        const dx = Math.max(24, (p.b.x - p.a.x) / 2);
+        const d = `M${p.a.x.toFixed(1)} ${p.a.y.toFixed(1)} C${(p.a.x + dx).toFixed(1)} ${p.a.y.toFixed(1)} ${(p.b.x - dx).toFixed(1)} ${p.b.y.toFixed(1)} ${p.b.x.toFixed(1)} ${p.b.y.toFixed(1)}`;
+        let w = l.wires.get(p.id);
+        if (!w) { w = svgEl('path'); l.svg.append(w); l.wires.set(p.id, w); }
+        w.setAttribute('d', d);
+        w.setAttribute('class', p.run ? 'h-wire run' : 'h-wire');
+        keep.add(p.id);
+      }
+      for (const [id, w] of l.wires) if (!keep.has(id)) { w.remove(); l.wires.delete(id); }
+    }
+  }
+
+  // a dot runs down the wire of an agent that made calls since the last look: activity, not decoration
+  function sparkle(sessions) {
+    if (reduceMotion() || document.hidden) return;
+    for (const s of sessions) {
+      const l = lanes.get(s.id);
+      for (const a of s.agents ?? []) {
+        const before = lastCalls.get(a.id);
+        lastCalls.set(a.id, a.calls ?? 0);
+        if (before === undefined || (a.calls ?? 0) <= before || sparks >= SPARKS_MAX) continue;
+        const w = l?.wires.get(a.id);
+        if (!w) continue;
+        const len = w.getTotalLength();
+        const dot = svgEl('circle', { class: 'h-spark-dot', r: 3 });
+        l.svg.append(dot);
+        sparks += 1;
+        const t0 = performance.now();
+        const step = (t) => {
+          const k = Math.min(1, (t - t0) / 900);
+          const p = w.getPointAtLength(len * (1 - (1 - k) ** 2));
+          dot.setAttribute('cx', p.x.toFixed(1));
+          dot.setAttribute('cy', p.y.toFixed(1));
+          dot.style.opacity = String(k < 0.85 ? 1 : (1 - k) / 0.15);
+          if (k < 1 && alive) requestAnimationFrame(step);
+          else { dot.remove(); sparks -= 1; }
+        };
+        requestAnimationFrame(step);
+      }
+    }
+  }
+
+  const ro = new ResizeObserver(() => drawWires());
+  ro.observe(lanesBox);
+
+  let busyLive = false;
+  let busySys = false;
+  async function pollLive() {
+    if (document.hidden || busyLive) return; // one request at a time
+    busyLive = true;
+    try {
+      const { sessions, today } = await fetchLive();
+      if (!alive) return;
+      const t = Date.now();
+      const { agents } = paintLive(sessions, today ?? []);
+      const r = callsPerMin(sessions, seenCalls, prevT ? t - prevT : 0);
+      if (prevT) {
+        rate = rate * 0.5 + r * 0.5;
+        actHist.push({ t, rate, working: agents });
+        trim(actHist, t);
+      }
+      prevT = t;
+      hud.live({ sessions: sessions.length, agents, rate });
+      stream.update([...sessions, ...(today ?? [])]); // calls of what ran earlier today too: the log is never blank between runs
+      head.lastChild.textContent = S.home.flowCount(sessions.length);
+      requestAnimationFrame(() => { drawWires(); sparkle(sessions); });
+    } catch { /* offline: the next poll tries again */ } finally { busyLive = false; }
+  }
+  async function pollSystem() {
+    if (document.hidden || busySys) return;
+    busySys = true;
+    try {
+      const s = await fetchSystem(sysHist.at(-1)?.t ?? 0);
+      if (!alive) return;
+      mergeHistory(sysHist, s.history);
+      trim(sysHist, s.t);
+      hud.system(s);
+    } catch { /* next poll */ } finally { busySys = false; }
+  }
+
+  return {
+    el: root,
+    start() {
+      if (timers.length) return;
+      pollLive();
+      pollSystem();
+      timers = [setInterval(pollLive, LIVE_MS), setInterval(pollSystem, SYS_MS)];
+    },
+    destroy() {
+      alive = false;
+      stream.destroy();
+      timers.forEach(clearInterval);
+      timers = [];
+      ro.disconnect();
+      root.remove();
+    },
+  };
+}

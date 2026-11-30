@@ -6,6 +6,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-11-30
+
+### Added
+
+- Home, the first screen (also reached from the app name at the top left, and a Home row above the session list):
+  - this machine's CPU, memory (macOS memory pressure) and load, and agents at work with calls per minute, each with a graph of the last 15 minutes and a readout under the pointer; the server keeps the last 15 minutes while Home is open, so the graphs pick up where they left off;
+  - a live flow of every running session: its main agent (a turning ring while it runs; gold for an Orca bot), the agents working for it with what each is doing now, and the latest finished ones dimmed, joined by lines that move while they work; a call sends a dot down its agent's line;
+  - sessions that finished earlier today below it (Orca's scheduled runs left out);
+  - an event stream of the newest calls, in time order, that keeps scrolling (it holds still under the pointer).
+- `GET /api/system` (this machine's load, read locally) and `GET /api/live?today=1`.
+
+Home polls only while it is on screen and the page is visible, and its motion stops with the system's reduced-motion setting.
+
 ## [0.10.6] - 2026-11-30
 
 ### Fixed
@@ -304,7 +317,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.10.6...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.10.6...v0.11.0
 [0.10.6]: https://github.com/th-yong/agent-run-inspector/compare/v0.10.5...v0.10.6
 [0.10.5]: https://github.com/th-yong/agent-run-inspector/compare/v0.10.4...v0.10.5
 [0.10.4]: https://github.com/th-yong/agent-run-inspector/compare/v0.10.3...v0.10.4
