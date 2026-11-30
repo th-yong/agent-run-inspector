@@ -2,11 +2,11 @@
 //  - quickSummary: from stat data plus the first/last few KB only (list screen).
 //  - fullSummary: from a fully parsed span tree (after the session is opened).
 // Differences between the adapters are absorbed here:
-//  CC session span id is the raw session id, Codex's is `cx:<thread>`; Codex has no title,
+//  CC session span id is the raw session id, Codex's is `cx:<thread>`; Codex's title is its first prompt,
 //  no markers and no `role` on the root; CC `turns` are duration points, Codex's are bands;
 //  Codex sub-agent links may be inferred (linkApprox / startApprox).
 import { basename } from 'node:path';
-import { HEAD_BYTES, TAIL_BYTES, TITLE_SCAN_BYTES, findLastTitle, readEnds, readHead, readTail } from './scan.js';
+import { HEAD_BYTES, TAIL_BYTES, TITLE_SCAN_BYTES, findCodexPrompt, findLastTitle, readEnds, readHead, readTail } from './scan.js';
 import { createCodexParser } from '../adapters/codex/index.js';
 import { linkCodexAgents } from '../adapters/codex/agents.js';
 import { AgentCollector, buildSessionTree } from '../adapters/claude-code/agents.js';
@@ -177,6 +177,7 @@ function quickCodex(entry, store, now) {
     totals.input = t.input; totals.output = t.output; totals.cacheRead = t.cacheRead; totals.cacheWrite = t.cacheWrite;
   }
   return base(entry, {
+    ...codexTitle(store, entry.main),
     project: lastSeg(meta.cwd),
     ...(meta.cwd ? { cwd: meta.cwd } : {}),
     ...(meta.git?.branch ? { branch: meta.git.branch } : {}),
@@ -186,6 +187,12 @@ function quickCodex(entry, store, now) {
     agentCount: 1 + entry.children.length,
     totals, models,
   });
+}
+
+// The user's own words, not a summary: --redact hides it (see redact.js).
+function codexTitle(store, f) {
+  const title = findCodexPrompt(store, f.fileId, f.size);
+  return title ? { title, promptTitle: true } : {};
 }
 
 export function quickSummary(entry, store, now) {
@@ -256,7 +263,7 @@ export function openEntry(entry, store, now) {
     spans = linkCodexAgents(root, pool).spans;
     turns = normTurns(entry.source, root.turns());
     const m = root.meta();
-    meta = m ? { cwd: m.cwd, branch: m.branch, project: lastSeg(m.cwd) } : { title: MSG.unknownFormat };
+    meta = m ? { ...codexTitle(store, entry.main), cwd: m.cwd, branch: m.branch, project: lastSeg(m.cwd) } : { title: MSG.unknownFormat };
   }
   const summary = fullSummary(entry, spans, meta);
   if (summary.bot) Object.assign(summary, routineFields(summary.bot, readHead(store, entry.main.fileId, entry.main.size)));
@@ -291,9 +298,11 @@ export function fullSummary(entry, spans, meta) {
   }
   totals.usd = llmCount > 0 && usdKnown ? usd : null;
   const title = meta.title;
+  const promptTitle = meta.promptTitle;
   const bot = entry.source === 'claude-code' ? botOf(meta.cwd) ?? (meta.cwd ? undefined : botOfProject(entry.project)) : undefined;
   return base(entry, {
     ...(title ? { title } : {}),
+    ...(title && promptTitle ? { promptTitle } : {}),
     ...(bot ? { bot } : {}),
     project: meta.project || bot || '',
     ...(meta.cwd ? { cwd: meta.cwd } : {}),

@@ -110,7 +110,9 @@
     "inferredLinks": 0,
     "detail": true,
     "cwd": "/work/synthetic-project",
-    "branch": "synthetic-branch"
+    "branch": "synthetic-branch",
+    "title": "SECRET-MARKER-CX-4 add a test",
+    "promptTitle": true
   },
   {
     "id": "cx:00000000-0000-4000-8000-000000000003",
@@ -139,7 +141,9 @@
     "inferredLinks": 3,
     "detail": true,
     "cwd": "/work/synthetic-project",
-    "branch": "synthetic-branch"
+    "branch": "synthetic-branch",
+    "title": "SECRET-MARKER-CX-7 split the work",
+    "promptTitle": true
   },
   {
     "id": "cx:unknown:N",

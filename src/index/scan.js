@@ -90,6 +90,36 @@ export function findLastTitle(store, fileId, size, bytes = TITLE_SCAN_BYTES) {
   return undefined;
 }
 
+const PROMPT_MARK = Buffer.from('"type":"user_message"');
+const TITLE_MAX = 120;
+
+/**
+ * A Codex session's title: its first user message (what Codex itself shows), first line only.
+ * Codex writes long instructions before it (median ~36 KB in), past the head window, so this is
+ * a byte search of the first `bytes` like findLastTitle.
+ */
+export function findCodexPrompt(store, fileId, size, bytes = TITLE_SCAN_BYTES) {
+  // ponytail: 64 KB holds ~90% of first prompts; only the rest pay for the full window
+  const small = Math.min(size, 64 * 1024, bytes);
+  return scanPrompt(store.readRange(fileId, 0, small))
+    ?? (size > small && bytes > small ? scanPrompt(store.readRange(fileId, 0, Math.min(size, bytes))) : undefined);
+}
+
+function scanPrompt(buf) {
+  for (let at = buf.indexOf(PROMPT_MARK); at !== -1; at = buf.indexOf(PROMPT_MARK, at + 1)) {
+    const from = buf.lastIndexOf(10, at) + 1; // 10 = "\n"
+    const nl = buf.indexOf(10, at);
+    if (nl === -1) return undefined; // the line runs past the window
+    try {
+      const p = JSON.parse(buf.subarray(from, nl).toString('utf8'))?.payload;
+      if (p?.type !== 'user_message' || typeof p.message !== 'string') continue;
+      const line = p.message.split('\n').map((l) => l.trim()).find(Boolean);
+      if (line) return line.length > TITLE_MAX ? `${line.slice(0, TITLE_MAX - 1)}…` : line;
+    } catch { /* the text appears inside another record */ }
+  }
+  return undefined;
+}
+
 function walk(dir, visit) {
   let list;
   try {
