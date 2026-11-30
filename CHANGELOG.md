@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Activity tab for runs whose Orca workers did work items: each item's timeline as in Orca (worker started and finished, added, moved, the bot's messages and their files by name, linked pull requests, marked done), newest item first; a worker selected in the graph narrows it to its items, and ↗ jumps back to the worker. Read-only from Orca's `bot-items.sqlite` via `sqlite3` (immutable, never locks it); attachment paths are never sent. `--redact` hides messages, notes, file names and tasks; `strict` also item titles and PRs.
+
 ## [0.13.0] - 2026-12-01
 
 ### Added

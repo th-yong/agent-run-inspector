@@ -183,7 +183,8 @@ export class AgentCollector {
   // agent node over that file; not found: a bare external node.
   #mateSpan(key, c, fallbackName, { lookup, now, base, ref, orca }) {
     const mate = lookup?.find(undefined, key);
-    const extra = { ...(c.agentType ? { agentType: c.agentType } : {}), ...(orca ? { orca: true } : {}) };
+    const ids = orca ? [...new Set([key, ...(c.ids ?? []), ...(mate?.aliases ?? [])])].filter((id) => /^(ctx|task)_[0-9a-z]+$/.test(id ?? '')) : [];
+    const extra = { ...(c.agentType ? { agentType: c.agentType } : {}), ...(orca ? { orca: true } : {}), ...(ids.length ? { orcaIds: ids } : {}) };
     if (mate?.mate) {
       mate.claimed = true;
       const last = mate.mtime ?? mate.lastTs;
@@ -236,6 +237,12 @@ export class AgentLookup {
  *   (mate: an agent-team teammate's own session file, agentId = its `name@team`)
  *   now?: number }} input
  */
+// An Orca worker's task and dispatch ids (its key and aliases): what Orca's work items link to.
+function orcaIdsOf(p) {
+  const ids = [...new Set([p.f.agentId, ...(p.entry.aliases ?? [])])].filter((id) => /^(ctx|task)_[0-9a-z]+$/.test(id ?? ''));
+  return ids.length ? { orcaIds: ids } : {};
+}
+
 export function buildSessionTree({ main, subagents = [], now }) {
   const clock = now ?? Date.now();
   const mainSession = new ClaudeCodeSession({ fileId: main.fileId, now: clock });
@@ -288,6 +295,7 @@ export function buildSessionTree({ main, subagents = [], now }) {
       ...(str(m.description) ? { task: m.description } : {}),
       ...(model ? { model, provider: providerOf(model) } : {}),
       lastActivity: end ?? last ?? p.entry.firstTs ?? 0, seq: 0,
+      ...orcaIdsOf(p),
     });
   }
   return mainSession.snapshot({ children });

@@ -61,14 +61,20 @@ export class OrcaDispatches {
   constructor() {
     this.calls = new Map(); // worker-start tool_use id -> { name, start, line }
     this.tasks = new Map();
-    this.seen = new Set(); // every dispatch and task id already keyed: one worker printed both ways is one worker
+    this.seen = new Map(); // every dispatch and task id already keyed -> its record: one worker printed both ways is one worker
   }
 
   // one worker, known by these ids (dispatch first, then task when known): keyed once, by task id when there is one
+  // `ids` on the record: every id it was printed with (Orca's work items link to the dispatch id)
   #add(ids, call) {
-    if (ids.some((id) => this.seen.has(id))) { ids.forEach((id) => this.seen.add(id)); return; }
-    ids.forEach((id) => this.seen.add(id));
-    this.tasks.set(ids[1] ?? ids[0], call);
+    const known = ids.map((id) => this.seen.get(id)).find(Boolean);
+    if (known) {
+      for (const id of ids) { this.seen.set(id, known); if (!known.ids.includes(id)) known.ids.push(id); }
+      return;
+    }
+    const rec = { ...call, ids: [...ids] };
+    ids.forEach((id) => this.seen.set(id, rec));
+    this.tasks.set(ids[1] ?? ids[0], rec);
   }
 
   onAssistant(rec, ts, line) {

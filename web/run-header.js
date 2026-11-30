@@ -134,7 +134,7 @@ export function createRunHeader({ onBack, onTab, onShowAll, onHide }) {
   seg.setAttribute('role', 'group');
   seg.setAttribute('aria-label', S.header.tabsLabel);
   const tabBtn = {};
-  for (const k of ['graph', 'timeline']) {
+  for (const k of ['graph', 'timeline', 'activity']) {
     const b = el('button', '', S.header[k]);
     b.type = 'button';
     b.dataset.tab = k;
@@ -224,6 +224,8 @@ export function createRunHeader({ onBack, onTab, onShowAll, onHide }) {
     err.box.classList.toggle('has', known(v.errors) && v.errors > 0);
 
     for (const k of Object.keys(tabBtn)) tabBtn[k].setAttribute('aria-pressed', String(p.tab === k));
+    // Activity: only for a run whose workers Orca knows (its work items link to them)
+    tabBtn.activity.hidden = p.tab !== 'activity' && !p.spans?.some((x) => x.orcaIds);
     toggle.hidden = p.tab !== 'graph';
     check.checked = Boolean(p.hide);
   }

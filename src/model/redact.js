@@ -87,6 +87,18 @@ export function createRedactor({ mode = 'off' } = {}) {
         return body;
       case 'roots':
         return isStrict() ? { ...body, roots: body.roots.map(({ path, ...rest }) => rest) } : body;
+      case 'activity': // Orca work items: messages and notes are bodies; strict also hides titles and PRs
+        return { items: body.items.map((i) => ({
+          ...i,
+          ...(isStrict() ? { title: MSG.hidden, prs: i.prs.map(() => MSG.hidden) } : {}),
+          events: i.events.map(({ text, note, files, task, links, ...e }) => ({
+            ...e,
+            ...(text !== undefined ? { text: hiddenText(text), hidden: true } : {}),
+            ...(note !== undefined ? { note: hiddenText(note) } : {}),
+            ...(files ? { files: files.map(() => MSG.hidden) } : {}),
+            ...(links ? { links: isStrict() ? links.map(() => MSG.hidden) : links } : {}),
+          })),
+        })) };
       case 'hostAdd': // the answer to the banner's button: no address or command on a shared screen
         return isStrict() ? { ok: body.ok, ...(body.kind ? { kind: body.kind } : {}), ...(body.name ? { name: MSG.remote } : {}) } : body;
       case 'hosts': // remote computers: names and addresses are the user's own, hidden for screen sharing

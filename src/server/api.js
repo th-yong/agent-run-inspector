@@ -8,6 +8,7 @@ import { createLiveHub } from '../live/sse.js';
 import { createGroupStore } from '../groups.js';
 import { addHost, candidates as hostCandidates, dismiss as dismissHost } from '../hosts/add.js';
 import { orcaTargets, parseDest, sshAliases } from '../hosts/target.js';
+import { itemsForDispatches } from '../orca-items.js';
 
 const MAX_GROUPS_BODY = 256 * 1024;
 const MAX_HOSTS_BODY = 1024;
@@ -66,6 +67,25 @@ export function recentCalls(spans, max = 12) {
     .map((s) => ({ id: s.id, kind: s.kind, name: s.name, agentId: s.parentId, agent: names.get(s.parentId), status: s.status, start: s.start, end: s.end ?? null,
       ...(s.model ? { model: s.model } : {}), ...(s.toolCategory ? { toolCategory: s.toolCategory } : {}), ...(s.toolBrand ? { toolBrand: s.toolBrand } : {}),
       ...(typeof s.command === 'string' ? { command: s.command.slice(0, 160) } : {}) }));
+}
+
+/**
+ * Orca work items for one opened run: Orca's own events plus "worker started / finished" from the
+ * worker cards (the same ids link them), oldest first per item, newest item first.
+ */
+export async function runActivity(spans, env) {
+  const workers = spans.filter((s) => s.kind === 'agent' && Array.isArray(s.orcaIds));
+  const byId = new Map();
+  for (const w of workers) for (const id of w.orcaIds) byId.set(id, w);
+  const items = await itemsForDispatches([...byId.keys()], env);
+  return items.map((i) => {
+    const mine = [...new Set(i.dispatches.map((d) => byId.get(d)).filter(Boolean))];
+    const own = mine.flatMap((w) => [
+      { at: w.start, kind: 'worker-start', agentId: w.id, agent: w.name, ...(w.task ? { task: w.task } : {}) },
+      ...(w.end ? [{ at: w.end, kind: 'worker-end', agentId: w.id, agent: w.name, status: w.status }] : []),
+    ]);
+    return { ...i, agents: mine.map((w) => w.id), events: [...i.events, ...own].sort((a, b) => a.at - b.at) };
+  }).sort((a, b) => b.createdAt - a.createdAt);
 }
 
 /**
@@ -160,6 +180,14 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
     if (pathname === '/api/sessions/stream') return live.streamList(req, res);
 
     const rest = pathname.slice('/api/sessions/'.length);
+    if (rest.endsWith('/activity')) { // Orca work items of this run's workers
+      let aid;
+      try { aid = decodeURIComponent(rest.slice(0, -'/activity'.length)); } catch { return fail(res, 400, 'bad_id'); }
+      if (!aid || aid.includes('/')) return fail(res, 404, 'not_found');
+      const o = openSession(aid);
+      if (!o) return fail(res, 404, 'not_found');
+      return send(res, 200, 'activity', { items: await runActivity(o.spans, env) });
+    }
     const streaming = rest.endsWith('/stream');
     let id;
     try { id = decodeURIComponent(streaming ? rest.slice(0, -'/stream'.length) : rest); } catch { return fail(res, 400, 'bad_id'); }

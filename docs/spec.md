@@ -458,7 +458,7 @@ ari hosts remove <name>         # 등록 해제 + 캐시 삭제
 
 ## Orca 작업 항목 Activity
 
-> 상태: 스펙 (2026-12-01). 계기: Orca 의 작업 항목 Activity(워커 시작·끝, In progress 로 옮김, 봇 메시지·첨부, done) 를 세션에서도 보고 싶다는 요청.
+> 상태: 구현 (2026-12-01, 브랜치 `feat/orca-activity`). 구현에서 더한 것: 본문의 `@"<경로>"` 첨부는 파일 이름만 남기고 본문에서 뺌, dispatch 만 잇는 linked 줄은 숨김(워커 시작 줄과 같음). 계기: Orca 의 작업 항목 Activity(워커 시작·끝, In progress 로 옮김, 봇 메시지·첨부, done) 를 세션에서도 보고 싶다는 요청.
 
 - 출처: Orca 의 `~/Library/Application Support/orca/bot-items.sqlite`(공개 형식 아님). **읽기만**, `sqlite3` CLI 를 `file:…?immutable=1` 로 연다(Orca 가 쓰는 중에도 잠그지 않음). 형식이 다르거나 파일·`sqlite3` 이 없으면 조용히 "항목 없음".
   - `items(uid, number, title, status, done_means, created_at, closed_at, close_note, owner_bot_id)`

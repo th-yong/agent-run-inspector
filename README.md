@@ -50,6 +50,7 @@ Orca bots are long-lived Claude Code sessions that start workers in their own wo
 - **Bot badge**: a bot's session (run from `~/.orca/bots/<name>`) is marked with a gold **Bot** badge in the session list and named after the bot, and its top card in the graph is framed in gold and reads "Bot · <name>" instead of Orchestrator.
 - **Workers under their bot**: each worker started with `orca orchestration worker-start` is a card under the bot, named by `--name` (or its workspace folder) with its `--task-title` as the task, and shows its own calls, cost and status. Its session is not listed on its own.
 - **One total**: the run's time, cost and tokens include the workers. The bot keeps running while a worker does.
+- **Activity**: a run whose workers did Orca work items gets an Activity tab next to Graph and Timeline, like the item's Activity in Orca: worker started and finished, added, moved to In progress, the bot's messages with their files (by name), linked pull requests, marked done. With a worker selected in the graph, only its items; ↗ goes back to that worker. Read from Orca's `bot-items.sqlite` with the `sqlite3` command, never written; `--redact` hides the messages.
 
 ![An Orca bot named shop-api with three workers: rate-limit and api-docs are done, login-tests is running a test; a second bot, pull-request-review, is in the session list](docs/orca-bots.png)
 
