@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-01
+
 ### Added
 
 - Activity tab for runs whose Orca workers did work items: each item's timeline as in Orca (worker started and finished, added, moved, the bot's messages and their files by name, linked pull requests, marked done), newest item first; a worker selected in the graph narrows it to its items, and ↗ jumps back to the worker. Read-only from Orca's `bot-items.sqlite` via `sqlite3` (immutable, never locks it); attachment paths are never sent. `--redact` hides messages, notes, file names and tasks; `strict` also item titles and PRs.
@@ -356,7 +358,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.11.0...v0.11.1
