@@ -6,7 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- "+ Add computer" at the end of the Computer row (shown even before the first one): type an ssh alias, `user@host[:port]` or an Orca SSH target's name (suggested as you type) and it is added like `ari hosts add`; the outcome, or what to fix, shows above the list.
+
 ### Fixed
+
+- The "+ New group" field no longer throws when it closes (it was ended twice: once by Enter, once by the blur its own removal fires).
 
 - A Codex session shows as done as soon as its turn ends (`task_complete` or `turn_aborted`), as Claude Code sessions do, instead of staying "Running" for 10 minutes after its last write. A Codex sub-agent still in a turn keeps its run going.
 

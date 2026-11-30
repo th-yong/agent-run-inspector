@@ -7,6 +7,7 @@ import { createDetailRoutes } from './api-detail.js';
 import { createLiveHub } from '../live/sse.js';
 import { createGroupStore } from '../groups.js';
 import { addHost, candidates as hostCandidates, dismiss as dismissHost } from '../hosts/add.js';
+import { orcaTargets, parseDest, sshAliases } from '../hosts/target.js';
 
 const MAX_GROUPS_BODY = 256 * 1024;
 const MAX_HOSTS_BODY = 1024;
@@ -108,16 +109,30 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
     }
     if (pathname === '/api/hosts' || pathname === '/api/hosts/dismiss') { // remote computers (hosts.json) and Orca's offers
       if (!hosts) return fail(res, 404, 'not_found');
-      if (pathname === '/api/hosts' && req.method === 'GET') return send(res, 200, 'hosts', { hosts: hosts.list(), candidates: hostCandidates(env) });
+      if (pathname === '/api/hosts' && req.method === 'GET') {
+        // suggestions for the add field: ~/.ssh/config aliases and Orca targets by name
+        const suggest = [...new Set([...orcaTargets(env).map((t) => t.label), ...sshAliases(env)])];
+        return send(res, 200, 'hosts', { hosts: hosts.list(), candidates: hostCandidates(env), suggest });
+      }
       if (req.method !== 'POST') { res.setHeader('Allow', pathname === '/api/hosts' ? 'GET, POST' : 'POST'); return fail(res, 405, 'method_not_allowed'); }
       if (req.headers.origin === undefined) return fail(res, 403, 'forbidden'); // a browser always sends Origin on POST
-      const id = (await readJson(req, MAX_HOSTS_BODY))?.candidate;
-      // only an id this server offered: host, user and port come from Orca's file, never from the page
-      if (typeof id !== 'string' || !hostCandidates(env).some((c) => c.id === id)) return fail(res, 400, 'bad_request');
-      if (pathname === '/api/hosts/dismiss') { dismissHost(id, env); return send(res, 200, 'raw', { ok: true }); }
-      const r = await addHost(id, { env, orcaOnly: true });
+      const body = await readJson(req, MAX_HOSTS_BODY);
+      const id = body?.candidate;
+      const dest = body?.dest;
+      let r;
+      if (pathname === '/api/hosts' && typeof dest === 'string' && id === undefined) {
+        // typed in the app: an Orca target's name, an ssh alias or user@host[:port], checked like the CLI's
+        const n = dest.trim();
+        if (!n || n.length > 300 || !(orcaTargets(env).some((t) => t.label.toLowerCase() === n.toLowerCase()) || parseDest(n))) return fail(res, 400, 'bad_request');
+        r = await addHost(n, { env });
+      } else {
+        // a banner offer: only an id this server offered; host, user and port come from Orca's file
+        if (typeof id !== 'string' || !hostCandidates(env).some((c) => c.id === id)) return fail(res, 400, 'bad_request');
+        if (pathname === '/api/hosts/dismiss') { dismissHost(id, env); return send(res, 200, 'raw', { ok: true }); }
+        r = await addHost(id, { env, orcaOnly: true });
+      }
       if (r.ok) hosts.refresh();
-      return send(res, 200, 'hostAdd', r.ok ? { ok: true, name: r.name } : { ok: false, kind: r.kind, ...(r.where ? { where: r.where, cmd: r.cmd } : {}) });
+      return send(res, 200, 'hostAdd', r.ok ? { ok: true, name: r.name } : { ok: false, kind: r.kind, ...(r.where ? { where: r.where, cmd: r.cmd } : {}), ...(r.same ? { name: r.same } : r.name ? { name: r.name } : {}) });
     }
     if (pathname === '/api/system' && req.method === 'GET') return send(res, 200, 'system', await system(Number(url.searchParams.get('since')) || 0)); // Home: this machine's load
     if (pathname === '/api/live' && req.method === 'GET') { // running sessions with their agents (menu bar)

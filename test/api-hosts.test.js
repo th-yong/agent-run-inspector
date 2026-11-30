@@ -70,3 +70,14 @@ test('POST /api/hosts/dismiss: the candidate is not offered again', async () => 
   assert.equal((await call(srv, '/api/hosts/dismiss', { method: 'POST', body: { candidate: 'ssh-1' } })).status, 200);
   assert.deepEqual((await call(srv, '/api/hosts')).body.candidates, []);
 });
+
+test('POST /api/hosts { dest }: typed in the app, checked like the CLI; GET suggests aliases and Orca names', async () => {
+  for (const dest of ['-oProxyCommand=x', 'a b', '', 'x'.repeat(301), 'h;rm']) {
+    assert.equal((await call(srv, '/api/hosts', { method: 'POST', body: { dest } })).status, 400, dest);
+  }
+  assert.equal((await call(srv, '/api/hosts', { method: 'POST', body: { dest: 'me@10.0.0.9' }, origin: false })).status, 403);
+  const r = await call(srv, '/api/hosts', { method: 'POST', body: { dest: 'dev@10.0.0.7:2222' } });
+  assert.deepEqual(r.body, { ok: false, kind: 'auth', where: 'dev@10.0.0.7:2222', cmd: 'ssh -p 2222 dev@10.0.0.7' });
+  assert.ok((await call(srv, '/api/hosts')).body.suggest.includes('GPU'));
+  assert.deepEqual((await call(strict, '/api/hosts')).body.suggest, []);
+});

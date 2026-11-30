@@ -48,6 +48,8 @@ export const S = {
     found: 'Orca has an SSH computer you work on. See its agent runs here too?',
     meta: (where, n) => `${where ? `${where} · ` : ''}${n} ${n === 1 ? 'project' : 'projects'}`,
     copyNote: 'Its Claude Code and Codex logs are copied to this computer over ssh, every two seconds.',
+    connectingTo: (d) => `Connecting to ${d}…`,
+    badDest: (d) => `"${d}" is not an ssh alias, user@host[:port] or an Orca SSH target's name.`,
     show: 'Show its logs', retry: 'Try again', notNow: 'Not now', ok: 'OK', connecting: 'Connecting…',
     added: (name) => `${name} added. Its sessions show up in a few seconds.`,
     fail: (kind, where = name, name = 'it', cmd = 'ssh <host>') => ({
@@ -89,6 +91,9 @@ export const S = {
     hostTip: (name) => `Ran on ${name} (a remote computer, copied here over ssh)`,
     computerLabel: 'Computer',
     computers: { all: 'All computers', local: 'This computer' },
+    addComputer: '+ Add computer',
+    addComputerTip: "See another computer's agent runs too: an ssh alias, user@host[:port] or an Orca SSH target's name. Its logs are copied here over ssh.",
+    addComputerPlaceholder: 'ssh alias or user@host:port',
     noneInRange: 'No sessions in this range.',
     noneMatch: 'No sessions match.',
     widen: 'Widen range',
