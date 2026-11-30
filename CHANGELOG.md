@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-11-30
+
 ### Added
 
 - Remote computers: `ari hosts add <name>` (an Orca SSH target, a `~/.ssh/config` alias or `user@host[:port]`) copies that computer's Claude Code and Codex logs here with `rsync` over one shared `ssh` connection every two seconds, and its sessions join the list (live, about two seconds behind). `ari hosts` lists them and the Orca SSH targets with projects not added yet; `rename` and `remove`. Nothing is installed on the remote. Two inspector processes share one copy: one syncs, the other reads and takes over when the first stops. Copies of logs the remote deleted are removed within the hour. In the session list a remote session carries its computer's name, and a Computer filter (All computers, This computer, each remote) shows when there is one; `--redact=strict` shows "Remote" instead of the name.
@@ -338,7 +340,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.11.1...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.10.6...v0.11.0
 [0.10.6]: https://github.com/th-yong/agent-run-inspector/compare/v0.10.5...v0.10.6
