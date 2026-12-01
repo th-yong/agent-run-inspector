@@ -2,15 +2,20 @@
 // the session's main agent on the left, its working agents to the right, joined by wires that light up
 // while they work. Polled only while Home is on screen and the page is visible.
 import { S } from './strings.js';
-import { fmtDuration } from './format.js';
+import { fmtDuration, fmtTokens, fmtUsd } from './format.js';
 import { providerTile, iconNode, callIcon, toolLabel } from './card.js';
 import { nowOf } from './mini.js';
+import { eventRow, when } from './activity.js';
 
 const LIVE_MS = 3000;
 const SYS_MS = 2000;
 const SHOWN = 6; // working agents drawn per session; the rest are counted
 const SHOWN_DONE = 4; // finished agents drawn per session, latest first
 const SPARKS_MAX = 12;
+const TIP_EVENTS = 4; // a work item's hover card: its latest events
+const TIP_DELAY_MS = 250;
+const TIP_REST = 10; // agents named on a "+N more" chip's hover card
+const TIP_FRESH_MS = 15_000; // a run's items, fetched for the card, are reused this long
 const EVENTS = 40; // rows in the event stream
 const SCROLL_PX_S = 18; // how fast the event stream scrolls
 const SVG = 'http://www.w3.org/2000/svg';
@@ -52,7 +57,8 @@ export function laneOf(session, max = SHOWN, maxDone = SHOWN_DONE) {
     if (!items.some((i) => i.id === id)) items.push({ ...it, id });
     return { ...a, from: id, col: 1 };
   });
-  return { root, items, nodes, done: Math.max(0, finished.length - maxDone), more: Math.max(0, running.length - max) };
+  const doneRest = finished.slice(maxDone); const moreRest = running.slice(max); // named on the "+N more" chips' hover cards
+  return { root, items, nodes, done: doneRest.length, more: moreRest.length, doneRest, moreRest };
 }
 
 /** Calls per minute: the calls each agent made since the last look (`seen`: agent id -> calls then), over `dt` ms.
@@ -338,7 +344,134 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
   const body = el('div', 'h-body');
   body.append(flow, stream.el);
   root.append(hud.el, remotes, body);
+  // a work item's hover card: full title, PRs and its latest events, fetched from the run's Activity on first hover
+  const tip = el('div', 'h-tip');
+  tip.hidden = true;
+  tip.setAttribute('role', 'tooltip');
+  tip.id = 'h-tip';
+  root.append(tip);
+  const acts = new Map(); // session id -> { at, items }
+  let tipFor = null;
+  let tipTimer = 0;
+  async function itemsOf(sid) {
+    const c = acts.get(sid);
+    if (c && Date.now() - c.at < TIP_FRESH_MS) return c.items;
+    const res = await fetch(`/api/sessions/${encodeURIComponent(sid)}/activity`, { headers: { accept: 'application/json' } });
+    if (!res.ok) throw new Error(String(res.status));
+    const { items } = await res.json();
+    acts.set(sid, { at: Date.now(), items });
+    return items;
+  }
+  function placeTip(node) {
+    const r = node.getBoundingClientRect();
+    const w = tip.offsetWidth; const h = tip.offsetHeight;
+    const left = r.right + 12 + w <= innerWidth ? r.right + 12 : Math.max(8, r.left - 12 - w);
+    tip.style.left = `${left}px`;
+    tip.style.top = `${Math.max(8, Math.min(r.top, innerHeight - h - 8))}px`;
+  }
+  function paintTip(it) {
+    const head = el('div', 'act-head');
+    head.append(el('span', `act-st st-${it.status}`, S.activity.status[it.status] ?? it.status), el('span', 'act-title', `${it.number != null ? `#${it.number} ` : ''}${it.title}`));
+    const parts = [head];
+    if (it.prs.length) {
+      const prs = el('div', 'h-tip-prs');
+      for (const pr of it.prs) prs.append(el('span', 'act-pr num', pr));
+      parts.push(prs);
+    }
+    const rows = it.events.map((e) => eventRow(e, { open: false })).filter(Boolean);
+    if (rows.length > TIP_EVENTS) parts.push(el('div', 'h-tip-more', S.home.itemEarlier(rows.length - TIP_EVENTS)));
+    parts.push(...rows.slice(-TIP_EVENTS), el('div', 'h-tip-hint', S.home.itemOpen));
+    tip.replaceChildren(...parts);
+  }
+  // label / value rows for the cards below; empty values are left out
+  function facts(pairs) {
+    const dl = el('dl', 'h-tip-facts');
+    for (const [k, v] of pairs) if (v !== undefined && v !== null && v !== '') dl.append(el('dt', '', k), el('dd', 'num', String(v)));
+    return dl;
+  }
+  const span = (a, now) => `${when(a.start, now)}${a.end ? ` – ${when(a.end, now)}` : ''} · ${fmtDuration((a.end ?? now) - a.start)}`; // a date when not today
+  const statusOf = (st) => S.status[st] ?? st;
+  function agentCard(a, now) {
+    const parts = [el('div', 'h-tip-title', a.name)];
+    parts.push(facts([[S.tip.status, statusOf(a.status)], [S.tip.model, a.model], [S.tip.time, a.start ? span(a, now) : ''],
+      [S.tip.calls, a.calls ? `${a.calls}${a.errors ? ` · ▲ ${a.errors}` : ''}` : ''], [S.tip.now, a.status === 'running' ? a.now ?? S.home.thinking : '']]));
+    if (a.task) parts.push(el('div', 'h-tip-task', a.task));
+    return parts;
+  }
+  function sessionCard(s, l, now) {
+    const t = s.totals ?? {};
+    const tokens = (t.input ?? 0) + (t.output ?? 0) + (t.cacheRead ?? 0) + (t.cacheWrite ?? 0);
+    const kids = (s.agents ?? []).filter((a) => a.depth > 0);
+    const running = kids.filter((a) => a.status === 'running').length;
+    return [el('div', 'h-tip-title', s.bot ? `${S.list.bot} · ${s.title ?? s.bot}` : rootTitle(s)),
+      facts([[S.tip.project, s.project], [S.tip.computer, s.hostName], [S.tip.status, statusOf(s.status)],
+        [S.tip.time, s.start ? span({ start: s.start, end: s.status === 'running' ? null : s.end ?? s.lastWrite }, now) : ''],
+        [S.tip.agents, kids.length ? S.tip.agentsOf(kids.length, running, l.model.items.length) : ''],
+        [S.tip.calls, s.callCount ? `${s.callCount}${s.errorCount ? ` · ▲ ${s.errorCount}` : ''}` : ''],
+        [S.tip.tokens, tokens ? fmtTokens(tokens) : ''], [S.tip.cost, t.cost ? fmtUsd(t.cost) : ''],
+        [S.tip.models, (s.models ?? []).join(', ')]]),
+      el('div', 'h-tip-hint', S.tip.open)];
+  }
+  function restCard(list, now) {
+    const shown = list.slice(0, TIP_REST);
+    const ul = el('div', 'h-tip-rest');
+    for (const a of shown) {
+      const r = el('div', 'h-tip-row');
+      r.append(el('span', 'h-tip-nm', a.name), el('span', 'num', nowText(a, now)));
+      ul.append(r);
+    }
+    return [ul, ...(list.length > shown.length ? [el('div', 'h-tip-hint', S.tip.andMore(list.length - shown.length))] : [])];
+  }
+  function cardFor(node) {
+    const l = lanes.get(node.dataset.sid ?? node.dataset.tip);
+    if (!l?.session) return null;
+    const now = Date.now();
+    if (node.classList.contains('root')) return sessionCard(l.session, l, now);
+    if (node.classList.contains('h-done-chip')) return restCard(l.model.doneRest, now);
+    if (node.classList.contains('h-more')) return restCard(l.model.moreRest, now);
+    const a = (l.session.agents ?? []).find((x) => x.id === node.dataset.aid);
+    return a ? agentCard(a, now) : null;
+  }
+  function open(node) {
+    tip.hidden = false;
+    node.setAttribute('aria-describedby', tip.id);
+    placeTip(node);
+  }
+  function showTip(node) {
+    tipFor = node;
+    clearTimeout(tipTimer);
+    tipTimer = setTimeout(async () => {
+      if (!node.classList.contains('item')) {
+        const parts = cardFor(node);
+        if (!parts) return;
+        tip.replaceChildren(...parts);
+        return open(node);
+      }
+      tip.replaceChildren(el('div', 'h-tip-hint', S.activity.loading));
+      open(node);
+      let it;
+      try { it = (await itemsOf(node.dataset.sid)).find((i) => i.uid === node.dataset.uid); } catch { /* shown below */ }
+      if (tipFor !== node) return;
+      if (it) paintTip(it); else tip.replaceChildren(el('div', 'h-tip-hint', S.activity.failed));
+      placeTip(node);
+    }, TIP_DELAY_MS);
+  }
+  function hideTip() {
+    clearTimeout(tipTimer);
+    tipFor?.removeAttribute('aria-describedby');
+    tipFor = null;
+    tip.hidden = true;
+  }
+  const tipTarget = (e) => e.target.closest?.('.h-lane .h-node') ?? null;
+  root.addEventListener('mouseover', (e) => { const n = tipTarget(e); if (n !== tipFor) { if (n) showTip(n); else hideTip(); } });
+  root.addEventListener('mouseleave', hideTip);
+  root.addEventListener('focusin', (e) => { const n = tipTarget(e); if (n) showTip(n); });
+  root.addEventListener('focusout', hideTip);
+  root.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideTip(); });
+  addEventListener('scroll', hideTip, true);
+
   root.addEventListener('click', (e) => {
+    hideTip();
     const n = e.target.closest('[data-sid]');
     if (n) onOpen(n.dataset.sid, n.dataset.aid || null, n.dataset.tab || 'graph');
   });
@@ -390,10 +523,10 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
       lane.items.set(it.id, c);
     }
     c.el.dataset.aid = workers[0] ?? '';
+    c.el.dataset.uid = it.uid;
     c.dot.className = `h-st st-${it.status}`;
     c.nm.textContent = `${it.number != null ? `#${it.number} ` : ''}${it.title}`;
     c.now.textContent = S.home.item(S.activity.status[it.status] ?? it.status, it.agents.length, it.prs);
-    c.el.title = c.nm.textContent;
     return c;
   }
 
@@ -447,6 +580,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
     const model = laneOf(s);
     const l = laneFor(s);
     l.model = model;
+    l.session = s;
     l.el.classList.toggle('bot', Boolean(s.bot));
     l.el.classList.toggle('routine', Boolean(s.routine));
     if (!l.orb.firstChild || l.orb.dataset.m !== (model.root?.model ?? s.models?.[0] ?? '')) {
@@ -471,7 +605,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
     }
     for (const [id, c] of l.chips) if (!keep.has(id)) { c.el.remove(); l.chips.delete(id); }
     const tail = [];
-    if (model.more) tail.push(el('span', 'h-node h-more num', S.home.more(model.more)));
+    if (model.more) { const m = el('span', 'h-node h-more num', S.home.more(model.more)); m.dataset.tip = s.id; tail.push(m); }
     if (model.done) {
       const d = el('button', 'h-node h-done-chip num', S.home.done(model.done));
       d.type = 'button';

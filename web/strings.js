@@ -15,6 +15,7 @@ export const S = {
     remoteWaiting: (name) => `${name}  connecting…`,
     remoteOff: (name) => `${name}  disconnected`,
     item: (status, n, prs) => `${status} · ${n} ${n === 1 ? 'worker' : 'workers'}${prs ? ` · ${prs} PR${prs === 1 ? '' : 's'}` : ''}`,
+    itemEarlier: (n) => `${n} earlier ${n === 1 ? 'event' : 'events'}`, itemOpen: 'Click to open its whole timeline',
     done: (n) => `+${n} more done`, more: (n) => `+${n} more working`,
     ended: { ok: '✓ Done', error: '▲ Failed', cancelled: 'Stopped', unknown: 'Ended' },
     mark: { ok: '✓', error: '▲', cancelled: '■', unknown: '·' },
@@ -22,6 +23,12 @@ export const S = {
     events: 'Event stream', loop: '↻ from the start', eventsNone: 'Calls show up here as agents work.', perMin: (n) => `${n}/min`,
     model: 'Model', at: (t, v) => `${t} · ${v}`, ago: (m) => (m ? `-${m}m` : 'now'),
     nothing: 'Nothing is running right now.', nothingHint: 'Start Claude Code or Codex: its agents show up here as they work.',
+  },
+  tip: { // Home's hover cards
+    status: 'Status', model: 'Model', time: 'Time', calls: 'Calls', now: 'Now', project: 'Project', computer: 'Computer',
+    agents: 'Agents', tokens: 'Tokens', cost: 'Cost', models: 'Models',
+    agentsOf: (n, running, items) => `${n}${running ? ` · ${running} running` : ''}${items ? ` · ${items} work ${items === 1 ? 'item' : 'items'} shown` : ''}`,
+    andMore: (n) => `and ${n} more`, open: 'Click to open the run',
   },
   mini: {
     none: 'Nothing running right now.', offline: 'The inspector service is not answering.',

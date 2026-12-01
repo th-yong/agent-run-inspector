@@ -571,6 +571,19 @@ body.mini { height: auto; background: var(--bg); }
 .h-node.item .h-st.st-working { background: var(--run); }
 .h-node.item .h-st.st-done { background: var(--ok); }
 .h-node.item .h-st.st-needs_you { background: var(--llm); }
+.h-tip { position: fixed; z-index: 50; width: 360px; max-height: 70vh; overflow: hidden; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: 0 12px 32px rgb(0 0 0 / .35); pointer-events: none; }
+.h-tip .act-head { margin: 0 0 2px; }
+.h-tip .act-body { max-height: 6.5em; overflow: hidden; }
+.h-tip-title { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+.h-tip-facts { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0; font-size: 12px; }
+.h-tip-facts dt { color: var(--faint); }
+.h-tip-facts dd { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+.h-tip-task { font-size: 12.5px; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; border-left: 2px solid var(--line-2); padding-left: 8px; max-height: 6.5em; overflow: hidden; }
+.h-tip-rest { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.h-tip-row { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); }
+.h-tip-nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.h-tip-prs { display: flex; flex-wrap: wrap; gap: 6px; }
+.h-tip-more, .h-tip-hint { font-size: 11.5px; color: var(--faint); }
 .h-lane-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .h-lane-col:empty { display: none; }
 .h-lane-wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }

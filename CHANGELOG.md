@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Home: a bot's lane shows the Orca work items its workers did between the bot and its workers (title, status, workers, PRs); click one to open the run's Activity tab on that item. `--redact=strict` hides item titles.
+- Home: hover (or focus) any node for its details. A work item shows its PRs and latest events; a worker its model, time, calls, the tool it runs and its task; the main agent its project, time, agents, calls, tokens, cost and models; "+N more" the agents it folds. `--redact` hides tasks and message bodies.
 
 ## [0.14.2] - 2026-12-01
 

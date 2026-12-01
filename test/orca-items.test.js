@@ -70,7 +70,8 @@ test('briefItems: Home gets each item without its events; strict live hides titl
   const items = await briefItems(spans, env);
   assert.deepEqual(items, [{ uid: 'u1', number: 7, title: 'QA before release', status: 'done', prs: 1, agents: ['ext:task_1'] }]);
   assert.deepEqual(await briefItems([{ id: 'a', kind: 'agent' }], env), [], 'no Orca workers, no lookup');
-  const live = { sessions: [{ id: 's', title: 't', items }] };
+  const live = { sessions: [{ id: 's', title: 't', items, agents: [{ id: 'a', name: 'w', task: 'secret task' }] }] };
+  assert.ok(!JSON.stringify(createRedactor({ mode: 'basic' }).apply('live', live)).includes('secret task'), 'a task is a message body');
   assert.equal(createRedactor({ mode: 'basic' }).apply('live', live).sessions[0].items[0].title, 'QA before release');
   assert.notEqual(createRedactor({ mode: 'strict' }).apply('live', live).sessions[0].items[0].title, 'QA before release');
 });
