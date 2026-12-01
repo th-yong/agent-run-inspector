@@ -368,9 +368,14 @@ export function mount(box, { onSelect, getSelected, onFilter, getGroups = () => 
       if (done) return;
       done = true;
       const v = input.value.trim();
-      input.remove(); list.remove();
-      if (ok && v) onAddHost(v);
-      paint();
+      // WebKit leaves the suggestion popup on screen if its field goes while it's open:
+      // detach the list and let the popup close before removing the field
+      input.removeAttribute('list');
+      requestAnimationFrame(() => {
+        input.remove(); list.remove();
+        if (ok && v) onAddHost(v);
+        paint();
+      });
     };
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') end(true); if (e.key === 'Escape') end(false); });
     input.addEventListener('blur', () => end(false));
