@@ -591,6 +591,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
     l.el.classList.toggle('past', past);
     const n = past ? null : nowOf(s.agents ?? []);
     l.now.textContent = past ? S.home.endedAt(S.home.ended[s.status] ?? S.home.ended.ok, clockOf(s.end ?? s.lastWrite))
+      : s.waiting ? S.home.waitingItems(s.waiting) // its turn ended: an agent still marked running is stale
       : n ? `${n.agent.depth > 0 ? `${n.agent.name} · ` : ''}${n.tool ?? S.home.thinking}${n.since ? ` · ${fmtDuration(now - n.since)}` : ''}` : s.background ? S.status.background : S.home.idle;
     l.meta.textContent = S.home.rootMeta((s.agents?.length ?? 1), fmtDuration((past ? s.end ?? s.lastWrite : now) - (s.start || now))) + (s.hostName ? ` · ${s.hostName}` : '');
     const cols = [[], []];
