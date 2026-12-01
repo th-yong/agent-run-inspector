@@ -159,6 +159,9 @@ export async function buildApp({ env, run, version }) {
     await run('plutil', ['-replace', 'CFBundleVersion', '-string', version, plist]);
   }
   copyFileSync(APP_ICON, join(app, 'Contents', 'Resources', 'applet.icns'));
+  // macOS 27's osacompile adds Assets.car + CFBundleIconName (the stock script icon), which win over applet.icns
+  rmSync(join(app, 'Contents', 'Resources', 'Assets.car'), { force: true });
+  await run('plutil', ['-remove', 'CFBundleIconName', plist]).catch(() => {}); // absent on older macOS
   await run('codesign', ['--force', '--sign', '-', app]); // ad-hoc: the edits above broke osacompile's signature
   return app;
 }
