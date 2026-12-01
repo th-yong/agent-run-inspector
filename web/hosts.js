@@ -109,7 +109,7 @@ export function createHostBanner() {
     paint();
   });
 
-  /** A computer typed in the list's "+ Add computer" field; the outcome shows here. */
+  /** A computer typed in the list's "+ Add SSH host" field; the outcome shows here. */
   async function addTyped(dest) {
     busy = `typed:${dest}`;
     box.hidden = false;

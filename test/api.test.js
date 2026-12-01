@@ -4,7 +4,7 @@ import http from 'node:http';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startServer } from '../src/server/http.js';
-import { briefAgents, createApiHandler } from '../src/server/api.js';
+import { briefAgents, createApiHandler, withWaitingBots } from '../src/server/api.js';
 import { createIndex } from '../src/index/index.js';
 
 const FIX = fileURLToPath(new URL('./fixtures/', import.meta.url));
@@ -118,6 +118,16 @@ test('GET /api/live?today=1 adds finished sessions of today; GET /api/system rep
   const sys = JSON.parse((await get('/api/system')).body);
   assert.ok(sys.cores > 0 && sys.load.length === 3 && sys.mem.total > 0 && Array.isArray(sys.history));
   assert.equal((await get('/api/system', { cookie: false })).status, 401);
+});
+
+test('withWaitingBots: a done bot run with work items in progress joins the live flow, newest run per bot', () => {
+  const w = { status: 'working' }; const d = { status: 'done' };
+  const live = [{ id: 'r', bot: 'b2' }];
+  const past = [{ id: 'new', bot: 'b1', items: [w, w, d] }, { id: 'old', bot: 'b1', items: [w] }, { id: 'b2old', bot: 'b2', items: [w] },
+    { id: 'idle', bot: 'b3', items: [d] }, { id: 'cli', items: [w] }];
+  const r = withWaitingBots(live, past);
+  assert.deepEqual(r.sessions.map((s) => [s.id, s.waiting]), [['r', undefined], ['new', 2]]);
+  assert.deepEqual(r.today.map((s) => s.id), ['old', 'b2old', 'idle', 'cli']);
 });
 
 test('briefAgents: tool count and the tool running now, per agent, orchestrator first', () => {

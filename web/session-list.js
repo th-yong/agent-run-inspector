@@ -263,7 +263,7 @@ export function mount(box, { onSelect, getSelected, onFilter, getGroups = () => 
     for (const s of data.sessions ?? []) if (s.host && !hosts.has(s.host)) hosts.set(s.host, s.hostName ?? s.host);
     if (filter.host !== 'all' && filter.host !== 'local' && !hosts.has(filter.host)) filter.host = 'all';
     const hs = hostState();
-    // without remote computers the row is only "+ Add computer"
+    // without remote computers the row is only "+ Add SSH host"
     const keep = hostChips.querySelector('.host-new'); // a name being typed
     hostChips.hidden = hosts.size === 0 && !onAddHost;
     const add = el('button', 'chip add', S.list.addComputer);
@@ -353,7 +353,7 @@ export function mount(box, { onSelect, getSelected, onFilter, getGroups = () => 
     const b = e.target.closest('button[data-h]');
     if (b) change({ host: b.dataset.h });
   });
-  // "+ Add computer" becomes a field: an ssh alias, user@host[:port] or an Orca target's name
+  // "+ Add SSH host" becomes a field: an ssh alias, user@host[:port] or an Orca target's name
   function addHostField() {
     const input = el('input', 'grp-new host-new');
     input.placeholder = S.list.addComputerPlaceholder;

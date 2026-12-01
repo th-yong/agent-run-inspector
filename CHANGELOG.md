@@ -6,6 +6,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-01
+
+### Added
+
+- Home: a bot whose turn ended while its Orca work items are still in progress (a long measurement, a worker waiting on it) stays in the live flow as "Waiting on N work items" instead of dropping to Earlier today.
+
+### Changed
+
+- Session list: "+ Add computer" is now "+ Add SSH host", with a clearer tooltip.
+
 ## [0.15.0] - 2026-12-01
 
 ### Added
@@ -378,7 +388,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.14.2...v0.15.0
 [0.14.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.14.1...v0.14.2
 [0.14.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.14.0...v0.14.1

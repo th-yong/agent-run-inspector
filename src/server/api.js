@@ -96,6 +96,23 @@ export async function briefItems(spans, env) {
 }
 
 /**
+ * A bot whose turn ended while its work items are still in progress on Orca's board waits on them (a
+ * measurement, a worker's ask): it moves from today's finished runs to the live flow, with `waiting` = how
+ * many. Only the newest run per bot (`past` is newest first).
+ * ponytail: only today's runs are looked at; a bot idle since before midnight stays out.
+ */
+export function withWaitingBots(live, past) {
+  const seen = new Set(live.map((s) => s.bot).filter(Boolean));
+  const waiting = []; const today = [];
+  for (const s of past) {
+    const n = s.bot && !seen.has(s.bot) ? (s.items ?? []).filter((i) => i.status === 'working').length : 0;
+    if (s.bot) seen.add(s.bot);
+    if (n) waiting.push({ ...s, waiting: n }); else today.push(s);
+  }
+  return { sessions: [...live, ...waiting], today };
+}
+
+/**
  * @param {{ index: { list(): object[], open(id: string): object },
  *   roots: { claude?: {path:string, origin?:string}[], codex?: {path:string, origin?:string}[] } }} opts
  * @returns {(req, res) => Promise<boolean>}
@@ -182,7 +199,7 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
         const items = await briefItems(spans, env);
         return { ...s, agents: s.agents.map((a) => (tasks.has(a.id) ? { ...a, task: tasks.get(a.id) } : a)), ...(items.length ? { items } : {}) };
       }));
-      return send(res, 200, 'live', { sessions: await forHome(sessions), today: await forHome(today) });
+      return send(res, 200, 'live', withWaitingBots(...await Promise.all([forHome(sessions), forHome(today)])));
     }
     if (pathname !== '/api/roots' && pathname !== '/api/sessions' && !pathname.startsWith('/api/sessions/')) return false;
     if (req.method !== 'GET' && req.method !== 'HEAD') {
