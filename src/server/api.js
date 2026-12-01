@@ -88,6 +88,12 @@ export async function runActivity(spans, env) {
   }).sort((a, b) => b.createdAt - a.createdAt);
 }
 
+/** Home's lanes: a run's work items, brief (no events), with the ids of the workers that did each. */
+export async function briefItems(spans, env) {
+  if (!spans.some((s) => s.kind === 'agent' && Array.isArray(s.orcaIds))) return []; // most runs: no sqlite3 call
+  return (await runActivity(spans, env)).map(({ uid, number, title, status, prs, agents }) => ({ uid, number, title, status, prs: prs.length, agents }));
+}
+
 /**
  * @param {{ index: { list(): object[], open(id: string): object },
  *   roots: { claude?: {path:string, origin?:string}[], codex?: {path:string, origin?:string}[] } }} opts
@@ -167,7 +173,12 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
         .sort((a, b) => (b.end ?? b.lastWrite) - (a.end ?? a.lastWrite)).slice(0, TODAY_MAX)
         .map((x) => { const o = openSession(x.id); return o && { ...o.summary, agents: briefAgents(o.spans), recent: recentCalls(o.spans) }; })
         .filter(Boolean);
-      return send(res, 200, 'live', { sessions, today });
+      // ...and, between a bot and its workers, the Orca work items they did (the menu bar does without)
+      const withItems = (list) => Promise.all(list.map(async (s) => {
+        const items = await briefItems(openSession(s.id)?.spans ?? [], env);
+        return items.length ? { ...s, items } : s;
+      }));
+      return send(res, 200, 'live', { sessions: await withItems(sessions), today: await withItems(today) });
     }
     if (pathname !== '/api/roots' && pathname !== '/api/sessions' && !pathname.startsWith('/api/sessions/')) return false;
     if (req.method !== 'GET' && req.method !== 'HEAD') {

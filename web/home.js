@@ -30,7 +30,8 @@ const svgEl = (tag, attrs = {}) => {
 
 /** One session's flow: its main agent, then its agents in two columns (depth 1, deeper), each with the
  *  node it hangs from: the working ones (up to `max`), then the latest finished ones (up to `maxDone`), dimmed.
- *  `done` / `more` count the finished and working ones that did not fit. */
+ *  `done` / `more` count the finished and working ones that did not fit. A worker that did an Orca work item
+ *  hangs from that item (`items`, a column of their own between the main agent and its agents). */
 export function laneOf(session, max = SHOWN, maxDone = SHOWN_DONE) {
   const agents = session.agents ?? [];
   const root = agents.find((a) => a.depth === 0) ?? null;
@@ -40,8 +41,18 @@ export function laneOf(session, max = SHOWN, maxDone = SHOWN_DONE) {
   const shown = [...running.slice(0, max), ...finished.slice(0, maxDone)];
   const ids = new Set(shown.map((a) => a.id));
   const hangs = (a) => a.depth > 1 && a.parentId && ids.has(a.parentId);
-  const nodes = shown.map((a) => ({ ...a, from: hangs(a) ? a.parentId : root?.id ?? null, col: hangs(a) ? 2 : 1 }));
-  return { root, nodes, done: Math.max(0, finished.length - maxDone), more: Math.max(0, running.length - max) };
+  const itemOf = new Map(); // ponytail: a worker in two items hangs from the first
+  for (const i of session.items ?? []) for (const id of i.agents ?? []) if (!itemOf.has(id)) itemOf.set(id, i);
+  const items = [];
+  const nodes = shown.map((a) => {
+    if (hangs(a)) return { ...a, from: a.parentId, col: 2 };
+    const it = itemOf.get(a.id);
+    if (!it) return { ...a, from: root?.id ?? null, col: 1 };
+    const id = `item:${it.uid}`;
+    if (!items.some((i) => i.id === id)) items.push({ ...it, id });
+    return { ...a, from: id, col: 1 };
+  });
+  return { root, items, nodes, done: Math.max(0, finished.length - maxDone), more: Math.max(0, running.length - max) };
 }
 
 /** Calls per minute: the calls each agent made since the last look (`seen`: agent id -> calls then), over `dt` ms.
@@ -329,7 +340,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
   root.append(hud.el, remotes, body);
   root.addEventListener('click', (e) => {
     const n = e.target.closest('[data-sid]');
-    if (n) onOpen(n.dataset.sid, n.dataset.aid || null);
+    if (n) onOpen(n.dataset.sid, n.dataset.aid || null, n.dataset.tab || 'graph');
   });
 
   const lanes = new Map(); // session id -> { el, svg, rootBtn, cols, chips: Map, lane }
@@ -362,6 +373,30 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
     return c;
   }
 
+  function itemFor(lane, it, sid, workers) {
+    let c = lane.items.get(it.id);
+    if (!c) {
+      const b = el('button', 'h-node item');
+      b.type = 'button';
+      b.dataset.sid = sid;
+      b.dataset.tab = 'activity'; // opens the run on its Activity tab, scoped to this item's first worker
+      const dot = el('span', 'h-st');
+      const txt = el('span', 'h-nd-t');
+      const nm = el('span', 'h-nm');
+      const now = el('span', 'h-now num');
+      txt.append(nm, now);
+      b.append(dot, txt);
+      c = { el: b, dot, nm, now };
+      lane.items.set(it.id, c);
+    }
+    c.el.dataset.aid = workers[0] ?? '';
+    c.dot.className = `h-st st-${it.status}`;
+    c.nm.textContent = `${it.number != null ? `#${it.number} ` : ''}${it.title}`;
+    c.now.textContent = S.home.item(S.activity.status[it.status] ?? it.status, it.agents.length, it.prs);
+    c.el.title = c.nm.textContent;
+    return c;
+  }
+
   function laneFor(s) {
     let l = lanes.get(s.id);
     if (!l) {
@@ -377,10 +412,11 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
       const meta = el('span', 'h-meta num');
       txt.append(nm, now, meta);
       rootBtn.append(orb, txt);
+      const c0 = el('div', 'h-lane-col h-items');
       const c1 = el('div', 'h-lane-col');
       const c2 = el('div', 'h-lane-col');
-      box.append(svg, rootBtn, c1, c2);
-      l = { el: box, svg, rootBtn, orb, nm, now, meta, cols: [c1, c2], chips: new Map(), wires: new Map(), model: null };
+      box.append(svg, rootBtn, c0, c1, c2);
+      l = { el: box, svg, rootBtn, orb, nm, now, meta, itemCol: c0, cols: [c1, c2], chips: new Map(), items: new Map(), wires: new Map(), model: null };
       lanes.set(s.id, l);
     }
     return l;
@@ -442,6 +478,10 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
       d.dataset.sid = s.id;
       tail.push(d);
     }
+    const itemEls = model.items.map((it) => itemFor(l, it, s.id, model.nodes.filter((a) => a.from === it.id).map((a) => a.id)).el);
+    for (const [id, c] of l.items) if (!model.items.some((it) => it.id === id)) { c.el.remove(); l.items.delete(id); }
+    place(l.itemCol, itemEls);
+    l.el.classList.toggle('with-items', itemEls.length > 0);
     place(l.cols[0], [...cols[0], ...tail]);
     place(l.cols[1], cols[1]);
     l.el.classList.toggle('solo', !cols[0].length && !tail.length);
@@ -464,7 +504,11 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
         return { x: (side === 'r' ? r.right : r.left) - box.left, y: r.top + r.height / 2 - box.top };
       };
       const paths = [];
-      const from = (a) => (a.from && a.from !== l.model.root?.id ? l.chips.get(a.from)?.el : l.rootBtn) ?? l.rootBtn;
+      const from = (a) => (a.from && a.from !== l.model.root?.id ? (l.items.get(a.from) ?? l.chips.get(a.from))?.el : l.rootBtn) ?? l.rootBtn;
+      for (const it of l.model.items) {
+        const c = l.items.get(it.id);
+        if (c) paths.push({ id: it.id, a: at(l.rootBtn, 'r'), b: at(c.el, 'l'), run: l.model.nodes.some((a) => a.from === it.id && a.status === 'running') });
+      }
       for (const a of l.model.nodes) {
         const c = l.chips.get(a.id);
         if (c) paths.push({ id: a.id, a: at(from(a), 'r'), b: at(c.el, 'l'), run: a.status === 'running' });

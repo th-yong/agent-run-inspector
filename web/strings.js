@@ -14,6 +14,7 @@ export const S = {
     remoteLoad: (name, l1, cores, l5, l15, mem) => `${name}  load ${l1} of ${cores} cores · 5m ${l5} · 15m ${l15}${mem === undefined ? '' : ` · memory ${Math.round(mem * 100)}%`}`,
     remoteWaiting: (name) => `${name}  connecting…`,
     remoteOff: (name) => `${name}  disconnected`,
+    item: (status, n, prs) => `${status} · ${n} ${n === 1 ? 'worker' : 'workers'}${prs ? ` · ${prs} PR${prs === 1 ? '' : 's'}` : ''}`,
     done: (n) => `+${n} more done`, more: (n) => `+${n} more working`,
     ended: { ok: '✓ Done', error: '▲ Failed', cancelled: 'Stopped', unknown: 'Ended' },
     mark: { ok: '✓', error: '▲', cancelled: '■', unknown: '·' },

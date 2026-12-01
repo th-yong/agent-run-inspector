@@ -565,6 +565,12 @@ body.mini { height: auto; background: var(--bg); }
 .h-lane.past .h-node.root .h-orb::before { animation: none; border-style: solid; opacity: .5; }
 .h-lane.past { opacity: .78; }
 .h-lane.past:hover { opacity: 1; }
+.h-lane.with-items { grid-template-columns: minmax(220px, 300px) minmax(200px, 320px) minmax(170px, 260px) minmax(170px, 260px); column-gap: 48px; }
+.h-node.item { padding: 6px 10px; gap: 8px; border-style: dashed; }
+.h-node.item .h-st { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+.h-node.item .h-st.st-working { background: var(--run); }
+.h-node.item .h-st.st-done { background: var(--ok); }
+.h-node.item .h-st.st-needs_you { background: var(--llm); }
 .h-lane-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .h-lane-col:empty { display: none; }
 .h-lane-wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
@@ -612,7 +618,7 @@ body.mini { height: auto; background: var(--bg); }
   .h-stream { max-height: 360px; }
 }
 @container main (max-width: 760px) {
-  .h-lane { grid-template-columns: 1fr; row-gap: 8px; }
+  .h-lane, .h-lane.with-items { grid-template-columns: 1fr; row-gap: 8px; }
   .h-lane-col { padding-left: 28px; }
   .h-lane-wires { display: none; }
 }

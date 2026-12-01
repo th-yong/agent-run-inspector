@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { itemsForDispatches } from '../src/orca-items.js';
-import { runActivity } from '../src/server/api.js';
+import { runActivity, briefItems } from '../src/server/api.js';
 import { createRedactor } from '../src/model/redact.js';
 
 let hasSqlite = true;
@@ -62,4 +62,15 @@ test('runActivity: worker start and finish from the run\'s cards join their item
   assert.ok(!('task' in basic.events.find((e) => e.kind === 'worker-start')));
   assert.equal(basic.title, 'QA before release');
   assert.notEqual(createRedactor({ mode: 'strict' }).apply('activity', { items: [i] }).items[0].title, 'QA before release');
+});
+
+test('briefItems: Home gets each item without its events; strict live hides titles', { skip: !hasSqlite }, async () => {
+  const env = orcaHome();
+  const spans = [{ id: 'ext:task_1', kind: 'agent', name: 'qa-worker', status: 'ok', start: 2000, end: 4500, orcaIds: ['ctx_abc'] }];
+  const items = await briefItems(spans, env);
+  assert.deepEqual(items, [{ uid: 'u1', number: 7, title: 'QA before release', status: 'done', prs: 1, agents: ['ext:task_1'] }]);
+  assert.deepEqual(await briefItems([{ id: 'a', kind: 'agent' }], env), [], 'no Orca workers, no lookup');
+  const live = { sessions: [{ id: 's', title: 't', items }] };
+  assert.equal(createRedactor({ mode: 'basic' }).apply('live', live).sessions[0].items[0].title, 'QA before release');
+  assert.notEqual(createRedactor({ mode: 'strict' }).apply('live', live).sessions[0].items[0].title, 'QA before release');
 });
