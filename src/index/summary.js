@@ -175,7 +175,7 @@ function quickCodex(entry, store, now) {
   const turnEv = lastOf(tail, (r) => r.type === 'event_msg' && TURN_EVENTS.includes(r.payload?.type));
   // Like Claude Code's list (and the full parse): a closed last turn waits for the user, it is not running.
   // A sub-agent rollout still in a turn keeps the run going.
-  const recent = (t) => now - t <= RUNNING_MS;
+  const recent = (t) => now - t <= RUNNING_MS && now >= t;
   const childBusy = entry.children.some((c) => recent(c.mtimeMs) && !codexTurnClosed(readTail(store, c.fileId, c.size)));
   const running = (recent(last) && !codexTurnClosed(tail)) || childBusy;
   let status = 'unknown';

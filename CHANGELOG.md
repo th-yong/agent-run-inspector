@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-01
+
+### Fixed
+
+- Mac app: the "+ Add computer" suggestions no longer stay on screen after clicking elsewhere.
+- A Codex session whose file time is ahead of the clock no longer shows as running in the list while its page says it ended.
+
 ## [0.14.0] - 2026-12-01
 
 ### Added
@@ -358,7 +365,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.14.1...HEAD
+[0.14.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.11.1...v0.12.0
