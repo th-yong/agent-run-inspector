@@ -46,12 +46,13 @@ const fail = (res, status, error) => json(res, status, { error });
 export function briefAgents(spans) {
   const agents = new Map();
   for (const s of spans) {
-    if (s.kind === 'agent') agents.set(s.id, { id: s.id, parentId: s.parentId ?? null, name: s.name, role: s.role, depth: s.depth ?? 0, status: s.status, start: s.start, end: s.end, model: s.model ?? null, calls: 0, now: null, nowStart: 0 });
+    if (s.kind === 'agent') agents.set(s.id, { id: s.id, parentId: s.parentId ?? null, name: s.name, role: s.role, depth: s.depth ?? 0, status: s.status, start: s.start, end: s.end, model: s.model ?? null, calls: 0, errors: 0, now: null, nowStart: 0 });
   }
   for (const s of spans) {
     const a = s.kind === 'tool' ? agents.get(s.parentId) : null;
     if (!a) continue;
     a.calls += 1;
+    if (s.status === 'error') a.errors += 1;
     if (s.status === 'running' && s.start >= a.nowStart) { a.now = s.name; a.nowStart = s.start; }
   }
   return [...agents.values()].sort((x, y) => x.depth - y.depth || x.start - y.start);
@@ -86,6 +87,12 @@ export async function runActivity(spans, env) {
     ]);
     return { ...i, agents: mine.map((w) => w.id), events: [...i.events, ...own].sort((a, b) => a.at - b.at) };
   }).sort((a, b) => b.createdAt - a.createdAt);
+}
+
+/** Home's lanes: a run's work items, brief (no events), with the ids of the workers that did each. */
+export async function briefItems(spans, env) {
+  if (!spans.some((s) => s.kind === 'agent' && Array.isArray(s.orcaIds))) return []; // most runs: no sqlite3 call
+  return (await runActivity(spans, env)).map(({ uid, number, title, status, prs, agents }) => ({ uid, number, title, status, prs: prs.length, agents }));
 }
 
 /**
@@ -167,7 +174,15 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
         .sort((a, b) => (b.end ?? b.lastWrite) - (a.end ?? a.lastWrite)).slice(0, TODAY_MAX)
         .map((x) => { const o = openSession(x.id); return o && { ...o.summary, agents: briefAgents(o.spans), recent: recentCalls(o.spans) }; })
         .filter(Boolean);
-      return send(res, 200, 'live', { sessions, today });
+      // ...with, for its hover cards, each agent's task, and between a bot and its workers the Orca work
+      // items they did (the menu bar does without both)
+      const forHome = (list) => Promise.all(list.map(async (s) => {
+        const spans = openSession(s.id)?.spans ?? [];
+        const tasks = new Map(spans.filter((x) => x.kind === 'agent' && typeof x.task === 'string' && x.task).map((x) => [x.id, x.task.slice(0, 300)]));
+        const items = await briefItems(spans, env);
+        return { ...s, agents: s.agents.map((a) => (tasks.has(a.id) ? { ...a, task: tasks.get(a.id) } : a)), ...(items.length ? { items } : {}) };
+      }));
+      return send(res, 200, 'live', { sessions: await forHome(sessions), today: await forHome(today) });
     }
     if (pathname !== '/api/roots' && pathname !== '/api/sessions' && !pathname.startsWith('/api/sessions/')) return false;
     if (req.method !== 'GET' && req.method !== 'HEAD') {

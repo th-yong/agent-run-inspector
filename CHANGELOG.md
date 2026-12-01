@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-01
+
+### Added
+
+- Home: a bot's lane shows the Orca work items its workers did between the bot and its workers (title, status, workers, PRs); click one to open the run's Activity tab on that item. `--redact=strict` hides item titles.
+- Home: hover (or focus) any node for its details. A work item shows its PRs and latest events; a worker its model, time, calls, the tool it runs and its task; the main agent its project, time, agents, calls, tokens, cost and models; "+N more" the agents it folds. `--redact` hides tasks and message bodies.
+
 ## [0.14.2] - 2026-12-01
 
 ### Fixed
@@ -371,7 +378,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.14.2...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.14.2...v0.15.0
 [0.14.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.14.1...v0.14.2
 [0.14.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.13.0...v0.14.0

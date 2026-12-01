@@ -189,8 +189,8 @@ function renderMain() {
   if (main.firstChild !== header.el) main.replaceChildren(header.el, header.tabs, view);
 }
 
-function openFromHome(id, agentId) {
-  state = { ...state, s: id, tab: 'graph', sel: null, open: null, gsel: agentId, gopen: null };
+function openFromHome(id, agentId, tab = 'graph') {
+  state = { ...state, s: id, tab, sel: null, open: null, gsel: agentId, gopen: null };
   writeUrl(true);
   render();
 }

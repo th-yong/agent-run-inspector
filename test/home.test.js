@@ -23,6 +23,17 @@ test('laneOf: working agents first (capped), then the latest finished ones; a su
   assert.deepEqual([l.more, l.done], [1, 1]);
 });
 
+test('laneOf: a worker that did an Orca work item hangs from it; items in the order their workers show', () => {
+  const session = {
+    agents: [ag('root', 0, 'running'), ag('w1', 1, 'running', { nowStart: 5 }), ag('w2', 1, 'running', { nowStart: 9 }), ag('w3', 1, 'running', { nowStart: 1 })],
+    items: [{ uid: 'a', title: 'A', status: 'working', prs: 0, agents: ['w1', 'w3'] }, { uid: 'b', title: 'B', status: 'done', prs: 1, agents: ['gone'] }],
+  };
+  const l = laneOf(session);
+  assert.deepEqual(l.nodes.map((n) => [n.id, n.from]), [['w2', 'root'], ['w1', 'item:a'], ['w3', 'item:a']]);
+  assert.deepEqual(l.items.map((i) => i.id), ['item:a'], 'an item none of whose workers show is left out');
+  assert.deepEqual(laneOf({ agents: session.agents }).items, []);
+});
+
 test('callsPerMin counts only calls made since the last look; a newly seen agent brings no past', () => {
   const seen = new Map();
   const s = (calls) => [{ agents: [{ id: 'a', calls }] }];

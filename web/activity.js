@@ -42,6 +42,35 @@ export function describe(e) {
   }
 }
 
+/** One event as a timeline row (also Home's hover card); `open` adds the ↗ that jumps to its worker. */
+export function eventRow(e, { open = true } = {}) {
+  const d = describe(e);
+  if (!d) return null;
+  const r = el('div', `act-ev ic-${d.icon}${d.message ? ' msg' : ''}`);
+  r.append(el('span', 'act-dot'));
+  const main = el('div', 'act-main');
+  const line = el('div', 'act-line');
+  if (d.who) line.append(el('b', '', d.who), document.createTextNode(' '));
+  if (d.what) line.append(document.createTextNode(d.what));
+  if (open && d.agentId) {
+    const b = el('button', 'link act-open', '↗');
+    b.type = 'button';
+    b.title = S.activity.openWorker;
+    b.dataset.agent = d.agentId;
+    line.append(' ', b);
+  }
+  main.append(line);
+  if (d.body) main.append(el('div', e.hidden ? 'act-body faint' : 'act-body', d.body));
+  if (d.files?.length) {
+    const f = el('div', 'act-files');
+    for (const name of d.files) f.append(el('span', 'act-file', name));
+    main.append(f);
+  }
+  main.append(el('div', 'act-at num', when(e.at)));
+  r.append(main);
+  return r;
+}
+
 export function createActivity({ onShowWorker }) {
   const root = el('div', 'activity');
   let sid = null; let items = null; let failed = false; let timer = null; let scope = null; let agents = new Map();
@@ -59,34 +88,6 @@ export function createActivity({ onShowWorker }) {
       failed = items === null;
     }
     paint();
-  }
-
-  function row(e) {
-    const d = describe(e);
-    if (!d) return null;
-    const r = el('div', `act-ev ic-${d.icon}${d.message ? ' msg' : ''}`);
-    r.append(el('span', 'act-dot'));
-    const main = el('div', 'act-main');
-    const line = el('div', 'act-line');
-    if (d.who) line.append(el('b', '', d.who), document.createTextNode(' '));
-    if (d.what) line.append(document.createTextNode(d.what));
-    if (d.agentId) {
-      const b = el('button', 'link act-open', '↗');
-      b.type = 'button';
-      b.title = S.activity.openWorker;
-      b.dataset.agent = d.agentId;
-      line.append(' ', b);
-    }
-    main.append(line);
-    if (d.body) main.append(el('div', e.hidden ? 'act-body faint' : 'act-body', d.body));
-    if (d.files?.length) {
-      const f = el('div', 'act-files');
-      for (const name of d.files) f.append(el('span', 'act-file', name));
-      main.append(f);
-    }
-    main.append(el('div', 'act-at num', when(e.at)));
-    r.append(main);
-    return r;
   }
 
   function paint() {
@@ -107,7 +108,7 @@ export function createActivity({ onShowWorker }) {
       const head = el('div', 'act-head');
       head.append(el('span', `act-st st-${i.status}`, statusName(i.status)), el('span', 'act-title', `${i.number != null ? `#${i.number} ` : ''}${i.title}`));
       for (const pr of i.prs) head.append(el('span', 'act-pr num', pr));
-      card.append(head, ...i.events.map(row).filter(Boolean));
+      card.append(head, ...i.events.map((e) => eventRow(e)).filter(Boolean));
       parts.push(card);
     }
     root.replaceChildren(...parts);
