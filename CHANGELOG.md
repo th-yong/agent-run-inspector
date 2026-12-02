@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Home: an Orca work item that is In progress is lit like a running worker: highlighted border and an animated wire from the bot.
+
 ## [0.16.0] - 2026-12-01
 
 ### Added

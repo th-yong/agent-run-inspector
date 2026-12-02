@@ -568,6 +568,7 @@ body.mini { height: auto; background: var(--bg); }
 .h-lane.with-items { grid-template-columns: minmax(220px, 300px) minmax(200px, 320px) minmax(170px, 260px) minmax(170px, 260px); column-gap: 48px; }
 .h-node.item { padding: 6px 10px; gap: 8px; border-style: dashed; }
 .h-node.item .h-st { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+.h-node.item.run { border-color: color-mix(in srgb, var(--llm) 45%, var(--line)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--llm) 8%, transparent); }
 .h-node.item .h-st.st-working { background: var(--run); }
 .h-node.item .h-st.st-done { background: var(--ok); }
 .h-node.item .h-st.st-needs_you { background: var(--llm); }
