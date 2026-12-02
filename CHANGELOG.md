@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.4] - 2026-12-02
+
+### Fixed
+
+- A renamed Orca bot (its `bot.json` name changed) shows its new name at once in the session list, Home and the run graph, also for runs already listed or opened; before, the old name stayed until the server restarted, and the Mac app's background service keeps running when its window closes.
+
 ## [0.16.3] - 2026-12-02
 
 ### Changed
@@ -406,7 +412,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.3...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.4...HEAD
+[0.16.4]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.3...v0.16.4
 [0.16.3]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.2...v0.16.3
 [0.16.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.1...v0.16.2
 [0.16.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.0...v0.16.1
