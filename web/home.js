@@ -236,7 +236,9 @@ function createStream() {
     b.dataset.eid = e.id;
     const ico = el('span', 'h-ev-i');
     ico.append(iconNode(callIcon(e)));
-    b.append(el('span', 'h-ev-t num', clockOf(e.start)), ico, el('span', `h-ev-who ${e.role}`, e.who),
+    const who = el('span', `h-ev-who ${e.role}`, e.who);
+    who.title = e.who;
+    b.append(el('span', 'h-ev-t num', clockOf(e.start)), ico, who,
       el('span', 'h-ev-what', e.kind === 'llm' ? S.home.model : toolLabel(e)), el('span', 'h-ev-d num'));
     return b;
   }
@@ -278,7 +280,7 @@ function createStream() {
       const all = [];
       for (const s of sessions) {
         const root = (s.agents ?? []).find((a) => a.depth === 0);
-        for (const e of s.recent ?? []) all.push({ ...e, sid: s.id, who: e.agentId === root?.id ? (s.bot ? `${S.list.bot} · ${botLabel(s)}` : rootTitle(s)) : e.agent, role: e.agentId === root?.id ? (s.bot ? 'bot' : 'root') : 'agent' });
+        for (const e of s.recent ?? []) all.push({ ...e, sid: s.id, who: e.agentId === root?.id ? (s.bot ? botLabel(s) : rootTitle(s)) : e.agent, role: e.agentId === root?.id ? (s.bot ? 'bot' : 'root') : 'agent' });
       }
       all.sort((a, b) => a.start - b.start);
       for (const e of all) { const pair = rows.get(e.id); if (pair) paintRow(pair, e); }
