@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.2] - 2026-12-02
+
+### Changed
+
+- Session list: an Orca bot's run shows the bot's name from its `bot.json` instead of the folder name (`th-yong-3` → "TH-YONG 기획봇"); the folder stays in the grey line below. A bot run with its own topic title keeps it and shows "bot name · folder" below. No `bot.json`, or no name in it: the folder name, as before. The run header, the mini window and the search box use the name too.
+
 ## [0.16.1] - 2026-12-02
 
 ### Changed
@@ -394,7 +400,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.1...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.2...HEAD
+[0.16.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.1...v0.16.2
 [0.16.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.14.2...v0.15.0
