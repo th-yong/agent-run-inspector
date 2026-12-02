@@ -250,12 +250,17 @@ function createStream() {
     const label = e.kind === 'llm' ? S.home.model : toolLabel(e);
     const what = el('span', 'h-ev-what', label);
     what.title = label;
-    b.append(el('span', 'h-ev-t num', clockOf(e.start)), ico, who, what, el('span', 'h-ev-d num'));
+    const clock = clockOf(e.start); // HH:MM:SS; a narrow stream hides the :SS
+    const t = el('span', 'h-ev-t num', clock.slice(0, 5));
+    t.append(el('span', 'h-ev-s', clock.slice(5)));
+    t.title = clock;
+    b.append(t, ico, who, what, el('span', 'h-ev-d num'));
     return b;
   }
   function paintRow(pair, e) {
     for (const r of pair) {
       r.lastChild.replaceChildren(e.end ? document.createTextNode(fmtDuration(e.end - e.start)) : el('span', 'dot pulse'));
+      r.title = e.end ? fmtDuration(e.end - e.start) : ''; // the duration, for a stream too narrow to show its column
       r.classList.toggle('err', e.status === 'error');
     }
   }
