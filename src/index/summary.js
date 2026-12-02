@@ -5,15 +5,19 @@
 //  CC session span id is the raw session id, Codex's is `cx:<thread>`; Codex's title is its first prompt,
 //  no markers and no `role` on the root; CC `turns` are duration points, Codex's are bands;
 //  Codex sub-agent links may be inferred (linkApprox / startApprox).
-import { basename } from 'node:path';
+import { homedir } from 'node:os';
+import { basename, join } from 'node:path';
 import { HEAD_BYTES, TAIL_BYTES, TITLE_SCAN_BYTES, findCodexPrompt, findLastTitle, readEnds, readHead, readTail } from './scan.js';
 import { createCodexParser } from '../adapters/codex/index.js';
 import { linkCodexAgents } from '../adapters/codex/agents.js';
 import { AgentCollector, buildSessionTree } from '../adapters/claude-code/agents.js';
 import { ENDS_TURN, isLocalCommand, shutdownSignal } from '../adapters/claude-code/index.js';
 import { BackgroundTasks } from '../adapters/claude-code/tools.js';
-import { botOf, botOfProject, routineOf } from '../adapters/claude-code/orca.js';
+import { botNameOf, botOf, botOfProject, routineOf } from '../adapters/claude-code/orca.js';
 
+// The bot's name from its bot.json on this computer (a file with no cwd: the default bot folder). A remote
+// host's bot folder is not here, so its runs keep the slug.
+const botNameFor = (entry, bot, cwd) => (bot && !entry.host ? botNameOf(cwd || join(homedir(), '.orca', 'bots', bot)) : undefined);
 // One of a bot's routine runs (Look around, Tidy-up): named so, and shown quieter in the list.
 const routineFields = (bot, head) => {
   const name = bot ? routineOf(head) : undefined;
@@ -132,9 +136,11 @@ function quickClaude(entry, store, now) {
   }
   const running = (recent(last) && (!turnEnded || bg.open.size > 0)) || childRunning;
   const bot = botOf(cwd) ?? (cwd ? undefined : botOfProject(entry.project));
+  const botName = botNameFor(entry, bot, cwd);
   return base(entry, {
     ...(title ? { title } : {}),
     ...(bot ? { bot } : {}),
+    ...(botName ? { botName } : {}),
     ...routineFields(bot, head),
     project: lastSeg(cwd) || bot || entry.project || '',
     ...(cwd ? { cwd } : {}),
@@ -249,11 +255,12 @@ export function openEntry(entry, store, now) {
     meta = snap.session;
     // an Orca bot's own session: its root agent is the bot, not an orchestrator (see roles.js)
     const bot = botOf(meta.cwd);
+    const botName = botNameFor(entry, bot, meta.cwd);
     if (bot) {
       // waiting on its workers is the bot at work: Running, not Background (as in the list)
       for (const s of spans) {
         if (s.kind === 'session') delete s.background;
-        if (s.kind === 'agent' && (s.depth ?? 0) === 0 && !s.external) { s.bot = bot; delete s.background; }
+        if (s.kind === 'agent' && (s.depth ?? 0) === 0 && !s.external) { s.bot = bot; if (botName) s.botName = botName; delete s.background; }
       }
     }
   } else {
@@ -312,10 +319,12 @@ export function fullSummary(entry, spans, meta) {
   const title = meta.title;
   const promptTitle = meta.promptTitle;
   const bot = entry.source === 'claude-code' ? botOf(meta.cwd) ?? (meta.cwd ? undefined : botOfProject(entry.project)) : undefined;
+  const botName = botNameFor(entry, bot, meta.cwd);
   return base(entry, {
     ...(title ? { title } : {}),
     ...(title && promptTitle ? { promptTitle } : {}),
     ...(bot ? { bot } : {}),
+    ...(botName ? { botName } : {}),
     project: meta.project || bot || '',
     ...(meta.cwd ? { cwd: meta.cwd } : {}),
     ...(meta.branch ? { branch: meta.branch } : {}),

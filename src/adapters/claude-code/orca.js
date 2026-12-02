@@ -8,6 +8,9 @@
 // A session that only quotes these strings (a tool output, a pasted log) claims nothing: the ids count
 // only from a worker-start call's own result, or from a file's first user message.
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 const BOT_CWD = /[\\/]\.orca[\\/]bots[\\/]([^\\/]+)(?:[\\/]|$)/; // its folder or one below
 const WORKER_START = /\borchestration\s+worker-start\b/;
 // one line per worker: `dispatchId=ctx_… taskId=task_… … workspace=<id>::<path>`, or only `dispatchId=ctx_…`
@@ -32,6 +35,24 @@ const textOf = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((b) 
 
 /** The bot's slug when `cwd` is an Orca bot's home folder, else undefined. */
 export const botOf = (cwd) => (typeof cwd === 'string' ? BOT_CWD.exec(cwd)?.[1] : undefined);
+// ponytail: read once per bot folder for the server's life; a renamed bot shows after a restart.
+const botNames = new Map();
+/** The bot's name from `bot.json` in its folder when `cwd` is in an Orca bot's folder; undefined when it is
+ *  not, or the file is missing, unreadable or has no name (callers fall back to the slug). */
+export function botNameOf(cwd) {
+  const m = typeof cwd === 'string' ? BOT_CWD.exec(cwd) : null;
+  if (!m) return undefined;
+  const dir = cwd.slice(0, m.index) + m[0].replace(/[\\/]$/, '');
+  if (!botNames.has(dir)) {
+    let name;
+    try {
+      const n = JSON.parse(readFileSync(join(dir, 'bot.json'), 'utf8'))?.name;
+      if (typeof n === 'string' && n.trim()) name = n.trim();
+    } catch { /* no bot.json, or not JSON */ }
+    botNames.set(dir, name);
+  }
+  return botNames.get(dir);
+}
 /** The bot's slug from Claude Code's project folder name (`-Users-me--orca-bots-<slug>`), for a file with no cwd. */
 export const botOfProject = (dir) => (typeof dir === 'string' ? /--orca-bots-(.+)$/.exec(dir)?.[1] : undefined);
 

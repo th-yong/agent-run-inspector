@@ -236,7 +236,9 @@ function createStream() {
     b.dataset.eid = e.id;
     const ico = el('span', 'h-ev-i');
     ico.append(iconNode(callIcon(e)));
-    b.append(el('span', 'h-ev-t num', clockOf(e.start)), ico, el('span', `h-ev-who ${e.role}`, e.who),
+    const who = el('span', `h-ev-who ${e.role}`, e.who);
+    who.title = e.who;
+    b.append(el('span', 'h-ev-t num', clockOf(e.start)), ico, who,
       el('span', 'h-ev-what', e.kind === 'llm' ? S.home.model : toolLabel(e)), el('span', 'h-ev-d num'));
     return b;
   }
@@ -278,7 +280,7 @@ function createStream() {
       const all = [];
       for (const s of sessions) {
         const root = (s.agents ?? []).find((a) => a.depth === 0);
-        for (const e of s.recent ?? []) all.push({ ...e, sid: s.id, who: e.agentId === root?.id ? (s.bot ? `${S.list.bot} · ${s.bot}` : rootTitle(s)) : e.agent, role: e.agentId === root?.id ? (s.bot ? 'bot' : 'root') : 'agent' });
+        for (const e of s.recent ?? []) all.push({ ...e, sid: s.id, who: e.agentId === root?.id ? (s.bot ? botLabel(s) : rootTitle(s)) : e.agent, role: e.agentId === root?.id ? (s.bot ? 'bot' : 'root') : 'agent' });
       }
       all.sort((a, b) => a.start - b.start);
       for (const e of all) { const pair = rows.get(e.id); if (pair) paintRow(pair, e); }
@@ -296,8 +298,11 @@ function createStream() {
   };
 }
 
+/** A bot's name from its bot.json, else its folder. */
+const botLabel = (s) => s.botName ?? s.bot;
+
 function rootTitle(s) {
-  return s.bot ? `${S.list.bot} · ${s.title && !s.routine ? s.title : s.bot}` : s.title || s.project || S.list.untitled;
+  return s.bot ? `${S.list.bot} · ${s.title && !s.routine ? s.title : botLabel(s)}` : s.title || s.project || S.list.untitled;
 }
 
 function nowText(a, now) {
@@ -403,7 +408,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
     const tokens = (t.input ?? 0) + (t.output ?? 0) + (t.cacheRead ?? 0) + (t.cacheWrite ?? 0);
     const kids = (s.agents ?? []).filter((a) => a.depth > 0);
     const running = kids.filter((a) => a.status === 'running').length;
-    return [el('div', 'h-tip-title', s.bot ? `${S.list.bot} · ${s.title ?? s.bot}` : rootTitle(s)),
+    return [el('div', 'h-tip-title', s.bot ? `${S.list.bot} · ${s.title ?? botLabel(s)}` : rootTitle(s)),
       facts([[S.tip.project, s.project], [S.tip.computer, s.hostName], [S.tip.status, statusOf(s.status)],
         [S.tip.time, s.start ? span({ start: s.start, end: s.status === 'running' ? null : s.end ?? s.lastWrite }, now) : ''],
         [S.tip.agents, kids.length ? S.tip.agentsOf(kids.length, running, l.model.items.length) : ''],
@@ -588,7 +593,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
       l.orb.dataset.m = model.root?.model ?? s.models?.[0] ?? '';
       l.orb.replaceChildren(providerTile(l.orb.dataset.m || null));
     }
-    l.nm.replaceChildren(...(s.bot ? [el('span', 'badge bot', S.list.bot), document.createTextNode(s.routine ? s.title ?? s.bot : s.bot)] : [document.createTextNode(rootTitle(s))]));
+    l.nm.replaceChildren(...(s.bot ? [el('span', 'badge bot', S.list.bot), el('span', 'h-nm-t', s.routine ? s.title ?? botLabel(s) : botLabel(s))] : [document.createTextNode(rootTitle(s))]));
     l.el.classList.toggle('past', past);
     const n = past ? null : nowOf(s.agents ?? []);
     l.now.textContent = past ? S.home.endedAt(S.home.ended[s.status] ?? S.home.ended.ok, clockOf(s.end ?? s.lastWrite))

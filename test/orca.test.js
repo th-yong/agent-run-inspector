@@ -7,7 +7,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createIndex } from '../src/index/index.js';
-import { botOf, workerOf, OrcaDispatches } from '../src/adapters/claude-code/orca.js';
+import { botNameOf, botOf, workerOf, OrcaDispatches } from '../src/adapters/claude-code/orca.js';
 
 const T0 = Date.now() - 120e3;
 const at = (s) => new Date(T0 + s * 1000).toISOString();
@@ -179,6 +179,22 @@ test('bot folders and dispatch prompts', () => {
   // Orca's branch-name helper quotes the whole prompt inside its own task: not the worker, a helper for it
   assert.deepEqual(workerOf({ type: 'user', message: { content: `Generate a short git branch name for the task below.\n${PROMPT}` } }), { task: 'task_0a1', dispatch: 'ctx_0f1', helper: true });
   assert.equal(workerOf({ type: 'user', message: { content: `Summarize this.\n${PROMPT}` } }), undefined);
+});
+
+test("a bot's name comes from its bot.json; missing, broken or empty falls back (undefined)", () => {
+  const bots = join(mkdtempSync(join(tmpdir(), 'ari-botname-')), '.orca', 'bots');
+  const mk = (slug, text) => { mkdirSync(join(bots, slug), { recursive: true }); if (text !== undefined) writeFileSync(join(bots, slug, 'bot.json'), text); };
+  mk('plan', JSON.stringify({ id: 'b1', name: 'TH-YONG 기획봇' }));
+  mk('none');
+  mk('broken', '{"name": "Half');
+  mk('blank', JSON.stringify({ name: '  ' }));
+  assert.equal(botNameOf(join(bots, 'plan')), 'TH-YONG 기획봇');
+  assert.equal(botNameOf(join(bots, 'plan', 'sub')), 'TH-YONG 기획봇'); // a folder below the bot's
+  assert.equal(botNameOf(join(bots, 'none')), undefined);
+  assert.equal(botNameOf(join(bots, 'broken')), undefined);
+  assert.equal(botNameOf(join(bots, 'blank')), undefined);
+  assert.equal(botNameOf('/Users/dev/orca/workspaces/x'), undefined);
+  assert.equal(botNameOf(undefined), undefined);
 });
 
 test("an Orca bot's scheduled runs (Look around, Tidy-up) are named and marked; a bot file without cwd is still the bot's", () => {
