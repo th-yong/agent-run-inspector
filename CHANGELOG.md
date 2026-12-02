@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.6] - 2026-12-02
+
+### Fixed
+
+- Home: the event stream no longer leaves a wide gap after a short name. The name column fits the names (at most 4.5rem; a longer one ends in "…", the whole name on hover), and the time and duration columns fit their text, so the command gets the rest: about 125px in the stream of a 1440px window instead of "$ c…", and "Model" is never cut. In a narrow stream the time drops its seconds (under 320px) and then the duration column (under 260px); both stay in the tooltips.
+
 ## [0.16.5] - 2026-12-02
 
 ### Fixed
@@ -418,7 +424,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.5...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.6...HEAD
+[0.16.6]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.5...v0.16.6
 [0.16.5]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.4...v0.16.5
 [0.16.4]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.3...v0.16.4
 [0.16.3]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.2...v0.16.3

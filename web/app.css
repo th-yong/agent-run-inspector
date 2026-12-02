@@ -533,7 +533,7 @@ body.mini { height: auto; background: var(--bg); }
 .h-chart.hover .h-cursor, .h-chart.hover .h-cdot { opacity: 1; }
 .h-body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 14px; align-items: start; }
 .h-stream { border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--panel) 84%, transparent); padding: 14px 0 0; display: flex; flex-direction: column; height: 560px; min-width: 0; overflow: hidden; }
-.h-stream .h-flow-head { padding: 0 14px 8px; border-bottom: 1px solid var(--line-2); }
+.h-stream .h-flow-head { padding: 0 10px 8px; border-bottom: 1px solid var(--line-2); }
 /* a log that keeps scrolling up, faded at both edges */
 .h-ev-list { position: relative; flex: 1; min-height: 0; overflow: hidden;
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 48px, #000 calc(100% - 48px), transparent 100%);
@@ -542,18 +542,23 @@ body.mini { height: auto; background: var(--bg); }
 .h-ev-track:not(.looping) .h-ev-copy + .h-ev-wrap, .h-ev-track:not(.looping) .h-ev-copy ~ .h-ev-copy, .h-ev-track:not(.looping) .h-ev-wrap { display: none; }
 .h-ev-wrap { padding: 10px 14px; font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--faint); text-align: center; border-bottom: 1px dashed var(--line); }
 .h-ev-none[hidden] { display: none; }
-/* one grid per copy, rows on its subgrid: the who column is as wide as the stream's widest name (6rem at most), so every row's
-   command starts at the same x and gets the rest. The first track is the time's 58px plus the row's 14px padding, which a
-   subgrid takes from its edge tracks */
-.h-ev-copy { display: grid; grid-template-columns: 72px 16px minmax(0, max-content) minmax(0, 1fr) auto; column-gap: 7px; }
-.h-ev { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; gap: 7px; width: 100%; padding: 6px 14px; font: inherit; font-size: 12px; text-align: left; color: var(--text); background: none; border: 0; border-bottom: 1px solid var(--line-2); cursor: pointer; }
+/* one grid per copy, rows on its subgrid, so every row's command starts at the same x. Time, name and duration take their
+   content's width (the name at most 4.5rem: a bot name and its mark fit, a longer one ends in "…" with the whole name in its
+   title); the command gets the rest. A subgrid adds its padding to its edge tracks, which max-content absorbs; 10px a side (not 14) leaves
+   the command 120px in the 338px stream of a 1440px window. */
+.h-ev-list { container: ev / inline-size; }
+.h-ev-copy { display: grid; grid-template-columns: max-content 16px minmax(0, max-content) minmax(0, 1fr) max-content; column-gap: 6px; }
+.h-ev { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; gap: 6px; width: 100%; padding: 6px 10px; font: inherit; font-size: 12px; text-align: left; color: var(--text); background: none; border: 0; border-bottom: 1px solid var(--line-2); cursor: pointer; }
+/* a narrow stream: the time drops its seconds (still in its title), then the duration (still in the row's title) */
+@container ev (width < 320px) { .h-ev-s { display: none; } }
+@container ev (width < 260px) { .h-ev-d { display: none; } }
 .h-ev:hover { background: var(--panel-2); }
 .h-ev.new { animation: h-ev-in .9s ease-out; }
 @keyframes h-ev-in { from { background: color-mix(in srgb, var(--llm) 22%, transparent); opacity: 0; } }
 .h-ev-t { color: var(--faint); font-size: 11px; }
 .h-ev-i { display: inline-grid; place-items: center; }
 .h-ev-i svg { width: 13px; height: 13px; }
-.h-ev-who { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 6rem; color: var(--llm); }
+.h-ev-who { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 4.5rem; color: var(--llm); }
 .h-ev-who.root { color: var(--run); }
 .h-ev-who.bot { color: var(--bot); }
 .h-ev-bot { margin-right: 3px; color: var(--bot-mark); }
