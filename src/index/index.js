@@ -4,7 +4,7 @@ import { scanRoots, readEnds } from './scan.js';
 import { loadPrices, applyCosts, reportedUsdOf } from '../cost.js';
 import { computeTotals } from '../model/totals.js';
 import { applyRoles } from '../model/roles.js';
-import { openEntry, quickSummary, RUNNING_MS } from './summary.js';
+import { botNameFor, openEntry, quickSummary, RUNNING_MS } from './summary.js';
 import { threadNames } from '../adapters/codex/names.js';
 
 const MAX_OPEN = 16;
@@ -15,6 +15,8 @@ function fail(code, message) {
   return err;
 }
 
+// A cached summary also goes stale when its bot is renamed (bot.json changes, the session files do not).
+const sameBotName = (e, s) => !s.bot || s.botName === botNameFor(e, s.bot, s.cwd);
 const signature = (e) => [e.main.mtimeMs, e.main.size, ...(e.subs ?? e.children).map((c) => `${c.fileId}:${c.mtimeMs}:${c.size}`)].join('|');
 
 /**
@@ -56,7 +58,7 @@ export function createIndex({ roots, extraRoots = [], hostName = () => undefined
       const hit = quick.get(e.id);
       const t = now();
       // A running summary goes stale by the clock alone, with no file change to tell us.
-      if (hit && hit.sig === sig && (hit.summary.status !== 'running' || t - e.lastWrite < RUNNING_MS)) return named(hit.summary, names);
+      if (hit && hit.sig === sig && sameBotName(e, hit.summary) && (hit.summary.status !== 'running' || t - e.lastWrite < RUNNING_MS)) return named(hit.summary, names);
       const summary = quickSummary(e, store, t);
       quick.set(e.id, { sig, summary });
       return named(summary, names);
@@ -69,7 +71,7 @@ export function createIndex({ roots, extraRoots = [], hostName = () => undefined
     if (!entry) throw fail('ARI_UNKNOWN_SESSION', 'Unknown session');
     const sig = signature(entry);
     const hit = opened.get(id);
-    if (hit && hit.sig === sig) {
+    if (hit && hit.sig === sig && sameBotName(entry, hit.value.summary)) {
       opened.delete(id);
       opened.set(id, hit);
       return withName(hit.value);
