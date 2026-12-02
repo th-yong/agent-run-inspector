@@ -1,6 +1,7 @@
 // Every user-visible string in the web UI lives here (English only).
 export const S = {
   appName: 'Run Inspector',
+  skip: 'Skip to main content',
   theme: { toggle: 'Switch light / dark', toDark: 'Switch to dark theme', toLight: 'Switch to light theme' },
   live: { connected: 'Live · 127.0.0.1', connecting: 'Connecting…', reconnecting: 'Disconnected · reconnecting…', retry: 'Reconnect' },
   home: {
@@ -26,6 +27,7 @@ export const S = {
   },
   calls: { // bot-to-bot messages (Orca) on Home's live flow and event stream, and on a run's timeline
     kind: { handoff: 'handoff', question: 'question', status: 'status', reply: 'reply' },
+    legend: 'Messages between bots: handoff solid, question dashed, status dotted. The arrows come next; arrow keys move between them, Enter opens one.',
     replies: (paired, all) => `↩ reply ${paired}/${all}`,
     more: (n) => `+${n} more`, fewer: 'Show fewer',
     aria: (from, to, what) => `${from} to ${to}: ${what}`,

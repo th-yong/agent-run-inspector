@@ -97,3 +97,12 @@ test('call graph: a reply pairs with its request across sessions and is no edge;
   assert.equal(req.answer.request, req);
   assert.deepEqual([g.paired, g.replies], [1, 2]);
 });
+
+test('arc geometry: bulge grows with card distance (16px next door, the margin for the farthest); ends on one card 8px apart', async () => {
+  const { bulgeOf, spreadOf } = await import('../web/bot-calls.js');
+  assert.equal(bulgeOf(1, 4), 16);
+  assert.equal(bulgeOf(4, 4), 42);
+  assert.ok(bulgeOf(2, 4) > 16 && bulgeOf(2, 4) < bulgeOf(3, 4));
+  assert.deepEqual(spreadOf(4, 80), [0, -8, 8, -16]);
+  assert.ok(spreadOf(12, 40).every((o) => Math.abs(o) <= 14)); // never past the card
+});

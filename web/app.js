@@ -346,6 +346,9 @@ if (state.mini) {
     const row = e.target.closest('.sess');
     if (row) select(row.dataset.id);
   });
+  // first stop for the keyboard: straight to the main view (Home's live flow is a few Tabs on)
+  $('skip').textContent = S.skip;
+  $('skip').addEventListener('click', (e) => { e.preventDefault(); $('main').focus(); });
   $('themeBtn').addEventListener('click', () => {
     state = { ...state, theme: effectiveTheme() === 'dark' ? 'light' : 'dark' };
     writeUrl(false);

@@ -268,7 +268,7 @@ function createStream() {
     b.classList.add('h-ev-mail');
     const what = el('span', 'h-ev-what h-ev-msg');
     const subject = m.type === 'reply' && m.request ? S.calls.re(m.request.subject) : m.subject;
-    what.append(el('span', `bc-kchip k-${m.type}`, S.calls.kind[m.type]), el('span', 'h-ev-from', `← ${m.from}`), el('span', 'h-ev-subj', subject));
+    what.append(el('span', 'h-ev-from', `← ${m.from}`), el('span', 'h-ev-subj', subject)); // the kind is the glyph before the name
     what.title = `← ${m.from} · ${S.calls.kind[m.type]} · ${subject}`;
     // a request has no duration: its text takes that column too (the stream is narrow)
     let end = null;
@@ -277,7 +277,10 @@ function createStream() {
       end = el('span', 'h-ev-d h-ev-req', S.calls.toRequest);
       end.dataset.req = `mail:${m.request.id}`;
     } else end = el('span', 'h-ev-d', S.calls.noRequest);
-    b.append(el('span', 'h-ev-t num', clockOf(e.start)), el('span', `h-ev-i bc-glyph k-${m.type}`, GLYPH[m.type]), who, what, ...(end ? [end] : []));
+    const glyph = el('span', `h-ev-i bc-glyph k-${m.type}`, GLYPH[m.type]);
+    glyph.title = S.calls.kind[m.type];
+    glyph.setAttribute('aria-label', S.calls.kind[m.type]);
+    b.append(el('span', 'h-ev-t num', clockOf(e.start)), glyph, who, what, ...(end ? [end] : []));
     return b;
   }
   // "↑ request": bring the request's row into view and light it for a moment

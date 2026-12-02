@@ -652,7 +652,7 @@ body.mini { height: auto; background: var(--bg); }
   .h-stream { max-height: 360px; }
 }
 @container main (max-width: 760px) {
-  .h-lane, .h-lane.with-items { grid-template-columns: 1fr; row-gap: 8px; }
+  .h-lane, .h-lane.with-items, .h-lanes.bc-room .h-lane, .h-lanes.bc-room .h-lane.with-items { grid-template-columns: 1fr; row-gap: 8px; }
   .h-lane-col { padding-left: 28px; }
   .h-lane-wires { display: none; }
 }
@@ -691,7 +691,11 @@ body.mini { height: auto; background: var(--bg); }
 /* Bot-to-bot messages (web/bot-calls.js): arcs left of the bot cards, a chip for a bot with no card, a popover,
    rows in the event stream. Kind = colour + line shape + chip border, never colour alone. */
 .k-handoff { --k: var(--call-handoff); } .k-question { --k: var(--call-question); } .k-status { --k: var(--call-status); } .k-reply { --k: var(--call-reply); }
-.h-lanes.bc-room { padding-left: 48px; }
+/* the arcs' margin: 30px here plus the flow's own 18px padding. Its room comes out of the columns' minimums (names end in
+   "…"), so a narrow flow (1440px with the event stream beside it) still fits; wide screens look as before */
+.h-lanes.bc-room { padding-left: 30px; }
+.h-lanes.bc-room .h-lane { grid-template-columns: minmax(160px, 300px) minmax(140px, 300px) minmax(140px, 300px); }
+.h-lanes.bc-room .h-lane.with-items { grid-template-columns: minmax(160px, 300px) minmax(140px, 320px) minmax(100px, 260px) minmax(100px, 260px); column-gap: 40px; }
 .bc-svg { position: absolute; inset: 0; overflow: visible; pointer-events: none; z-index: 2; }
 .bc-edge { pointer-events: none; outline: none; transition: opacity .12s; }
 .bc-line { fill: none; stroke: var(--k); stroke-width: 2; }
@@ -746,3 +750,9 @@ body.mini { height: auto; background: var(--bg); }
 .mark.mail::after { border-top-color: var(--k); }
 @media (prefers-reduced-motion: reduce) { .bc-edge, .bc-chip { transition: none; } }
 .bc-chips.all { flex-wrap: wrap-reverse; }
+
+/* "Skip to main content": the page's first Tab stop, shown only while focused */
+.skip { position: absolute; left: 8px; top: -40px; z-index: 100; padding: 6px 10px; border-radius: 8px; background: var(--panel); color: var(--accent); border: 1px solid var(--accent); text-decoration: none; }
+.skip:focus { top: 8px; }
+.main:focus { outline: none; }
+.bc-legend:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }

@@ -71,11 +71,21 @@ export function callGraph(sessions) {
 /** "Lead → Planner · handoff 3 · status 1" */
 export const edgeTitle = (e) => `${e.from} → ${e.to} · ${KINDS.filter((k) => e.counts[k]).map((k) => `${S.calls.kind[k]} ${e.counts[k]}`).join(' · ')}`;
 
-/** Geometry of one arc between two card left edges (x, y1) → (x, y2): a cubic whose bulge grows with the
- *  distance (at most the 48px margin), its vertex for the badge. */
-export function arcOf(x, y1, y2, off = 0) {
-  const w = 12 + 32 * Math.min(1, Math.abs(y2 - y1) / 700) + Math.max(0, off) * 2; // the second way bulges 6px further
-  return { d: `M${x} ${(y1 + off).toFixed(1)} C${(x - w).toFixed(1)} ${(y1 + off).toFixed(1)} ${(x - w).toFixed(1)} ${(y2 + off).toFixed(1)} ${x - 2} ${(y2 + off).toFixed(1)}`, vx: x - w * 0.75, vy: (y1 + y2) / 2 + off * 4 };
+const MIN_W = 16; const MAX_W = 42; // an arc's bulge: next-door cards, the farthest pair in the section
+const SPREAD = 8; // ends meeting one card, this far apart
+
+/** Geometry of one arc between two card left edges (x, y1) → (x, y2), bulging `w` px to the left; its vertex for the badge. */
+export function arcOf(x, y1, y2, w) {
+  return { d: `M${x} ${y1.toFixed(1)} C${(x - w).toFixed(1)} ${y1.toFixed(1)} ${(x - w).toFixed(1)} ${y2.toFixed(1)} ${x - 2} ${y2.toFixed(1)}`, vx: x - w * 0.75, vy: (y1 + y2) / 2 };
+}
+
+/** Bulge by how many cards apart the two are (1 = next door) out of the section's farthest pair. */
+export const bulgeOf = (dist, maxDist) => (maxDist <= 1 ? MIN_W : MIN_W + ((MAX_W - MIN_W) * (dist - 1)) / (maxDist - 1));
+
+/** Offsets for n ends on one card, centre first, alternating: 0, -8, 8, -16, 16 …, never past the card (h). */
+export function spreadOf(n, h) {
+  const lim = Math.max(0, h / 2 - 6);
+  return Array.from({ length: n }, (_, i) => Math.max(-lim, Math.min(lim, (i % 2 ? -1 : 1) * Math.ceil(i / 2) * SPREAD)));
 }
 
 function legendMark(kind) {
@@ -100,6 +110,8 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
   svg.append(defs);
   const layer = el('div', 'bc-layer'); // chips and the popover
   const legend = el('span', 'bc-legend');
+  legend.tabIndex = 0; // a keyboard stop just before the arcs (they follow it in the page order)
+  legend.setAttribute('aria-label', S.calls.legend);
   const lgReply = el('span', 'bc-lg-reply');
   const more = el('button', 'bc-more');
   more.type = 'button';
@@ -115,14 +127,19 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
   const chips = new Map(); // `${sid}\0${key}` -> button
   const chipBoxes = new Map(); // sid -> chip row on that card
   let popKey = null; let popFrom = null; let hover = null;
+  let rove = null; // the arc that holds the one Tab stop
+  let hoverBot = null; // a card under the pointer (or focused): its arcs in Earlier today show
+  const botAt = (t) => { const sid = t?.closest?.('.h-lane')?.dataset.lane; const s = sid && sessionsById.get(sid); return s?.bot ? s.botName ?? s.bot : null; };
+  const onOver = (e) => { const b = botAt(e.target); if (b !== hoverBot) { hoverBot = b; draw(); } };
+  for (const b of boxes) { b.addEventListener('pointerover', onOver); b.addEventListener('focusin', onOver); b.addEventListener('pointerleave', () => { if (hoverBot) { hoverBot = null; draw(); } }); }
 
   more.addEventListener('click', () => { all = !all; draw(); });
 
   function setOn(v) {
     if (v === on) return;
     on = v;
-    for (const b of boxes) b.classList.toggle('bc-room', v); // the 48px margin, only with calls
-    if (v) { flow.append(svg, layer); head.append(legend); } else { svg.remove(); layer.remove(); legend.remove(); closePop(); }
+    for (const b of boxes) b.classList.toggle('bc-room', v); // the arcs' margin, only with calls
+    if (v) { head.append(legend); head.after(svg, layer); } else { svg.remove(); layer.remove(); legend.remove(); closePop(); }
   }
 
   function focusEdge(key) {
@@ -190,14 +207,27 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
   function arcFor(e) {
     let a = arcs.get(e.key);
     if (!a) {
-      const g = svgEl('g', { class: 'bc-edge', tabindex: 0, role: 'button' });
+      const g = svgEl('g', { class: 'bc-edge', tabindex: -1, role: 'button' });
+      g.dataset.key = e.key;
       const hit = svgEl('path', { class: 'bc-hit' });
       const line = svgEl('path', { class: 'bc-line' });
       const badge = svgEl('g', { class: 'bc-badge' });
       badge.append(svgEl('rect', { width: 26, height: 16, rx: 8 }), svgEl('text', { x: 13, y: 11.5, 'text-anchor': 'middle' }));
       g.append(hit, line, badge);
       g.addEventListener('click', (ev) => openFrom(e.key, g, ev));
-      g.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openFrom(e.key, g); } });
+      g.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openFrom(e.key, g); return; }
+        // one Tab stop for all arcs; the arrows move between them (in the order they are drawn, top to bottom)
+        const list = [...svg.querySelectorAll('.bc-edge')].filter((x) => x.style.display !== 'none');
+        const i = list.indexOf(g);
+        const to = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1, ArrowLeft: i - 1, Home: 0, End: list.length - 1 }[ev.key];
+        if (to === undefined || !list.length) return;
+        ev.preventDefault();
+        const next = list[(to + list.length) % list.length];
+        rove = next.dataset.key;
+        for (const x of list) x.setAttribute('tabindex', x === next ? '0' : '-1');
+        next.focus();
+      });
       g.addEventListener('pointerenter', () => focusEdge(e.key));
       g.addEventListener('pointerleave', () => focusEdge(null));
       g.addEventListener('focus', () => focusEdge(e.key));
@@ -227,15 +257,20 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
   }
 
   // the card a bot is drawn as: its first lane on screen (live before earlier today)
+  // sec: 0 the running section, 1 earlier today; i: its place in that section
   function cards() {
     const out = new Map();
-    for (const b of boxes) for (const lane of b.children) {
-      const sid = lane.dataset?.lane;
-      const s = sid ? sessionsById.get(sid) : null;
-      if (!s?.bot) continue;
-      const name = s.botName ?? s.bot;
-      if (!out.has(name)) out.set(name, { sid, el: cardOf(sid) });
-    }
+    boxes.forEach((b, sec) => {
+      let i = 0;
+      for (const lane of b.children) {
+        const sid = lane.dataset?.lane;
+        const s = sid ? sessionsById.get(sid) : null;
+        i += 1;
+        if (!s?.bot) continue;
+        const name = s.botName ?? s.bot;
+        if (!out.has(name)) out.set(name, { sid, el: cardOf(sid), sec, i });
+      }
+    });
     return out;
   }
 
@@ -252,32 +287,56 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
     const at = cards();
     const fr = flow.getBoundingClientRect();
     const box = (n) => { const r = n.getBoundingClientRect(); return { x: r.left - fr.left, y: r.top - fr.top, r: r.right - fr.left, h: r.height }; };
-    const drawn = graph.edges.filter((e) => at.get(e.from)?.el && at.get(e.to)?.el);
-    const shown = all ? drawn : drawn.slice(0, MAX_EDGES);
-    const keys = new Set(graph.edges.map((e) => e.key));
+    // an arc only between cards of one section; across sections (or no card) it is a chip on the receiver
+    const arcable = (e) => at.get(e.from)?.el && at.get(e.to)?.el && at.get(e.from).sec === at.get(e.to).sec;
+    const drawn = graph.edges.filter(arcable);
+    const listed = all ? drawn : drawn.slice(0, MAX_EDGES);
+    // Earlier today's arcs wait for a card under the pointer, or a chosen arc
+    const shown = listed.filter((e) => at.get(e.from).sec === 0 || all || e.key === popKey || hoverBot === e.from || hoverBot === e.to);
     const keepArc = new Set(); const keepChip = new Set();
     svg.setAttribute('width', String(flow.clientWidth));
     svg.setAttribute('height', String(flow.clientHeight));
-    for (const e of shown) {
+    const maxDist = Math.max(1, ...shown.map((e) => Math.abs(at.get(e.from).i - at.get(e.to).i)));
+    // every end on a card gets its own slot, ordered by where the other card is, so arcs do not cross on it
+    const ends = new Map(); // bot -> [{ e, other }]
+    for (const e of shown) for (const [me, other] of [[e.from, e.to], [e.to, e.from]]) {
+      if (!ends.has(me)) ends.set(me, []);
+      ends.get(me).push({ e, other: at.get(other).i });
+    }
+    const slot = new Map(); // `${bot}\0${key}` -> y offset
+    for (const [bot, list] of ends) {
+      list.sort((p, q) => p.other - q.other);
+      const offs = spreadOf(list.length, box(at.get(bot).el).h).sort((p, q) => p - q);
+      list.forEach((x, i) => slot.set(`${bot}\u0000${x.e.key}`, offs[i]));
+    }
+    const badges = []; // placed badge boxes
+    const overlaps = (x, y) => badges.some((b) => Math.abs(b.x - x) < 28 && Math.abs(b.y - y) < 18);
+    for (const e of [...shown].sort((p, q) => Math.abs(at.get(p.from).i - at.get(p.to).i) - Math.abs(at.get(q.from).i - at.get(q.to).i))) {
       const a = box(at.get(e.from).el); const b = box(at.get(e.to).el);
-      const both = keys.has(`${e.to}\u0000${e.from}`); // two ways between the same pair: 6px apart
-      const off = both ? (e.from < e.to ? -3 : 3) : 0;
-      const { d, vx, vy } = arcOf(Math.round(Math.min(a.x, b.x)), a.y + a.h / 2, b.y + b.h / 2, off); // its badge 24px from the other's
+      const w = bulgeOf(Math.abs(at.get(e.from).i - at.get(e.to).i), maxDist);
+      const x0 = Math.round(Math.min(a.x, b.x));
+      const { d, vx, vy } = arcOf(x0, a.y + a.h / 2 + slot.get(`${e.from}\u0000${e.key}`), b.y + b.h / 2 + slot.get(`${e.to}\u0000${e.key}`), w);
       const arc = arcFor(e);
       arc.g.setAttribute('class', `bc-edge k-${e.kind}${arc.g.classList.contains('on') ? ' on' : ''}`);
       arc.g.setAttribute('aria-label', S.calls.aria(e.from, e.to, edgeTitle(e).split(' · ').slice(1).join(', ')));
       arc.hit.setAttribute('d', d);
       arc.line.setAttribute('d', d);
       arc.line.setAttribute('marker-end', `url(#bc-tip-${e.kind})`);
-      arc.badge.style.display = e.msgs.length > 1 ? '' : 'none';
-      arc.badge.setAttribute('transform', `translate(${(vx - 13).toFixed(1)} ${(vy - 8).toFixed(1)})`);
+      // a badge that would cover another moves out, toward the outer arcs; with no room left it shows no number (the popover has it)
+      let bx = vx;
+      while (overlaps(bx, vy) && bx - 14 >= x0 - 46 + 13) bx -= 14; // the margin is 48px, the panel edge 2px further
+      const fits = e.msgs.length > 1 && !overlaps(bx, vy);
+      arc.badge.style.display = fits ? '' : 'none';
+      if (fits) badges.push({ x: bx, y: vy });
+      arc.badge.setAttribute('transform', `translate(${(bx - 13).toFixed(1)} ${(vy - 8).toFixed(1)})`);
       arc.badge.lastChild.textContent = `×${e.msgs.length}`;
+      arc.top = Math.min(a.y, b.y);
       keepArc.add(e.key);
     }
     // a sender with no card on screen: a chip on the receiving card's top right
     const rows = new Map();
     for (const e of graph.edges) {
-      if (at.get(e.from)?.el || !at.get(e.to)?.el) continue;
+      if (arcable(e) || !at.get(e.to)?.el) continue;
       const to = at.get(e.to);
       if (!rows.has(to.sid)) rows.set(to.sid, []);
       rows.get(to.sid).push(chipFor(to.sid, e));
@@ -305,6 +364,11 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
     }
     for (const [sid, row] of chipBoxes) if (!rows.has(sid)) { row.remove(); chipBoxes.delete(sid); }
     for (const [k, a] of arcs) if (!keepArc.has(k)) { a.g.remove(); arcs.delete(k); }
+    // page order top to bottom (the arrow keys follow it); moved only when it changed, so focus stays
+    const order = [...arcs.values()].sort((p, q) => p.top - q.top || (p.g.dataset.key < q.g.dataset.key ? -1 : 1));
+    if (order.some((a, i) => svg.children[i + 1] !== a.g)) svg.append(...order.map((a) => a.g)); // children[0] is <defs>
+    if (!arcs.has(rove)) rove = order[0]?.g.dataset.key ?? null;
+    for (const a of order) a.g.setAttribute('tabindex', a.g.dataset.key === rove ? '0' : '-1');
     for (const [k, c] of chips) if (!keepChip.has(k)) { c.remove(); chips.delete(k); }
     lgReply.textContent = graph.replies ? S.calls.replies(graph.paired, graph.replies) : '';
     lgReply.hidden = !graph.replies;
@@ -312,7 +376,11 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
     more.textContent = all ? S.calls.fewer : S.calls.more(drawn.length - MAX_EDGES);
   }
 
-  const destroy = () => { document.removeEventListener('keydown', onKey, true); document.removeEventListener('pointerdown', onDown, true); };
+  const destroy = () => {
+    document.removeEventListener('keydown', onKey, true);
+    document.removeEventListener('pointerdown', onDown, true);
+    for (const b of boxes) { b.removeEventListener('pointerover', onOver); b.removeEventListener('focusin', onOver); }
+  };
   return { update, draw, destroy, graph: () => graph };
 }
 
