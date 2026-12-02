@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Home: the event stream's columns line up again. The name column is as wide as the widest name in the stream (at most 9rem) instead of a fixed 9rem for bots, so a short bot name ("QA", "Dev") leaves the command about 140px instead of "$ ca…", and a bot's row and a normal row start their command and "Model" at the same place. In light mode the small bot mark is a darker gold (about 4:1).
+- Home: the event stream's columns line up again. The name column is as wide as the widest name in the stream (at most 6rem) instead of a fixed 9rem for bots, so a short bot name ("QA", "Dev") leaves the command about 140px instead of "$ ca…", and a bot's row and a normal row start their command and "Model" at the same place. A run named by a bare hex id shows its first 8 characters (the whole id on hover), so it no longer squeezes every row. In light mode the small bot mark is a darker gold (about 4:1).
 
 ## [0.16.4] - 2026-12-02
 

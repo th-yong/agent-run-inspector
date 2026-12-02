@@ -246,7 +246,7 @@ function createStream() {
       m.append(iconNode({ type: 'cat', key: 'bot' }));
       who.append(m);
     }
-    who.append(e.who);
+    who.append(/^[0-9a-f]{16,}$/i.test(e.who) ? e.who.slice(0, 8) : e.who); // a bare hex id: its head is enough; title has it all
     const label = e.kind === 'llm' ? S.home.model : toolLabel(e);
     const what = el('span', 'h-ev-what', label);
     what.title = label;

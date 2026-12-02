@@ -542,7 +542,7 @@ body.mini { height: auto; background: var(--bg); }
 .h-ev-track:not(.looping) .h-ev-copy + .h-ev-wrap, .h-ev-track:not(.looping) .h-ev-copy ~ .h-ev-copy, .h-ev-track:not(.looping) .h-ev-wrap { display: none; }
 .h-ev-wrap { padding: 10px 14px; font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--faint); text-align: center; border-bottom: 1px dashed var(--line); }
 .h-ev-none[hidden] { display: none; }
-/* one grid per copy, rows on its subgrid: the who column is as wide as the stream's widest name (9rem at most), so every row's
+/* one grid per copy, rows on its subgrid: the who column is as wide as the stream's widest name (6rem at most), so every row's
    command starts at the same x and gets the rest. The first track is the time's 58px plus the row's 14px padding, which a
    subgrid takes from its edge tracks */
 .h-ev-copy { display: grid; grid-template-columns: 72px 16px minmax(0, max-content) minmax(0, 1fr) auto; column-gap: 7px; }
@@ -553,7 +553,7 @@ body.mini { height: auto; background: var(--bg); }
 .h-ev-t { color: var(--faint); font-size: 11px; }
 .h-ev-i { display: inline-grid; place-items: center; }
 .h-ev-i svg { width: 13px; height: 13px; }
-.h-ev-who { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 9rem; color: var(--llm); }
+.h-ev-who { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 6rem; color: var(--llm); }
 .h-ev-who.root { color: var(--run); }
 .h-ev-who.bot { color: var(--bot); }
 .h-ev-bot { margin-right: 3px; color: var(--bot-mark); }
