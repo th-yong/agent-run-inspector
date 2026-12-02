@@ -57,7 +57,7 @@ export function filterSessions(sessions, { source = 'all', period = 'all', query
     if (host !== 'all' && (s.host ?? 'local') !== host) return false;
     if (only && !only.has(s.id)) return false;
     if (s.status !== 'running' && since && touched(s) < since) return false;
-    if (q && !`${s.title ?? ''}\n${s.project ?? ''}`.toLowerCase().includes(q)) return false;
+    if (q && !`${s.title ?? ''}\n${s.botName ?? ''}\n${s.project ?? ''}`.toLowerCase().includes(q)) return false;
     return true;
   });
 }
@@ -125,7 +125,7 @@ export function sessionRow(s, { selected = false, now = Date.now(), group = null
   badge.title = S.sourceTip(S.source[s.source] ?? s.source);
   t.append(badge);
   if (s.bot) { const b = el('span', 'badge bot', S.list.bot); b.title = S.list.botTip(s.bot); t.append(b); }
-  t.append(el('span', 'name', s.title || s.bot || S.list.untitled));
+  t.append(el('span', 'name', s.title || s.botName || s.bot || S.list.untitled));
   if (group) t.append(el('span', 'grp-tag', group));
   if (s.status === 'running') {
     const dot = el('span', s.background ? 'dot pulse bg' : 'dot pulse');
@@ -140,7 +140,9 @@ export function sessionRow(s, { selected = false, now = Date.now(), group = null
     for (const slug of slugs) box.append(iconEl(slug));
     m.append(box);
   }
-  if (s.project) m.append(el('span', 'proj', s.project));
+  // a bot run with its own topic title still says which bot it is: "<bot name> · <folder>"
+  const proj = s.title && s.botName ? `${s.botName} · ${s.project || s.bot}` : s.project;
+  if (proj) { const p = el('span', proj === s.project ? 'proj' : 'proj bot-proj', proj); p.title = proj; m.append(p); }
   m.append(el('span', 'num', fmtStart(s.start, now)));
   if (s.start && s.end) m.append(el('span', 'num', fmtDuration(s.end - s.start)));
   m.append(el('span', '', S.list.agents(s.agentCount ?? 0)));

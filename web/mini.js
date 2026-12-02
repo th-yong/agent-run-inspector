@@ -71,7 +71,7 @@ export function miniCard(s, now = Date.now()) {
   const head = el('div', 'mini-head');
   const slug = providerSlugs(s.models)[0];
   head.append(slug ? iconEl(slug) : el('span', `badge ${s.source === 'codex' ? 'cx' : 'cc'}`, S.sourceBadge[s.source] ?? '?'));
-  head.append(el('span', 'mini-title', s.title || s.bot || S.list.untitled), el('span', 'mini-ago num', fmtAgo(now - s.lastWrite)));
+  head.append(el('span', 'mini-title', s.title || s.botName || s.bot || S.list.untitled), el('span', 'mini-ago num', fmtAgo(now - s.lastWrite)));
   const t = s.totals ?? {};
   const tokens = (t.input ?? 0) + (t.output ?? 0) + (t.cacheRead ?? 0);
   const meta = el('div', 'mini-meta');

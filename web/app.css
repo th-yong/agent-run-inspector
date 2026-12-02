@@ -114,6 +114,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .provs { display: inline-flex; align-items: center; gap: 4px; }
 .pi { width: 12px; height: 12px; fill: light-dark(var(--il), var(--id)); flex: none; }
 .sess .proj { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 12em; }
+.sess .proj.bot-proj { max-width: 18em; } /* bot name · folder */
 .sess .t .dot { margin-left: auto; }
 /* An Orca bot's scheduled runs (Look around, Tidy-up): quieter, back to full on hover, focus or selection */
 .sess.routine:not([aria-current]):not(:hover):not(:focus-visible) { opacity: 0.55; }
