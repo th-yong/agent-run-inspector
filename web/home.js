@@ -525,6 +525,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
     c.el.dataset.aid = workers[0] ?? '';
     c.el.dataset.uid = it.uid;
     c.dot.className = `h-st st-${it.status}`;
+    c.el.classList.toggle('run', it.status === 'working'); // in progress: lit like a running worker
     c.nm.textContent = `${it.number != null ? `#${it.number} ` : ''}${it.title}`;
     c.now.textContent = S.home.item(S.activity.status[it.status] ?? it.status, it.agents.length, it.prs);
     return c;
@@ -642,7 +643,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
       const from = (a) => (a.from && a.from !== l.model.root?.id ? (l.items.get(a.from) ?? l.chips.get(a.from))?.el : l.rootBtn) ?? l.rootBtn;
       for (const it of l.model.items) {
         const c = l.items.get(it.id);
-        if (c) paths.push({ id: it.id, a: at(l.rootBtn, 'r'), b: at(c.el, 'l'), run: l.model.nodes.some((a) => a.from === it.id && a.status === 'running') });
+        if (c) paths.push({ id: it.id, a: at(l.rootBtn, 'r'), b: at(c.el, 'l'), run: it.status === 'working' || l.model.nodes.some((a) => a.from === it.id && a.status === 'running') });
       }
       for (const a of l.model.nodes) {
         const c = l.chips.get(a.id);
