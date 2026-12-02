@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.3] - 2026-12-02
+
+### Changed
+
+- Home: in the event stream a bot's row has a small robot mark before its name, so it no longer tells bots apart by colour alone; screen readers read it as "Bot". The command column shows the full command on hover.
+
 ## [0.16.2] - 2026-12-02
 
 ### Changed
@@ -400,7 +406,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.2...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.3...HEAD
+[0.16.3]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.2...v0.16.3
 [0.16.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.1...v0.16.2
 [0.16.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.15.0...v0.16.0
