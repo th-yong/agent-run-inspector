@@ -114,7 +114,10 @@ body.resizing { cursor: col-resize; user-select: none; }
 .provs { display: inline-flex; align-items: center; gap: 4px; }
 .pi { width: 12px; height: 12px; fill: light-dark(var(--il), var(--id)); flex: none; }
 .sess .proj { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 12em; }
-.sess .proj.bot-proj { max-width: 18em; } /* bot name · folder */
+/* a titled bot run's "bot name · folder": one meta line; this part gives way (ellipsis), the rest keeps its size */
+.sess .m:has(.bot-proj) { flex-wrap: nowrap; overflow: hidden; }
+.sess .m:has(.bot-proj) > * { flex: none; }
+.sess .m > .proj.bot-proj { flex: 0 1 auto; min-width: 0; max-width: none; }
 .sess .t .dot { margin-left: auto; }
 /* An Orca bot's scheduled runs (Look around, Tidy-up): quieter, back to full on hover, focus or selection */
 .sess.routine:not([aria-current]):not(:hover):not(:focus-visible) { opacity: 0.55; }
@@ -612,6 +615,7 @@ body.mini { height: auto; background: var(--bg); }
 .h-node.root .h-orb .prov .pi { width: 16px; height: 16px; }
 .h-node.root .h-orb::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 1.5px dashed color-mix(in srgb, var(--c) 75%, transparent); animation: spin 12s linear infinite; }
 .h-node.root .h-nm { font-size: 14px; }
+.h-nm-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* a long bot name */
 .h-node.agent.off { border-color: var(--line); box-shadow: none; opacity: .62; padding: 5px 10px; gap: 8px; }
 .h-node.agent.off .h-nd-t { flex-direction: row; align-items: baseline; gap: 8px; min-width: 0; flex: 1; }
 .h-node.agent.off .h-nm { flex: 1; min-width: 0; }

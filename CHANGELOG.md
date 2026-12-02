@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Session list: an Orca bot's run shows the bot's name from its `bot.json` instead of the folder name (`th-yong-3` → "TH-YONG 기획봇"); the folder stays in the grey line below. A bot run with its own topic title keeps it and shows "bot name · folder" below. No `bot.json`, or no name in it: the folder name, as before. The run header, the mini window and the search box use the name too.
+- Session list: an Orca bot's run shows the bot's name from its `bot.json` instead of the folder name (`th-yong-3` → "TH-YONG 기획봇"); the folder stays in the grey line below. A bot run with its own topic title keeps it and shows "bot name · folder" below. No `bot.json`, or no name in it: the folder name, as before. The run header, the mini window, the search box, Home (live flow, earlier today, event stream, hover cards) and the run graph's bot card use the name too; a long name ends in "…" on one line, and a titled bot row's meta line stays one line.
 
 ## [0.16.1] - 2026-12-02
 

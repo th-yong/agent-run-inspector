@@ -34,7 +34,7 @@ export function cardInfo(agent, calls, now, own = null) {
   const priced = llms.filter((c) => known(c.cost?.usd));
   const end = known(agent.end) ? agent.end : agent.status === 'running' ? now : null;
   // The root agent's own name can be a model id; the card says what it is and keeps the model beside it.
-  const name = agent.role === 'bot' ? S.graph.bot(agent.bot) : agent.role === 'orchestrator' && !agent.external ? S.graph.orchestrator : agent.name;
+  const name = agent.role === 'bot' ? S.graph.bot(agent.botName ?? agent.bot) : agent.role === 'orchestrator' && !agent.external ? S.graph.orchestrator : agent.name;
   return {
     name,
     model: model && model !== name ? model : null,

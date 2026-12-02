@@ -255,11 +255,12 @@ export function openEntry(entry, store, now) {
     meta = snap.session;
     // an Orca bot's own session: its root agent is the bot, not an orchestrator (see roles.js)
     const bot = botOf(meta.cwd);
+    const botName = botNameFor(entry, bot, meta.cwd);
     if (bot) {
       // waiting on its workers is the bot at work: Running, not Background (as in the list)
       for (const s of spans) {
         if (s.kind === 'session') delete s.background;
-        if (s.kind === 'agent' && (s.depth ?? 0) === 0 && !s.external) { s.bot = bot; delete s.background; }
+        if (s.kind === 'agent' && (s.depth ?? 0) === 0 && !s.external) { s.bot = bot; if (botName) s.botName = botName; delete s.background; }
       }
     }
   } else {
