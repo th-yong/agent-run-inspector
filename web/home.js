@@ -670,6 +670,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
     for (const a of model.nodes) {
       const c = chipFor(l, a, s.id);
       c.now.textContent = nowText(a, now);
+      c.now.title = c.now.textContent; // cut short in a narrow column
       c.el.classList.toggle('off', a.status !== 'running');
       c.el.classList.toggle('failed', a.status === 'error');
       cols[a.col - 1].push(c.el);

@@ -696,6 +696,9 @@ body.mini { height: auto; background: var(--bg); }
 .h-lanes.bc-room { padding-left: 30px; }
 .h-lanes.bc-room .h-lane { grid-template-columns: minmax(160px, 300px) minmax(140px, 300px) minmax(140px, 300px); }
 .h-lanes.bc-room .h-lane.with-items { grid-template-columns: minmax(160px, 300px) minmax(140px, 320px) minmax(100px, 260px) minmax(100px, 260px); column-gap: 40px; }
+/* ...and in a narrowed worker column the name stays (5rem at least); a finished worker's time gives way first (on hover in full) */
+.h-lanes.bc-room .h-node.agent.off .h-nm { min-width: 5rem; }
+.h-lanes.bc-room .h-node.agent.off .h-now { flex: 0 1 auto; min-width: 0; }
 .bc-svg { position: absolute; inset: 0; overflow: visible; pointer-events: none; z-index: 2; }
 .bc-edge { pointer-events: none; outline: none; transition: opacity .12s; }
 .bc-line { fill: none; stroke: var(--k); stroke-width: 2; }
