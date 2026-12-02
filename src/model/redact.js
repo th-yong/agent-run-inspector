@@ -67,7 +67,8 @@ export function createRedactor({ mode = 'off' } = {}) {
       case 'live': { // running sessions for the menu bar and Home: their recent calls are spans; strict hides item titles
         const one = (s) => ({ ...summary(s), ...(s.recent ? { recent: s.recent.map(span) } : {}),
           ...(s.agents ? { agents: s.agents.map(({ task, ...a }) => a) } : {}), // a task is a message body
-          ...(s.items && isStrict() ? { items: s.items.map((i) => ({ ...i, title: MSG.hidden })) } : {}) });
+          ...(s.items && isStrict() ? { items: s.items.map((i) => ({ ...i, title: MSG.hidden })) } : {}),
+          ...(s.mail ? { mail: s.mail.map(hideMail) } : {}) });
         return { ...body, sessions: body.sessions.map(one), ...(body.today ? { today: body.today.map(one) } : {}) };
       }
       case 'session':
@@ -76,6 +77,7 @@ export function createRedactor({ mode = 'off' } = {}) {
           summary: summary(body.summary),
           spans: body.spans.map(span),
           markers: body.markers.map((m) => (m && typeof m === 'object' ? hideMarker(m) : m)),
+          ...(body.mail ? { mail: body.mail.map(hideMail) } : {}),
         };
       case 'detail':
         return {
@@ -120,6 +122,9 @@ export function createRedactor({ mode = 'off' } = {}) {
 }
 
 // Markers are small timeline points; drop any free text they carry.
+// a bot message's subject is message text; who sent it and its kind stay
+const hideMail = (m) => ({ ...m, subject: MSG.hidden });
+
 function hideMarker(m) {
   const out = { ...m };
   for (const k of ['text', 'message', 'title', 'summary', 'content']) if (k in out) delete out[k];

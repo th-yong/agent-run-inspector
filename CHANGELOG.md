@@ -6,6 +6,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-02
+
+### Added
+
+- Home: messages between Orca bots on the live flow. When bots sent each other a handoff, question or status (`orca orchestration send`), an arrow joins their cards in a margin left of them (left edge to left edge, so it never meets the item and worker wires): one per sender and receiver, with "×N" for more than one; solid line for a handoff, dashed for a question, dotted for a status, in both themes. Arrows join cards of one section only: the running ones always, Earlier today's while a card there is under the pointer; a message across sections, or from a bot with no card on screen, is a chip on the receiving card ("← Lead ×3", the busiest one, the rest behind "+N"). An arrow bulges further the farther apart its cards are, the ends on one card are 8px apart, and a badge that would cover another moves out or shows no number. Click an arrow or its badge for the messages, each request with "↩ <bot> replied hh:mm" or "No reply"; Esc or a click outside closes it, and a row opens the receiving run. The legend sits on the live flow's title row, with how many replies were paired with their request ("↩ reply 6/6") and "+N more" past 12 arrows. The margin comes out of the columns' minimum widths, so the flow still fits at 1280px and 1440px. With no bot messages nothing changes: no margin, legend or arrows.
+- Keyboard: "Skip to main content" is the page's first Tab stop; on Home the live flow's legend and then the arrows follow (Tab 3 times from a fresh page to the first arrow), one Tab stop for all arrows with the arrow keys moving between them, Enter opening one.
+- Home: each bot message is a row in the event stream: the receiving bot, the kind's glyph (⇢ handoff, ? question, · status, ↩ reply), "← sender" and the subject; a reply reads "re: <request subject>" and its "↑ request" scrolls to the request's row and lights it for 1.5 seconds ("No request" when the request is not on screen). A run's timeline marks each message its bot received ("← Lead · handoff · subject" on hover).
+- Messages are read from the receiving bot's own session only: Orca's header (`──── From: … (handoff|question|status) ────`, `Subject:`) with its `[Payload: …]` (`botRequest.from`, or `botAnswer.from` and `requestId` for a reply). Orca's own mail (`From: ORCA:ITEMS`), quoted headers, tool output and broken payloads are skipped; a message seen twice (mid-turn and again as a prompt) counts once. A bot renamed since shows under the name it had then. `--redact` hides the subjects.
+
 ## [0.16.6] - 2026-12-02
 
 ### Fixed
@@ -424,7 +433,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.6...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.6...v0.17.0
 [0.16.6]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.5...v0.16.6
 [0.16.5]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.4...v0.16.5
 [0.16.4]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.3...v0.16.4

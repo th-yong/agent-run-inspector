@@ -6,6 +6,7 @@ import { fmtDuration, fmtTokens, fmtUsd } from './format.js';
 import { providerTile, iconNode, callIcon, toolLabel } from './card.js';
 import { nowOf } from './mini.js';
 import { eventRow, when } from './activity.js';
+import { createBotCalls } from './bot-calls.js';
 
 const LIVE_MS = 3000;
 const SYS_MS = 2000;
@@ -19,6 +20,8 @@ const TIP_FRESH_MS = 15_000; // a run's items, fetched for the card, are reused 
 const EVENTS = 40; // rows in the event stream
 const SCROLL_PX_S = 18; // how fast the event stream scrolls
 const SVG = 'http://www.w3.org/2000/svg';
+const HL_MS = 1500; // a reply's request, highlighted after "↑ request"
+const GLYPH = { handoff: '⇢', question: '?', status: '·', reply: '↩' };
 const reduceMotion = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 function el(tag, cls, text) {
@@ -234,6 +237,7 @@ function createStream() {
     b.dataset.sid = e.sid;
     b.dataset.aid = e.agentId;
     b.dataset.eid = e.id;
+    b.dataset.t = String(e.start);
     const ico = el('span', 'h-ev-i');
     ico.append(iconNode(callIcon(e)));
     const who = el('span', `h-ev-who ${e.role}`);
@@ -247,6 +251,7 @@ function createStream() {
       who.append(m);
     }
     who.append(/^[0-9a-f]{16,}$/i.test(e.who) ? e.who.slice(0, 8) : e.who); // a bare hex id: its head is enough; title has it all
+    if (e.mail) return mailRow(b, e, who);
     const label = e.kind === 'llm' ? S.home.model : toolLabel(e);
     const what = el('span', 'h-ev-what', label);
     what.title = label;
@@ -257,7 +262,40 @@ function createStream() {
     b.append(t, ico, who, what, el('span', 'h-ev-d num'));
     return b;
   }
+  // a message a bot received: [kind] ← sender  subject; a reply links to its request's row
+  function mailRow(b, e, who) {
+    const m = e.mail;
+    b.classList.add('h-ev-mail');
+    const what = el('span', 'h-ev-what h-ev-msg');
+    const subject = m.type === 'reply' && m.request ? S.calls.re(m.request.subject) : m.subject;
+    what.append(el('span', 'h-ev-from', `← ${m.from}`), el('span', 'h-ev-subj', subject)); // the kind is the glyph before the name
+    what.title = `← ${m.from} · ${S.calls.kind[m.type]} · ${subject}`;
+    // a request has no duration: its text takes that column too (the stream is narrow)
+    let end = null;
+    if (m.type !== 'reply') what.classList.add('wide');
+    else if (m.request) {
+      end = el('span', 'h-ev-d h-ev-req', S.calls.toRequest);
+      end.dataset.req = `mail:${m.request.id}`;
+    } else end = el('span', 'h-ev-d', S.calls.noRequest);
+    const glyph = el('span', `h-ev-i bc-glyph k-${m.type}`, GLYPH[m.type]);
+    glyph.title = S.calls.kind[m.type];
+    glyph.setAttribute('aria-label', S.calls.kind[m.type]);
+    b.append(el('span', 'h-ev-t num', clockOf(e.start)), glyph, who, what, ...(end ? [end] : []));
+    return b;
+  }
+  // "↑ request": bring the request's row into view and light it for a moment
+  list.addEventListener('click', (ev) => {
+    const r = ev.target.closest?.('.h-ev-req');
+    if (!r) return;
+    ev.stopPropagation();
+    const pair = rows.get(r.dataset.req);
+    if (!pair) return;
+    y = Math.max(0, pair[0].offsetTop - list.clientHeight / 3);
+    track.style.transform = `translateY(${(-y).toFixed(1)}px)`;
+    for (const x of pair) { x.classList.remove('hl'); void x.offsetWidth; x.classList.add('hl'); setTimeout(() => x.classList.remove('hl'), HL_MS); }
+  }, true);
   function paintRow(pair, e) {
+    if (e.mail) return;
     for (const r of pair) {
       r.lastChild.replaceChildren(e.end ? document.createTextNode(fmtDuration(e.end - e.start)) : el('span', 'dot pulse'));
       r.title = e.end ? fmtDuration(e.end - e.start) : ''; // the duration, for a stream too narrow to show its column
@@ -291,9 +329,14 @@ function createStream() {
   }
   return {
     el: box,
-    update(sessions) {
+    update(sessions, mail = []) {
       const now = Date.now();
       const all = [];
+      for (const m of mail) {
+        const s = sessions.find((x) => x.id === m.sid);
+        const root = (s?.agents ?? []).find((a) => a.depth === 0);
+        all.push({ id: `mail:${m.id ?? `${m.sid}:${m.at}:${m.from}`}`, start: m.at, mail: m, sid: m.sid, agentId: root?.id ?? '', who: m.to, role: 'bot' });
+      }
       for (const s of sessions) {
         const root = (s.agents ?? []).find((a) => a.depth === 0);
         for (const e of s.recent ?? []) all.push({ ...e, sid: s.id, who: e.agentId === root?.id ? (s.bot ? botLabel(s) : rootTitle(s)) : e.agent, role: e.agentId === root?.id ? (s.bot ? 'bot' : 'root') : 'agent' });
@@ -301,13 +344,16 @@ function createStream() {
       all.sort((a, b) => a.start - b.start);
       for (const e of all) { const pair = rows.get(e.id); if (pair) paintRow(pair, e); }
       const first = seen.size === 0;
-      const fresh = all.filter((e) => !seen.has(e.id)).slice(-EVENTS);
+      // a run that just joined the list brings its whole past: only what is newer than the oldest row joins the end
+      const floor = first ? -Infinity : Number(copies[0].firstElementChild?.dataset.t ?? -Infinity);
+      const fresh = all.filter((e) => !seen.has(e.id) && e.start >= floor).slice(-EVENTS);
+      if (first) for (const e of all) seen.add(e.id); // older than the first rows: never shown later as if new
       for (const e of fresh) { seen.add(e.id); add(e, !first); }
       const keep = new Set([...rows.keys(), ...all.map((e) => e.id)]);
       for (const id of seen) if (!keep.has(id)) seen.delete(id);
       none.hidden = rows.size > 0;
       track.hidden = rows.size === 0;
-      count.textContent = S.home.perMin(all.filter((e) => e.start > now - 60000).length);
+      count.textContent = S.home.perMin(all.filter((e) => !e.mail && e.start > now - 60000).length);
       if (!raf) raf = requestAnimationFrame(frame);
     },
     destroy() { cancelAnimationFrame(raf); },
@@ -353,7 +399,8 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
   paintRemotes();
   const flow = el('section', 'h-flow');
   const head = el('div', 'h-flow-head');
-  head.append(el('span', 'h-tile-k', S.home.flow), el('span', 'h-flow-live num'));
+  const flowCount = el('span', 'h-flow-live num');
+  head.append(el('span', 'h-tile-k', S.home.flow), flowCount);
   const lanesBox = el('div', 'h-lanes');
   // what ran earlier today, finished: the same lanes, quiet
   const pastHead = el('div', 'h-flow-head h-past-head');
@@ -362,6 +409,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
   const pastBox = el('div', 'h-lanes h-past');
   flow.append(head, lanesBox, pastHead, pastBox);
   const stream = createStream();
+  const calls = createBotCalls({ flow, boxes: [lanesBox, pastBox], head, cardOf: (sid) => lanes.get(sid)?.rootBtn, onOpen: (sid) => onOpen(sid, null, 'timeline') });
   const body = el('div', 'h-body');
   body.append(flow, stream.el);
   root.append(hud.el, remotes, body);
@@ -556,6 +604,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
     let l = lanes.get(s.id);
     if (!l) {
       const box = el('div', 'h-lane');
+      box.dataset.lane = s.id; // the bot-call overlay finds cards by it (not data-sid: that would open the run)
       const svg = svgEl('svg', { class: 'h-lane-wires', 'aria-hidden': 'true' });
       const rootBtn = el('button', 'h-node root');
       rootBtn.type = 'button';
@@ -621,6 +670,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
     for (const a of model.nodes) {
       const c = chipFor(l, a, s.id);
       c.now.textContent = nowText(a, now);
+      c.now.title = c.now.textContent; // cut short in a narrow column
       c.el.classList.toggle('off', a.status !== 'running');
       c.el.classList.toggle('failed', a.status === 'error');
       cols[a.col - 1].push(c.el);
@@ -715,7 +765,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
     }
   }
 
-  const ro = new ResizeObserver(() => drawWires());
+  const ro = new ResizeObserver(() => { drawWires(); calls.draw(); });
   ro.observe(lanesBox);
 
   let busyLive = false;
@@ -736,9 +786,10 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
       }
       prevT = t;
       hud.live({ sessions: sessions.length, agents, rate });
-      stream.update([...sessions, ...(today ?? [])]); // calls of what ran earlier today too: the log is never blank between runs
-      head.lastChild.textContent = S.home.flowCount(sessions.length);
-      requestAnimationFrame(() => { drawWires(); sparkle(sessions); });
+      calls.update([...sessions, ...(today ?? [])]);
+      stream.update([...sessions, ...(today ?? [])], calls.graph().mail); // calls of what ran earlier today too: the log is never blank between runs
+      flowCount.textContent = S.home.flowCount(sessions.length);
+      requestAnimationFrame(() => { drawWires(); calls.draw(); sparkle(sessions); });
     } catch { /* offline: the next poll tries again */ } finally { busyLive = false; }
   }
   async function pollSystem() {
@@ -764,6 +815,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
     destroy() {
       alive = false;
       stream.destroy();
+      calls.destroy();
       timers.forEach(clearInterval);
       timers = [];
       ro.disconnect();

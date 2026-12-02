@@ -180,7 +180,7 @@ function renderMain() {
       onSelect: (id) => { state = { ...state, sel: id }; writeUrl(false); renderMain(); },
       onOpen: (id) => { state = { ...state, open: id }; writeUrl(false); renderMain(); },
     });
-    timeline.update({ spans, totals: run.data?.totals, markers: run.data?.markers, turns: run.data?.turns, sel: state.sel, status: run.status, openId: state.open, sessionId: state.s });
+    timeline.update({ spans, totals: run.data?.totals, markers: [...(run.data?.markers ?? []), ...(run.data?.mail ?? []).map((m) => ({ ...m, kind: 'mail', ts: m.at }))], turns: run.data?.turns, sel: state.sel, status: run.status, openId: state.open, sessionId: state.s });
     if (view.firstChild !== timeline.el) view.replaceChildren(timeline.el);
   } else {
     timeline?.destroy();
@@ -346,6 +346,9 @@ if (state.mini) {
     const row = e.target.closest('.sess');
     if (row) select(row.dataset.id);
   });
+  // first stop for the keyboard: straight to the main view (Home's live flow is a few Tabs on)
+  $('skip').textContent = S.skip;
+  $('skip').addEventListener('click', (e) => { e.preventDefault(); $('main').focus(); });
   $('themeBtn').addEventListener('click', () => {
     state = { ...state, theme: effectiveTheme() === 'dark' ? 'light' : 'dark' };
     writeUrl(false);

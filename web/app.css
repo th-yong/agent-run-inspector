@@ -8,6 +8,7 @@
   --sel: #eef2ff; --flow: #8b5cf6; --edge: #4c6ef5;
   --bot: #b08400; --bot-soft: #fff3c4; /* Orca bots: gold, a hue no status uses */
   --bot-mark: #9a7300; /* the event stream's small bot icon: darker gold, about 4:1 on the panel */
+  --call-handoff: #9a7300; --call-question: #1c6fb8; --call-status: #6b6d72; --call-reply: #2b8a3e; --call-hl: #fbf3d9; /* bot-to-bot messages */
   --brand-anthropic: #D97757; --brand-anthropic-bg: #fbeee8; --brand-google: #8E75B2;
   --badge-cc-bg: #f3e8dd; --badge-cc: #9a4f16; --badge-cx-bg: #e3eefc; --badge-cx: #1f5fa8;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -22,6 +23,7 @@
   --err: #ff6b9a; --err-soft: #3d1a27; --ok: #69db7c; --run: #ff922b; --run-soft: #3a2614;
   --sel: #1f2540; --flow: #b197fc; --edge: #7c93ff;
   --bot: #ffd43b; --bot-soft: #3a3214; --bot-mark: #ffd43b;
+  --call-handoff: #ffd43b; --call-question: #74c0fc; --call-status: #9a9ca3; --call-reply: #8ce99a; --call-hl: #2a2614;
   --brand-anthropic: #E08A6C; --brand-anthropic-bg: #3a2620; --brand-google: #a993cf;
   --badge-cc-bg: #3a2a1c; --badge-cc: #f0b27a; --badge-cx-bg: #1a2b40; --badge-cx: #8cc0ff;
   color-scheme: dark;
@@ -35,6 +37,7 @@
     --err: #ff6b9a; --err-soft: #3d1a27; --ok: #69db7c; --run: #ff922b; --run-soft: #3a2614;
     --sel: #1f2540; --flow: #b197fc; --edge: #7c93ff;
     --bot: #ffd43b; --bot-soft: #3a3214; --bot-mark: #ffd43b;
+  --call-handoff: #ffd43b; --call-question: #74c0fc; --call-status: #9a9ca3; --call-reply: #8ce99a; --call-hl: #2a2614;
     --brand-anthropic: #E08A6C; --brand-anthropic-bg: #3a2620; --brand-google: #a993cf;
     --badge-cc-bg: #3a2a1c; --badge-cc: #f0b27a; --badge-cx-bg: #1a2b40; --badge-cx: #8cc0ff;
     color-scheme: dark;
@@ -649,7 +652,7 @@ body.mini { height: auto; background: var(--bg); }
   .h-stream { max-height: 360px; }
 }
 @container main (max-width: 760px) {
-  .h-lane, .h-lane.with-items { grid-template-columns: 1fr; row-gap: 8px; }
+  .h-lane, .h-lane.with-items, .h-lanes.bc-room .h-lane, .h-lanes.bc-room .h-lane.with-items { grid-template-columns: 1fr; row-gap: 8px; }
   .h-lane-col { padding-left: 28px; }
   .h-lane-wires { display: none; }
 }
@@ -684,3 +687,75 @@ body.mini { height: auto; background: var(--bg); }
 .act-file { font-size: 12px; color: var(--muted); border: 1px solid var(--line-2); border-radius: 4px; padding: 0 6px; }
 .act-at { font-size: 11px; color: var(--faint); margin-top: 2px; }
 .act-line .act-open { display: inline; font-size: 12px; padding: 0 2px; margin: 0; width: auto; }
+
+/* Bot-to-bot messages (web/bot-calls.js): arcs left of the bot cards, a chip for a bot with no card, a popover,
+   rows in the event stream. Kind = colour + line shape + chip border, never colour alone. */
+.k-handoff { --k: var(--call-handoff); } .k-question { --k: var(--call-question); } .k-status { --k: var(--call-status); } .k-reply { --k: var(--call-reply); }
+/* the arcs' margin: 30px here plus the flow's own 18px padding. Its room comes out of the columns' minimums (names end in
+   "…"), so a narrow flow (1440px with the event stream beside it) still fits; wide screens look as before */
+.h-lanes.bc-room { padding-left: 30px; }
+.h-lanes.bc-room .h-lane { grid-template-columns: minmax(160px, 300px) minmax(140px, 300px) minmax(140px, 300px); }
+.h-lanes.bc-room .h-lane.with-items { grid-template-columns: minmax(160px, 300px) minmax(140px, 320px) minmax(100px, 260px) minmax(100px, 260px); column-gap: 40px; }
+/* ...and in a narrowed worker column the name stays (5rem at least); a finished worker's time gives way first (on hover in full) */
+.h-lanes.bc-room .h-node.agent.off .h-nm { min-width: 5rem; }
+.h-lanes.bc-room .h-node.agent.off .h-now { flex: 0 1 auto; min-width: 0; }
+.bc-svg { position: absolute; inset: 0; overflow: visible; pointer-events: none; z-index: 2; }
+.bc-edge { pointer-events: none; outline: none; transition: opacity .12s; }
+.bc-line { fill: none; stroke: var(--k); stroke-width: 2; }
+.k-question .bc-line { stroke-dasharray: 5 3; }
+.k-status .bc-line { stroke-dasharray: 1.5 3; stroke-linecap: round; }
+.k-reply .bc-line { stroke-dasharray: 1.5 3; stroke-linecap: round; }
+.bc-tip { fill: var(--k); stroke: none; }
+.k-question .bc-tip, .k-reply .bc-tip { fill: none; stroke: var(--k); stroke-width: 1.5; }
+.bc-hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: pointer; }
+.bc-badge { pointer-events: all; cursor: pointer; }
+.bc-badge rect { fill: var(--panel); stroke: var(--k); }
+.bc-badge text { fill: var(--k); font: 600 11px var(--mono); }
+.bc-svg.focus .bc-edge:not(.on), .bc-layer.focus .bc-chip:not(.on) { opacity: .35; }
+.bc-edge.on .bc-line { stroke-width: 2.5; }
+.bc-edge:focus-visible .bc-line { stroke-width: 3; }
+.bc-edge:focus-visible .bc-badge rect { stroke-width: 2; }
+.bc-layer { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.bc-chips { position: absolute; display: flex; flex-wrap: nowrap; justify-content: flex-end; gap: 4px; transform: translate(-100%, -100%); pointer-events: auto; }
+.bc-rest { color: var(--muted); border-color: var(--line); }
+.bc-chip { font: 600 11px var(--mono); color: var(--k); background: var(--panel); border: 1px solid var(--k); border-radius: 9px; padding: 1px 7px; cursor: pointer; white-space: nowrap; transition: opacity .12s; }
+.bc-chip.k-question { border-style: dashed; } .bc-chip.k-status, .bc-chip.k-reply { border-style: dotted; }
+.bc-legend { display: flex; align-items: center; gap: 14px; margin-left: auto; font-size: 11.5px; color: var(--muted); }
+.bc-lg-i { display: inline-flex; align-items: center; gap: 4px; }
+.bc-lg { overflow: visible; }
+.bc-lg-reply { color: var(--call-reply); }
+.bc-more { font: inherit; font-size: 11px; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; }
+.bc-more[hidden], .bc-lg-reply[hidden] { display: none; }
+.bc-pop { position: absolute; z-index: 1; width: 280px; pointer-events: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgb(0 0 0 / .25); padding: 10px 12px; font-size: 12px; }
+.bc-pop[hidden] { display: none; }
+.bc-pop-h { margin-bottom: 6px; } .bc-pop-h span { color: var(--muted); }
+.bc-pop-list { max-height: calc(8 * 2.6rem); overflow-y: auto; }
+.bc-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 6px; align-items: center; width: 100%; padding: 5px 0; font: inherit; text-align: left; color: var(--text); background: none; border: 0; border-top: 1px solid var(--line-2); cursor: pointer; }
+.bc-row:hover, .bc-row:focus-visible { background: var(--panel-2); }
+.bc-subj { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bc-at { color: var(--muted); font-size: 11px; }
+.bc-ans { grid-column: 2 / -1; font-size: 11px; color: var(--call-reply); }
+.bc-ans.none { color: var(--muted); }
+.bc-kchip { font-size: 11px; line-height: 1.3; color: var(--k); border: 1px solid var(--k); border-radius: 5px; padding: 0 5px; white-space: nowrap; }
+.bc-kchip.k-question { border-style: dashed; } .bc-kchip.k-status { border-style: dotted; }
+.bc-glyph { color: var(--k); font-weight: 700; font-size: 12px; }
+.h-ev-msg.wide { grid-column: 4 / -1; }
+.h-ev-msg { display: flex; align-items: center; gap: 6px; font-family: inherit; }
+.h-ev-from { flex-shrink: 0; color: var(--text); white-space: nowrap; }
+.h-ev-msg .bc-kchip { flex-shrink: 0; }
+.h-ev-subj { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.h-ev-req { color: var(--accent); cursor: pointer; }
+.h-ev.hl { background: var(--call-hl); }
+.mark.mail { width: 5px; margin-left: -2px; } /* thin: a run can have dozens, the rows under them stay easy to point at */
+.mark.mail::before { left: 1px; border-left: 2px solid var(--k); }
+.mark.mail::after { left: -2px; }
+.mark.mail.k-question::before { border-left-style: dashed; } .mark.mail.k-status::before, .mark.mail.k-reply::before { border-left-style: dotted; }
+.mark.mail::after { border-top-color: var(--k); }
+@media (prefers-reduced-motion: reduce) { .bc-edge, .bc-chip { transition: none; } }
+.bc-chips.all { flex-wrap: wrap-reverse; }
+
+/* "Skip to main content": the page's first Tab stop, shown only while focused */
+.skip { position: absolute; left: 8px; top: -40px; z-index: 100; padding: 6px 10px; border-radius: 8px; background: var(--panel); color: var(--accent); border: 1px solid var(--accent); text-decoration: none; }
+.skip:focus { top: 8px; }
+.main:focus { outline: none; }
+.bc-legend:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
