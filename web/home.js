@@ -236,10 +236,21 @@ function createStream() {
     b.dataset.eid = e.id;
     const ico = el('span', 'h-ev-i');
     ico.append(iconNode(callIcon(e)));
-    const who = el('span', `h-ev-who ${e.role}`, e.who);
+    const who = el('span', `h-ev-who ${e.role}`);
     who.title = e.who;
-    b.append(el('span', 'h-ev-t num', clockOf(e.start)), ico, who,
-      el('span', 'h-ev-what', e.kind === 'llm' ? S.home.model : toolLabel(e)), el('span', 'h-ev-d num'));
+    if (e.role === 'bot') { // a mark as well as the colour (WCAG 1.4.1)
+      const m = el('span', 'h-ev-bot');
+      m.setAttribute('role', 'img');
+      m.setAttribute('aria-label', S.list.bot);
+      m.title = S.list.bot;
+      m.append(iconNode({ type: 'cat', key: 'bot' }));
+      who.append(m);
+    }
+    who.append(e.who);
+    const label = e.kind === 'llm' ? S.home.model : toolLabel(e);
+    const what = el('span', 'h-ev-what', label);
+    what.title = label;
+    b.append(el('span', 'h-ev-t num', clockOf(e.start)), ico, who, what, el('span', 'h-ev-d num'));
     return b;
   }
   function paintRow(pair, e) {

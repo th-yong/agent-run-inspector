@@ -100,6 +100,7 @@ const CAT = {
   mcp: '<path d="M6 2v4M10 2v4M4 6h8v3a4 4 0 01-8 0zM8 13v1.5"/>',
   err: '<path d="M8 2.2l6.2 11H1.8z"/><path d="M8 6.8v3M8 11.6v.2"/>',
   other: '<circle cx="8" cy="8" r="5.5"/>',
+  bot: '<rect x="2.5" y="5" width="11" height="8.5" rx="2.2"/><path d="M8 5V2.6M6 8.6v1.2M10 8.6v1.2"/>',
 };
 
 function symbol(key, cls = '') {
