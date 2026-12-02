@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.5] - 2026-12-02
+
+### Fixed
+
+- Home: the event stream's columns line up again. The name column is as wide as the widest name in the stream (at most 6rem) instead of a fixed 9rem for bots, so a short bot name ("QA", "Dev") leaves the command about 140px instead of "$ ca…", and a bot's row and a normal row start their command and "Model" at the same place. A run named by a bare hex id shows its first 8 characters (the whole id on hover), so it no longer squeezes every row. In light mode the small bot mark is a darker gold (about 4:1).
+
 ## [0.16.4] - 2026-12-02
 
 ### Fixed
@@ -412,7 +418,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.4...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.5...HEAD
+[0.16.5]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.4...v0.16.5
 [0.16.4]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.3...v0.16.4
 [0.16.3]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.2...v0.16.3
 [0.16.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.1...v0.16.2
