@@ -3,7 +3,7 @@
 // Sessions that only quote the ids or the dispatch prompt link nothing.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createIndex } from '../src/index/index.js';
@@ -195,6 +195,30 @@ test("a bot's name comes from its bot.json; missing, broken or empty falls back 
   assert.equal(botNameOf(join(bots, 'blank')), undefined);
   assert.equal(botNameOf('/Users/dev/orca/workspaces/x'), undefined);
   assert.equal(botNameOf(undefined), undefined);
+});
+
+test("a renamed bot shows its new name at once, in the list and in an already opened run", () => {
+  const home = mkdtempSync(join(tmpdir(), 'ari-rename-'));
+  const bot = join(home, '.orca', 'bots', 'dev');
+  mkdirSync(bot, { recursive: true });
+  const rename = (name, sec) => { writeFileSync(join(bot, 'bot.json'), JSON.stringify({ name })); utimesSync(join(bot, 'bot.json'), sec, sec); };
+  rename('TH-YONG 개발봇', 1000);
+  const root = join(home, 'projects');
+  const dir = join(root, 'p');
+  mkdirSync(dir, { recursive: true });
+  const sid = '00000000-0000-4000-8000-0000000000e1';
+  const r = rec(sid, bot);
+  writeFileSync(join(dir, `${sid}.jsonl`), jl([r.user(2, 'Ship it'), r.done(3)]));
+  const idx = createIndex({ roots: { claude: [{ path: root }] }, source: 'claude', now: () => Date.now() });
+  assert.equal(botNameOf(bot), 'TH-YONG 개발봇');
+  assert.equal(idx.list()[0].botName, 'TH-YONG 개발봇');
+  assert.equal(idx.open(sid).summary.botName, 'TH-YONG 개발봇');
+  rename('Dev', 2000);
+  assert.equal(botNameOf(bot), 'Dev');
+  assert.equal(idx.list()[0].botName, 'Dev');
+  const run = idx.open(sid);
+  assert.equal(run.summary.botName, 'Dev');
+  assert.equal(run.spans.find((s) => s.bot)?.botName, 'Dev');
 });
 
 test("an Orca bot's scheduled runs (Look around, Tidy-up) are named and marked; a bot file without cwd is still the bot's", () => {

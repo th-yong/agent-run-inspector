@@ -17,7 +17,7 @@ import { botNameOf, botOf, botOfProject, routineOf } from '../adapters/claude-co
 
 // The bot's name from its bot.json on this computer (a file with no cwd: the default bot folder). A remote
 // host's bot folder is not here, so its runs keep the slug.
-const botNameFor = (entry, bot, cwd) => (bot && !entry.host ? botNameOf(cwd || join(homedir(), '.orca', 'bots', bot)) : undefined);
+export const botNameFor = (entry, bot, cwd) => (bot && !entry.host ? botNameOf(cwd || join(homedir(), '.orca', 'bots', bot)) : undefined);
 // One of a bot's routine runs (Look around, Tidy-up): named so, and shown quieter in the list.
 const routineFields = (bot, head) => {
   const name = bot ? routineOf(head) : undefined;
