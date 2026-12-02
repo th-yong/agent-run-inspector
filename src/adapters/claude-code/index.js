@@ -1,6 +1,7 @@
 import { LlmCollector } from './llm.js';
 import { ToolCollector, BackgroundTasks } from './tools.js';
 import { AgentCollector } from './agents.js';
+import { BotMail } from './orca.js';
 import { providerOf } from '../../model/provider.js';
 import { MSG } from '../../strings.js';
 
@@ -81,6 +82,7 @@ export class ClaudeCodeSession {
     this.bg = new BackgroundTasks();
     this.markers = [];
     this.turns = [];
+    this.mail = new BotMail(); // bot-to-bot messages this session received (Orca)
     this.parentIdOverride = parentId;
   }
 
@@ -138,6 +140,10 @@ export class ClaudeCodeSession {
         this.bg.onUser(rec);
         this.tools.onUser(rec, ts);
         this.agents.onUser(rec, ts);
+        this.mail.onUser(rec, ts);
+        break;
+      case 'attachment':
+        this.mail.onAttachment(rec, ts);
         break;
       case 'system':
         this.#system(rec, ts, line);
@@ -252,6 +258,7 @@ export class ClaudeCodeSession {
       },
       markers: this.markers.slice(),
       turns: this.turns.slice(),
+      mail: this.mail.list.slice(),
       spans: [session, this.#rootAgent(session), ...kids],
     };
   }

@@ -23,6 +23,7 @@ export const WEB_FILES = [
   'agent-panel.js',
   'api.js',
   'call-detail.js',
+  'bot-calls.js',
   'card.js',
   'format.js',
   'graph-layout.js',

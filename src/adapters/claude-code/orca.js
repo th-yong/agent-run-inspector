@@ -140,3 +140,71 @@ export const DISPATCH_MARKS = ['worker-start', 'dispatchId=ctx_', 'dispatch:ctx_
 export const WORKER_MARKS = [Buffer.from(WORKER_PROMPT), Buffer.from(HELPER_START)];
 /** Worker files are started by Orca, not the claude CLI: their head says so (prefilter for a wider read). */
 export const WORKER_HEAD_MARKS = ['"entrypoint":"orca"', '"entrypoint":"sdk-cli"'].map((s) => Buffer.from(s));
+
+// Bot-to-bot mail, as the receiving bot's session records it. Orca delivers a message as a prompt (a user
+// record, or a `queued_command` attachment when it arrives mid-turn):
+//   ──── From: ORCA_SESSION_ID:<sender> (orca_session_id:<id>) (handoff|question|status) ────
+//   Subject: <subject>
+//   <body>
+//   [Payload: {"botRequest":{"from":"<bot name>","kind":"handoff: …"}}]   or, for a reply,
+//   [Payload: {"requestId":"msg_…","botAnswer":{"from":"<bot name>",…}}]
+//   [Reply: orca orchestration reply --id msg_<this message> …]
+// Only a block with a bot payload counts: Orca's own mail (From: ORCA:ITEMS), a person's and a quoted header
+// carry none. A payload that is not JSON drops that message only.
+const MAIL_HEAD = /^─+ From: (\S+)[^\n]*?\((handoff|question|status)\) ─+[ \t]*$/gm;
+const MAIL_SUBJECT = /^Subject: ?([^\n]*)/m;
+const MAIL_PAYLOAD = /^\[Payload: (\{.*\})\][ \t]*$/gm;
+const MAIL_ID = /^\[Reply: [^\n]*?--id (msg_[0-9a-z]+)/m;
+const MAIL_MARK = '──── From: ';
+const MAX_SUBJECT = 300;
+
+/** The bot messages in one prompt text: [{ from, type: handoff|question|status|reply, subject, id?, requestId? }]. */
+export function mailIn(text) {
+  if (typeof text !== 'string' || !text.includes(MAIL_MARK)) return [];
+  const heads = [...text.matchAll(MAIL_HEAD)];
+  const out = [];
+  heads.forEach((h, i) => {
+    if (h[1].startsWith('ORCA:')) return; // Orca's own mail (work items)
+    const block = text.slice(h.index, heads[i + 1]?.index ?? text.length);
+    const raw = [...block.matchAll(MAIL_PAYLOAD)].at(-1)?.[1];
+    let p;
+    try { p = raw ? JSON.parse(raw) : null; } catch { return; }
+    const req = p?.botRequest; const ans = p?.botAnswer;
+    const from = typeof ans?.from === 'string' ? ans.from : typeof req?.from === 'string' ? req.from : '';
+    if (!from.trim()) return;
+    const id = MAIL_ID.exec(block)?.[1];
+    const subject = (MAIL_SUBJECT.exec(block)?.[1] ?? '').trim().slice(0, MAX_SUBJECT);
+    const type = ans ? 'reply' : h[2];
+    const m0 = {};
+    // a status carries no id ([No reply: …]): its own text tells a repeat (prompt and attachment) apart
+    Object.defineProperty(m0, 'key', { value: id ?? block.trim() });
+    out.push(Object.assign(m0, { from: from.trim().slice(0, 100), type, subject, ...(id ? { id } : {}),
+      ...(ans && typeof p.requestId === 'string' && /^msg_[0-9a-z]+$/.test(p.requestId) ? { requestId: p.requestId } : {}) }));
+  });
+  return out;
+}
+
+/** Mail a session received, oldest first, each once (a message can be in an attachment and a prompt). */
+export class BotMail {
+  constructor() { this.list = []; this.seen = new Set(); }
+  #add(texts, ts) {
+    for (const t of texts) {
+      for (const m of mailIn(t)) {
+        if (this.seen.has(m.key)) continue;
+        this.seen.add(m.key);
+        this.list.push({ ...m, at: ts ?? 0 });
+      }
+    }
+  }
+  onUser(rec, ts) {
+    const c = rec?.message?.content;
+    // text only: a tool result that prints a header (a grep of a log) is not mail
+    this.#add(typeof c === 'string' ? [c] : Array.isArray(c) ? c.filter((b) => b?.type === 'text').map((b) => b.text) : [], ts);
+  }
+  onAttachment(rec, ts) {
+    const a = rec?.attachment;
+    if (a?.type !== 'queued_command') return;
+    const p = a.prompt;
+    this.#add(typeof p === 'string' ? [p] : Array.isArray(p) ? p.filter((b) => b?.type === 'text').map((b) => b.text) : [], ts);
+  }
+}

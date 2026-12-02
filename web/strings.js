@@ -24,6 +24,15 @@ export const S = {
     model: 'Model', at: (t, v) => `${t} · ${v}`, ago: (m) => (m ? `-${m}m` : 'now'),
     nothing: 'Nothing is running right now.', nothingHint: 'Start Claude Code or Codex: its agents show up here as they work.',
   },
+  calls: { // bot-to-bot messages (Orca) on Home's live flow and event stream, and on a run's timeline
+    kind: { handoff: 'handoff', question: 'question', status: 'status', reply: 'reply' },
+    replies: (paired, all) => `↩ reply ${paired}/${all}`,
+    more: (n) => `+${n} more`, fewer: 'Show fewer',
+    aria: (from, to, what) => `${from} to ${to}: ${what}`,
+    answered: (who, t) => `↩ ${who} replied ${t}`, noAnswer: 'No reply',
+    re: (subject) => `re: ${subject}`, toRequest: '↑ request', noRequest: 'No request',
+    mark: (from, kind, subject) => `← ${from} · ${kind} · ${subject}`,
+  },
   tip: { // Home's hover cards
     status: 'Status', model: 'Model', time: 'Time', calls: 'Calls', now: 'Now', project: 'Project', computer: 'Computer',
     agents: 'Agents', tokens: 'Tokens', cost: 'Cost', models: 'Models',

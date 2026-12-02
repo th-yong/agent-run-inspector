@@ -59,6 +59,7 @@ export function briefAgents(spans) {
 }
 
 const TODAY_MAX = 8; // finished sessions Home shows from earlier today
+const MAIL_MAX = 300; // bot-to-bot messages per bot session Home gets (the newest)
 
 /** A session's newest calls for Home's event stream: what each was, who made it, when. */
 export function recentCalls(spans, max = 12) {
@@ -194,10 +195,12 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
       // ...with, for its hover cards, each agent's task, and between a bot and its workers the Orca work
       // items they did (the menu bar does without both)
       const forHome = (list) => Promise.all(list.map(async (s) => {
-        const spans = openSession(s.id)?.spans ?? [];
+        const o = openSession(s.id);
+        const spans = o?.spans ?? [];
+        const mail = s.bot ? (o?.mail ?? []).slice(-MAIL_MAX) : []; // bot-to-bot messages this bot received
         const tasks = new Map(spans.filter((x) => x.kind === 'agent' && typeof x.task === 'string' && x.task).map((x) => [x.id, x.task.slice(0, 300)]));
         const items = await briefItems(spans, env);
-        return { ...s, agents: s.agents.map((a) => (tasks.has(a.id) ? { ...a, task: tasks.get(a.id) } : a)), ...(items.length ? { items } : {}) };
+        return { ...s, agents: s.agents.map((a) => (tasks.has(a.id) ? { ...a, task: tasks.get(a.id) } : a)), ...(items.length ? { items } : {}), ...(mail.length ? { mail } : {}) };
       }));
       return send(res, 200, 'live', withWaitingBots(...await Promise.all([forHome(sessions), forHome(today)])));
     }
@@ -227,10 +230,10 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
     const opened = openSession(id);
     if (!opened) return fail(res, 404, 'not_found');
     if (streaming) return live.streamSession(req, res, id, opened);
-    const { summary, markers, turns } = opened;
+    const { summary, markers, turns, mail = [] } = opened;
     detail.remember(summary.id, opened.spans);
     const { seq, spans } = live.track(id, opened);
-    return send(res, 200, 'session', { summary, spans, markers, turns, seq, totals: computeTotals(opened.spans, { reportedUsd: opened.reportedUsd }) });
+    return send(res, 200, 'session', { summary, spans, markers, turns, ...(mail.length ? { mail } : {}), seq, totals: computeTotals(opened.spans, { reportedUsd: opened.reportedUsd }) });
   }
   return Object.assign(handler, { live });
 }

@@ -114,6 +114,13 @@ function overlay(domain, ticks, markers, turns) {
     o.append(b);
   }
   for (const m of markers ?? []) {
+    if (m.kind === 'mail' && known(m.ts) && m.ts >= domain.t0 && m.ts <= domain.t1) { // a bot message this run received
+      const mk = el('div', `mark mail k-${m.type}`);
+      mk.style.left = `${pct(m.ts)}%`;
+      mk.title = S.calls.mark(m.from, S.calls.kind[m.type], m.subject);
+      o.append(mk);
+      continue;
+    }
     if (m.kind !== 'compact' || !known(m.ts) || m.ts < domain.t0 || m.ts > domain.t1) continue;
     const mk = el('div', 'mark');
     mk.style.left = `${pct(m.ts)}%`;
