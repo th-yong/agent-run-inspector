@@ -208,3 +208,14 @@ test('the Received row (and its open popover) goes when the last hour runs out w
   const asked = [{ ...got[0], type: 'question' }];
   assert.equal(showsRow(activityOf(asked, t0 + W_MS + 60_000)), true); // still waited on
 });
+
+test("the hover card's Last hour leaves out what Pending already shows", async () => {
+  const { activityOf } = await import('../web/bot-calls.js');
+  const now = 10_000_000;
+  const asked = { from: 'Reviewer', to: 'QA', type: 'handoff', subject: '#132 check', id: 'msg_1', at: now - 60_000 };
+  const told = { from: 'Reviewer', to: 'QA', type: 'status', subject: 'done', id: 'msg_2', at: now - 30_000 };
+  const a = activityOf([asked, told], now);
+  assert.deepEqual(a.pending, [asked]);
+  assert.deepEqual(a.lastHour, [told]);
+  assert.equal(a.recent.length, 2); // "×2": the row still counts both
+});

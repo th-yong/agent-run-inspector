@@ -31,7 +31,7 @@ export const S = {
     kind: { handoff: 'handoff', question: 'question', status: 'status', reply: 'reply' },
     got: (bot) => `Messages ${bot} received`, gotAria: (what) => `Received: ${what}. Opens the messages`,
     recentAria: (n, from) => `${n} in the last hour from ${from}`,
-    w: '1h', lastW: 'Last hour', // the recent window, W_MS in web/bot-calls.js
+    w: '1h', lastW: 'Last hour', lastWin: '· last 1h', // the recent window, W_MS in web/bot-calls.js
     pending: (n) => `${n} pending`, pendingH: 'Pending', waiting: (t) => `waiting ${t}`, ago: (t) => (t === 'now' ? 'now' : `${t} ago`),
     total: (n, since) => `${n} total · since ${since}`,
     answered: (who, t) => `↩ ${who} replied ${t}`, noAnswer: 'No reply',

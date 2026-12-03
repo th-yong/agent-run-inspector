@@ -709,7 +709,8 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
       : n ? `${n.agent.depth > 0 ? `${n.agent.name} · ` : ''}${n.tool ?? S.home.thinking}${n.since ? ` · ${fmtDuration(now - n.since)}` : ''}` : s.background ? S.status.background : S.home.idle;
     const meta = S.home.rootMeta((s.agents?.length ?? 1), fmtDuration((past ? s.end ?? s.lastWrite : now) - (s.start || now))) + (s.hostName ? ` · ${s.hostName}` : '');
     if (s.bot) { // a bot session never closes: what it does now ("2 running · active 5m ago"); its totals on hover
-      const running = (s.agents ?? []).filter((a) => a.status === 'running').length;
+      // the same reading as the line above: a run that is done, or whose turn ended, has no agent running (a stale mark)
+      const running = past || s.waiting ? 0 : (s.agents ?? []).filter((a) => a.status === 'running').length;
       l.meta.replaceChildren(...(running ? [el('span', 'h-run-n', S.home.running(running))] : [S.home.idleBot]), ` · ${S.home.active(ago(Math.max(0, now - (s.lastWrite ?? now))))}${s.hostName ? ` · ${s.hostName}` : ''}`);
       l.meta.title = `${l.meta.textContent} — ${S.home.totalTip(meta)}`;
     } else { l.meta.textContent = meta; l.meta.removeAttribute('title'); }
