@@ -105,7 +105,7 @@ test('lines: two at most, inner lane for the nearer, ends never cross; two to on
   const up = routes(50, 300, [{ key: 'far', y: 20, out: false }, { key: 'near', y: 100, out: true }]);
   const near = up.find((p) => p.key === 'near'); const far = up.find((p) => p.key === 'far');
   assert.deepEqual([near.lane, far.lane], LANES);
-  assert.deepEqual([LANES[0], LANES[1]], [6, 16]);
+  assert.deepEqual([LANES[0], LANES[1]], [6, 13]);
   const n = nums(near.d); const f = nums(far.d);
   assert.equal(n[0], 49); // leaves the card's edge sideways
   assert.ok(n[1] < f.at(-1)); // the nearer leaves above the farther (which ends on the chosen card: out false)
@@ -125,6 +125,7 @@ test('a bot keeps its colour and two-letter initials', async () => {
   assert.equal(botHue('Ops'), botHue('Ops'));
   assert.ok(botHue('Ops') >= 0 && botHue('Ops') < 6);
   assert.deepEqual(['Dev', 'Designer', 'QA', 'Lead', 'Reviewer'].map(initialsOf), ['Dv', 'Ds', 'QA', 'Ld', 'Rv']);
+  assert.deepEqual(['TH-YONG PR봇', 'TH-YONG 개발봇', 'Ops Bot'].map(initialsOf), ['PR', '개발', 'Bo']);
 });
 
 test('a line title counts each kind and the replies to its requests', async () => {

@@ -1,14 +1,14 @@
 // Bot-to-bot calls on Home's live flow: which Orca bot sent which a handoff, question or status. Read from
 // each bot session's received mail (`mail` in GET /api/live). Nothing is drawn by default: a bot card with mail
 // gets a "Received" row inside it, and only while a card is hovered, focused or chosen (its row's popover open)
-// are its busiest two lines drawn, in the flow's left padding (lanes 6px and 16px from the cards).
+// are its busiest two lines drawn, in the flow's left padding (lanes 6px and 13px from the cards).
 // With no bot mail nothing is added at all.
 import { S } from './strings.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 export const KINDS = ['handoff', 'question', 'status', 'reply'];
 const RANK = { handoff: 0, question: 1, status: 2, reply: 3 }; // a line of several kinds is drawn as its strongest
-const MAX_LINES = 2; // the flow's left padding is 18px: two lanes 10px apart fit
+const MAX_LINES = 2; // the flow's left padding is 18px: two lanes 7px apart fit, the outer one off its edge
 const STACK = 3; // avatars in a Received row
 
 function el(tag, cls, text) {
@@ -43,8 +43,11 @@ export function botDot(name) {
   d.setAttribute('aria-hidden', 'true');
   return d;
 }
-/** Two letters: two capitals if the name has them (QA), else the first letter and the next consonant (Dev Dv, Designer Ds). */
+/** Two letters. A name of several words: its last word's first two ('TH-YONG PR봇' PR). One word: two capitals if it
+ *  has them (QA), else the first letter and the next consonant (Dev Dv, Designer Ds). */
 export function initialsOf(name = '') {
+  const words = name.trim().split(/\s+/);
+  if (words.length > 1) return [...words.at(-1)].slice(0, 2).join('');
   const caps = name.match(/[A-Z0-9]/g);
   if (caps && caps.length >= 2) return caps.slice(0, 2).join('');
   const next = name.slice(1).match(/[bcdfghjklmnpqrstvwxz]/i);
@@ -102,7 +105,7 @@ export function edgeTitle(e) {
   return [`${e.from} → ${e.to}`, ...['handoff', 'question', 'status'].filter((k) => e.counts[k]).map((k) => `${S.calls.kind[k]} ${e.counts[k]}`), reply].filter(Boolean).join(' · ');
 }
 
-export const LANES = [6, 16]; // px left of the cards
+export const LANES = [6, 13]; // px left of the cards (the outer one off the panel's edge)
 const R = 8; // corner
 const SLOT = 10; // two ends on one card, this far apart
 
@@ -182,7 +185,11 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
   // the pointer crosses the gap between a card and its lines: wait a moment before dropping them
   const onLeave = () => { stay(); leaveT = setTimeout(() => { if (hover) { hover = null; draw(); } }, 250); };
   const onOut = (e) => { if (!laneOf(e.relatedTarget)) onLeave(); };
-  for (const b of boxes) { b.addEventListener('pointerover', onOver); b.addEventListener('focusin', onOver); b.addEventListener('pointerleave', onLeave); b.addEventListener('focusout', onOut); }
+  // the pointer left the cards for somewhere else on the page (a line keeps them); leaving the window (resizing
+  // it by its edge) keeps the chosen card and its lines
+  const onPage = (e) => { if (boxes.some((b) => b.contains(e.target))) return; if (svg.contains(e.target)) stay(); else onLeave(); };
+  for (const b of boxes) { b.addEventListener('pointerover', onOver); b.addEventListener('focusin', onOver); b.addEventListener('focusout', onOut); }
+  document.addEventListener('pointerover', onPage);
 
   function setOn(v) {
     if (v === on) return;
@@ -244,12 +251,24 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
   document.addEventListener('keydown', onKey, true);
   document.addEventListener('pointerdown', onDown, true);
 
+  // the line tooltip: 12px right of and below the pointer (never above it); over a card's name row it moves
+  // down to that card's Received row, so it never covers a bot's name or Bot tag
   function showTip(e, ev) {
     tip.textContent = edgeTitle(e);
     tip.hidden = false;
     const fr = flow.getBoundingClientRect();
-    tip.style.left = `${Math.max(4, Math.min(ev.clientX - fr.left + 12, flow.clientWidth - tip.offsetWidth - 4))}px`;
-    tip.style.top = `${ev.clientY - fr.top + 14}px`;
+    const w = tip.offsetWidth; const h = tip.offsetHeight + 2; // and a 2px margin
+    const left = Math.max(4, Math.min(ev.clientX + 12, fr.left + flow.clientWidth - w - 4));
+    let top = ev.clientY + 12;
+    for (const b of boxes) for (const nm of b.querySelectorAll('.h-node.root .h-nm')) {
+      const r = nm.getBoundingClientRect();
+      if (left < r.right + 2 && left + w > r.left && top < r.bottom + 2 && top + h > r.top) {
+        const row = nm.closest('.h-root-cell')?.querySelector('.bc-got');
+        top = Math.max(top, row ? row.getBoundingClientRect().top : r.bottom + 4);
+      }
+    }
+    tip.style.left = `${left - fr.left}px`;
+    tip.style.top = `${top - fr.top}px`;
   }
 
   function lineFor(e) {
@@ -261,8 +280,7 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
       g.append(hit, line);
       a = { g, hit, line, e };
       g.addEventListener('pointermove', (ev) => showTip(a.e, ev));
-      g.addEventListener('pointerenter', stay);
-      g.addEventListener('pointerleave', () => { tip.hidden = true; onLeave(); });
+      g.addEventListener('pointerleave', () => { tip.hidden = true; });
       svg.append(g);
       lines.set(e.key, a);
     }
@@ -297,12 +315,19 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
     }
     const top = got[0];
     const list = got.map((e) => `${e.from} ${e.msgs.length}`);
-    r.replaceChildren(el('span', 'bc-got-k', S.calls.received), stack, el('span', 'bc-got-who', top.from), el('b', 'num', String(top.msgs.length)), ...(got.length > 1 ? [el('span', 'bc-got-more', `· +${got.length - 1}`)] : []));
+    const n = el('span', 'bc-got-n');
+    n.append(el('b', 'num', String(top.msgs.length)), ...(got.length > 1 ? [el('span', 'bc-got-more', ` · +${got.length - 1}`)] : []));
+    const k = el('span', 'bc-got-k', '↙'); // received (the row's label says it)
+    k.setAttribute('aria-hidden', 'true');
+    r.replaceChildren(k, stack, el('span', 'bc-got-who', top.from), n);
     r.title = list.join(' · ');
     r.setAttribute('aria-label', S.calls.gotAria(list.join(', ')));
     r.setAttribute('aria-expanded', String(chosen?.sid === sid));
     const card = cardOf(sid);
     if (card && r.previousElementSibling !== card) { r.previousElementSibling?.classList.remove('bc-has'); card.after(r); card.classList.add('bc-has'); }
+    // no room for the name (5rem at least): avatars and numbers only, never a cut name
+    r.classList.remove('bc-tight');
+    r.classList.toggle('bc-tight', r.scrollWidth > r.clientWidth + 1);
   }
   function dropRow(r) { r.previousElementSibling?.classList.remove('bc-has'); r.remove(); }
 
@@ -372,7 +397,8 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
     stay();
     document.removeEventListener('keydown', onKey, true);
     document.removeEventListener('pointerdown', onDown, true);
-    for (const b of boxes) { b.removeEventListener('pointerover', onOver); b.removeEventListener('focusin', onOver); b.removeEventListener('pointerleave', onLeave); b.removeEventListener('focusout', onOut); }
+    document.removeEventListener('pointerover', onPage);
+    for (const b of boxes) { b.removeEventListener('pointerover', onOver); b.removeEventListener('focusin', onOver); b.removeEventListener('focusout', onOut); }
   };
   return { update, draw, destroy, graph: () => graph };
 }
