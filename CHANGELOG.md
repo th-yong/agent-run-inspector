@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.1] - 2026-12-03
+
+### Fixed
+
+- Home's Work view no longer loses every work item for a while. v0.22.0 read Orca's work-item database read-only with its WAL, and that read fails for a moment while Orca opens, checkpoints or closes the file ("database is locked", or "unable to open database file" while Orca's WAL files are gone). Each failure gave no items at all, including the ones a bot's workers did. The read now waits up to 2 s for a lock and, if it still fails, reads the file as it is on disk; if nothing reads, the last answer stays. The service log says when either happens (at most once in 10 minutes per reason).
+
 ## [0.22.0] - 2026-12-03
 
 ### Added
@@ -545,7 +551,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.22.1...HEAD
+[0.22.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.22.0...v0.22.1
 [0.22.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.21.2...v0.22.0
 [0.21.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.21.1...v0.21.2
 [0.21.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.21.0...v0.21.1

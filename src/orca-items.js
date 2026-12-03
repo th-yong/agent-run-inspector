@@ -1,6 +1,7 @@
 // Orca's work items (the bot's to-do board: "added this item", "moved this to In progress", a bot's
 // message with attachments, "marked this done"), for the runs whose workers did them. Read-only from
-// Orca's bot-items.sqlite through the sqlite3 CLI (mode=ro: never writes Orca's file, and reads its WAL so fresh changes show).
+// Orca's bot-items.sqlite through the sqlite3 CLI (mode=ro: never writes Orca's file, and reads its WAL so fresh changes show;
+// when that fails for a moment, the file as it is on disk).
 // Not a public format: anything unexpected gives no items.
 import { execFile } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -13,13 +14,31 @@ const DISPATCH = /^ctx_[0-9a-z]{1,64}$/;
 const MAX_TEXT = 4000;
 const ATTACHED = /@"([^"\n]{1,1000})"/g;
 
-function query(file, sql, env) {
+function sqlite(args, env) {
   return new Promise((done) => {
-    execFile(env.ARI_SQLITE_BIN || 'sqlite3', ['-json', `file:${file}?mode=ro`, sql], { maxBuffer: 16 << 20, timeout: 10_000 }, (err, out) => {
-      if (err) return done(null);
-      try { done(out.trim() ? JSON.parse(out) : []); } catch { done(null); }
+    execFile(env.ARI_SQLITE_BIN || 'sqlite3', args, { maxBuffer: 16 << 20, timeout: 10_000 }, (err, out, errOut) => {
+      if (err) return done({ error: String(errOut || err.message).trim().split('\n')[0].slice(0, 200) || 'failed' });
+      try { done({ rows: out.trim() ? JSON.parse(out) : [] }); } catch { done({ error: 'not JSON' }); }
     });
   });
+}
+
+const told = new Map(); // a failure's text -> when the log last said it (once in 10 minutes)
+function tell(text) {
+  const now = Date.now();
+  if (now - (told.get(text) ?? 0) < 10 * 60e3) return;
+  told.set(text, now);
+  process.stderr.write(`${new Date(now).toISOString()} Orca work items: ${text}\n`);
+}
+
+/** Rows, or null. Read-only with Orca's WAL; for the moments that fails (Orca opening, checkpointing or closing the
+ *  file: "database is locked", or "unable to open" while its -wal/-shm are gone), the file as it is on disk. */
+async function query(file, sql, env) {
+  const live = await sqlite(['-cmd', '.timeout 2000', '-json', `file:${file}?mode=ro`, sql], env);
+  if (live.rows) return live.rows;
+  const disk = await sqlite(['-json', `file:${file}?immutable=1`, sql], env);
+  tell(disk.rows ? `read without the WAL (${live.error})` : `unreadable (${live.error}; ${disk.error})`);
+  return disk.rows ?? null;
 }
 
 /** Orca bot id -> name, from ~/.orca/bots/<name>/bot.json. */
@@ -146,7 +165,7 @@ export async function homeItems({ bots, dispatches, now = Date.now(), env = proc
   const rows = await query(file, `select i.uid, i.number, i.title, i.status, i.owner_bot_id as owner, i.last_activity_at as activity, i.closed_at,
     (select json_group_array(json_object('k', l.kind, 'r', l.ref)) from item_links l where l.item_uid = i.uid and l.kind in ('dispatch', 'pr')) as links
     from items i where ${where}`, env);
-  if (!rows) return empty;
+  if (!rows) return homeCache.key === key ? shape(homeCache.value, ids, want, cut) : empty; // unreadable: the last answer stays
   homeCache = { key, at: now, value: rows };
   return shape(rows, ids, want, cut);
 }
