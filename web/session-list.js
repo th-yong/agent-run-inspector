@@ -1,6 +1,7 @@
 // Session list column: filters, search, running-first grouping, empty states. Pure helpers are exported for tests;
 // the DOM part only touches `document` when mount() is called.
 import { S } from './strings.js';
+import { botDot } from './bot-calls.js';
 import { createGroup, setGroupOf, showGroupChipMenu, showGroupMenu } from './groups.js';
 import { fmtDuration, fmtTokens } from './format.js';
 import { hasIcon, getIcon } from './icons.js';
@@ -124,7 +125,7 @@ export function sessionRow(s, { selected = false, now = Date.now(), group = null
   const badge = el('span', `badge ${s.source === 'codex' ? 'cx' : 'cc'}`, S.sourceBadge[s.source] ?? '?');
   badge.title = S.sourceTip(S.source[s.source] ?? s.source);
   t.append(badge);
-  if (s.bot) { const b = el('span', 'badge bot', S.list.bot); b.title = S.list.botTip(s.bot); t.append(b); }
+  if (s.bot) { const b = el('span', 'badge bot', S.list.bot); b.title = S.list.botTip(s.bot); t.append(b, botDot(s.botName ?? s.bot)); }
   t.append(el('span', 'name', s.title || s.botName || s.bot || S.list.untitled));
   if (group) t.append(el('span', 'grp-tag', group));
   if (s.status === 'running') {

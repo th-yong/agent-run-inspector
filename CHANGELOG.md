@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-03
+
+### Changed
+
+- Home: bot-to-bot messages no longer draw every arrow at once. By default the live flow shows no lines and no margin (cards sit where they did before 0.17.0); a bot card that received messages gets a "Received" row inside it: the senders' avatars (16px, the bot's colour, two letters such as Dv and Ds, at most three), the busiest sender with its count and "+N" for the rest. Click the row (or Tab to it and press Enter) for the messages by sender; Esc or a click outside closes it.
+- Only while a bot card is under the pointer, focused or open are its lines drawn: the two busiest, in lanes 10px apart left of the cards, leaving and entering the cards sideways with rounded corners (r 8), a dot at the sender and an open chevron at the receiver; solid handoff, dashed question, dotted status. Two lines never cross or touch (10px at the closest), a line to Earlier today passes behind its title, unrelated cards fade to 35%, and the legend shows only then. Hover a line for "Dev → Designer · handoff 4 · status 3 · reply 3/4". The chips on card borders, the "×N" badges and the "+N more" button are gone.
+- Colours: each bot has its own colour (Lead, Planner, Dev, Reviewer, QA, Designer; any other bot by its name, always the same), shown as an 8px dot before its name on the live flow, in the event stream and in the session list; bot names are in the text colour. The gold stays on the Bot badge only. A bot card's border is neutral, mixed with its colour only while it runs or is chosen, without the glow. New line colours for handoff, question, status and reply in both themes.
+
 ## [0.17.0] - 2026-12-02
 
 ### Added
@@ -433,7 +441,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.6...v0.17.0
 [0.16.6]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.5...v0.16.6
 [0.16.5]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.4...v0.16.5

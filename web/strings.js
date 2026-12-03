@@ -27,10 +27,7 @@ export const S = {
   },
   calls: { // bot-to-bot messages (Orca) on Home's live flow and event stream, and on a run's timeline
     kind: { handoff: 'handoff', question: 'question', status: 'status', reply: 'reply' },
-    legend: 'Messages between bots: handoff solid, question dashed, status dotted. The arrows come next; arrow keys move between them, Enter opens one.',
-    replies: (paired, all) => `↩ reply ${paired}/${all}`,
-    more: (n) => `+${n} more`, fewer: 'Show fewer',
-    aria: (from, to, what) => `${from} to ${to}: ${what}`,
+    received: 'Received', got: (bot) => `Messages ${bot} received`, gotAria: (list) => `Received: ${list}. Opens the messages`,
     answered: (who, t) => `↩ ${who} replied ${t}`, noAnswer: 'No reply',
     re: (subject) => `re: ${subject}`, toRequest: '↑ request', noRequest: 'No request',
     mark: (from, kind, subject) => `← ${from} · ${kind} · ${subject}`,

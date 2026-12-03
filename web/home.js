@@ -6,7 +6,7 @@ import { fmtDuration, fmtTokens, fmtUsd } from './format.js';
 import { providerTile, iconNode, callIcon, toolLabel } from './card.js';
 import { nowOf } from './mini.js';
 import { eventRow, when } from './activity.js';
-import { createBotCalls } from './bot-calls.js';
+import { createBotCalls, botDot, botColor } from './bot-calls.js';
 
 const LIVE_MS = 3000;
 const SYS_MS = 2000;
@@ -242,12 +242,12 @@ function createStream() {
     ico.append(iconNode(callIcon(e)));
     const who = el('span', `h-ev-who ${e.role}`);
     who.title = e.who;
-    if (e.role === 'bot') { // a mark as well as the colour (WCAG 1.4.1)
-      const m = el('span', 'h-ev-bot');
+    if (e.role === 'bot') { // a mark as well as the colour (WCAG 1.4.1): the bot's own dot, named
+      const m = botDot(e.who);
+      m.removeAttribute('aria-hidden');
       m.setAttribute('role', 'img');
       m.setAttribute('aria-label', S.list.bot);
       m.title = S.list.bot;
-      m.append(iconNode({ type: 'cat', key: 'bot' }));
       who.append(m);
     }
     who.append(/^[0-9a-f]{16,}$/i.test(e.who) ? e.who.slice(0, 8) : e.who); // a bare hex id: its head is enough; title has it all
@@ -619,7 +619,9 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
       const c0 = el('div', 'h-lane-col h-items');
       const c1 = el('div', 'h-lane-col');
       const c2 = el('div', 'h-lane-col');
-      box.append(svg, rootBtn, c0, c1, c2);
+      const cell = el('div', 'h-root-cell'); // the card, and a bot's Received row inside it (web/bot-calls.js)
+      cell.append(rootBtn);
+      box.append(svg, cell, c0, c1, c2);
       l = { el: box, svg, rootBtn, orb, nm, now, meta, itemCol: c0, cols: [c1, c2], chips: new Map(), items: new Map(), wires: new Map(), model: null };
       lanes.set(s.id, l);
     }
@@ -653,12 +655,13 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
     l.model = model;
     l.session = s;
     l.el.classList.toggle('bot', Boolean(s.bot));
+    if (s.bot) l.el.style.setProperty('--bc', botColor(botLabel(s)));
     l.el.classList.toggle('routine', Boolean(s.routine));
     if (!l.orb.firstChild || l.orb.dataset.m !== (model.root?.model ?? s.models?.[0] ?? '')) {
       l.orb.dataset.m = model.root?.model ?? s.models?.[0] ?? '';
       l.orb.replaceChildren(providerTile(l.orb.dataset.m || null));
     }
-    l.nm.replaceChildren(...(s.bot ? [el('span', 'badge bot', S.list.bot), el('span', 'h-nm-t', s.routine ? s.title ?? botLabel(s) : botLabel(s))] : [document.createTextNode(rootTitle(s))]));
+    l.nm.replaceChildren(...(s.bot ? [el('span', 'badge bot', S.list.bot), botDot(botLabel(s)), el('span', 'h-nm-t', s.routine ? s.title ?? botLabel(s) : botLabel(s))] : [document.createTextNode(rootTitle(s))]));
     l.el.classList.toggle('past', past);
     const n = past ? null : nowOf(s.agents ?? []);
     l.now.textContent = past ? S.home.endedAt(S.home.ended[s.status] ?? S.home.ended.ok, clockOf(s.end ?? s.lastWrite))

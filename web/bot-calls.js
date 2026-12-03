@@ -1,14 +1,15 @@
 // Bot-to-bot calls on Home's live flow: which Orca bot sent which a handoff, question or status. Read from
-// each bot session's received mail (`mail` in GET /api/live). Drawn over the flow as arcs in a 48px margin
-// left of the bot cards (left edge to left edge, so they never meet the item / worker wires on the right);
-// a bot with no card on screen is a chip on the receiving card. With no bot mail nothing is added at all.
+// each bot session's received mail (`mail` in GET /api/live). Nothing is drawn by default: a bot card with mail
+// gets a "Received" row inside it, and only while a card is hovered, focused or chosen (its row's popover open)
+// are its busiest two lines drawn, in the flow's left padding (lanes 6px and 16px from the cards).
+// With no bot mail nothing is added at all.
 import { S } from './strings.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
-const MAX_EDGES = 12; // arcs drawn before "+N more"
-const CHIPS = 1; // chips on one card before "+N"
 export const KINDS = ['handoff', 'question', 'status', 'reply'];
-const RANK = { handoff: 0, question: 1, status: 2, reply: 3 }; // an arc of several kinds is drawn as its strongest
+const RANK = { handoff: 0, question: 1, status: 2, reply: 3 }; // a line of several kinds is drawn as its strongest
+const MAX_LINES = 2; // the flow's left padding is 18px: two lanes 10px apart fit
+const STACK = 3; // avatars in a Received row
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -23,6 +24,32 @@ const svgEl = (tag, attrs = {}) => {
 };
 const two = (n) => String(n).padStart(2, '0');
 const hm = (t) => { const d = new Date(t); return `${two(d.getHours())}:${two(d.getMinutes())}`; };
+
+// ---- a bot's own colour (six: the team's bots by name, any other by a hash of its name) and initials ----
+const NAMED = ['lead', 'planner', 'dev', 'reviewer', 'qa', 'designer'];
+/** 0-5: the palette slot of a bot (stable: the same name always gets the same colour). */
+export function botHue(name = '') {
+  const i = NAMED.indexOf(name.toLowerCase());
+  if (i >= 0) return i;
+  let h = 0;
+  for (const c of name) h = (h * 31 + c.codePointAt(0)) >>> 0;
+  return h % NAMED.length;
+}
+export const botColor = (name) => `var(--botc-${botHue(name)})`;
+/** An 8px dot in the bot's colour, before its name. */
+export function botDot(name) {
+  const d = el('span', 'bot-dot');
+  d.style.setProperty('--bc', botColor(name));
+  d.setAttribute('aria-hidden', 'true');
+  return d;
+}
+/** Two letters: two capitals if the name has them (QA), else the first letter and the next consonant (Dev Dv, Designer Ds). */
+export function initialsOf(name = '') {
+  const caps = name.match(/[A-Z0-9]/g);
+  if (caps && caps.length >= 2) return caps.slice(0, 2).join('');
+  const next = name.slice(1).match(/[bcdfghjklmnpqrstvwxz]/i);
+  return `${(name[0] ?? '?').toUpperCase()}${next ? next[0].toLowerCase() : name[1] ?? ''}`;
+}
 
 /**
  * Every bot message of these sessions, paired and grouped (pure: no DOM).
@@ -68,86 +95,96 @@ export function callGraph(sessions) {
   return { mail, edges, replies, paired };
 }
 
-/** "Lead → Planner · handoff 3 · status 1" */
-export const edgeTitle = (e) => `${e.from} → ${e.to} · ${KINDS.filter((k) => e.counts[k]).map((k) => `${S.calls.kind[k]} ${e.counts[k]}`).join(' · ')}`;
-
-const MIN_W = 16; const MAX_W = 42; // an arc's bulge: next-door cards, the farthest pair in the section
-const SPREAD = 8; // ends meeting one card, this far apart
-
-/** Geometry of one arc between two card left edges (x, y1) → (x, y2), bulging `w` px to the left; its vertex for the badge. */
-export function arcOf(x, y1, y2, w) {
-  return { d: `M${x} ${y1.toFixed(1)} C${(x - w).toFixed(1)} ${y1.toFixed(1)} ${(x - w).toFixed(1)} ${y2.toFixed(1)} ${x - 2} ${y2.toFixed(1)}`, vx: x - w * 0.75, vy: (y1 + y2) / 2 };
+/** "Dev → Designer · handoff 4 · status 3 · reply 3/4" (reply: requests answered / handoffs and questions sent). */
+export function edgeTitle(e) {
+  const asks = e.msgs.filter((m) => m.type === 'handoff' || m.type === 'question');
+  const reply = asks.length ? `${S.calls.kind.reply} ${asks.filter((m) => m.answer).length}/${asks.length}` : e.counts.reply ? `${S.calls.kind.reply} ${e.counts.reply}` : '';
+  return [`${e.from} → ${e.to}`, ...['handoff', 'question', 'status'].filter((k) => e.counts[k]).map((k) => `${S.calls.kind[k]} ${e.counts[k]}`), reply].filter(Boolean).join(' · ');
 }
 
-/** Bulge by how many cards apart the two are (1 = next door) out of the section's farthest pair. */
-export const bulgeOf = (dist, maxDist) => (maxDist <= 1 ? MIN_W : MIN_W + ((MAX_W - MIN_W) * (dist - 1)) / (maxDist - 1));
+export const LANES = [6, 16]; // px left of the cards
+const R = 8; // corner
+const SLOT = 10; // two ends on one card, this far apart
 
-/** Offsets for n ends on one card, centre first, alternating: 0, -8, 8, -16, 16 …, never past the card (h). */
-export function spreadOf(n, h) {
-  const lim = Math.max(0, h / 2 - 6);
-  return Array.from({ length: n }, (_, i) => Math.max(-lim, Math.min(lim, (i % 2 ? -1 : 1) * Math.ceil(i / 2) * SPREAD)));
+/**
+ * Paths for at most two lines between the chosen card (left edge x0, middle ys) and others (pure).
+ * lines: [{ key, y, out }]: y the other card's middle, out: the chosen card sent. Each line leaves a card
+ * sideways, turns (r 8) into its lane and back in; of two lines one way the nearer takes the inner lane and
+ * leaves nearer its way, so they never cross; two lines to one card meet it 10px apart, the outer one farther out.
+ * @returns {{ key, d, lane }[]}
+ */
+export function routes(x0, ys, lines) {
+  const up = lines.filter((l) => l.y < ys).sort((a, b) => b.y - a.y); // nearest first
+  const down = lines.filter((l) => l.y >= ys).sort((a, b) => a.y - b.y);
+  const order = [...up, ...[...down].reverse()]; // ends on the chosen card, top to bottom
+  const out = [];
+  for (const [dir, list] of [[-1, up], [1, down]]) {
+    list.forEach((l, i) => {
+      const x = x0 - LANES[i];
+      const sy = ys + (order.indexOf(l) - (order.length - 1) / 2) * SLOT;
+      const twin = list.length > 1 && list[0].y === list[1].y;
+      const ey = l.y + (twin ? (i ? dir : -dir) * (SLOT / 2) : 0);
+      const [y1, y2, s] = l.out ? [sy, ey, dir] : [ey, sy, -dir];
+      const d = `M${x0 - 1} ${y1} Q${x} ${y1} ${x} ${y1 + s * R} V${y2 - s * R} Q${x} ${y2} ${x0 - 1} ${y2}`;
+      out.push({ key: l.key, d, lane: LANES[i] });
+    });
+  }
+  return out;
 }
 
 function legendMark(kind) {
-  const s = svgEl('svg', { width: 26, height: 8, 'aria-hidden': 'true', class: `bc-lg k-${kind}` });
-  s.append(svgEl('line', { x1: 0, y1: 4, x2: 20, y2: 4, class: 'bc-line' }), svgEl('path', { d: kind === 'question' ? 'M20 0.5 L26 4 L20 7.5' : kind === 'status' ? 'M21 1.5 L25.5 4 L21 6.5z' : 'M20 0.5 L26 4 L20 7.5z', class: 'bc-tip' }));
+  const s = svgEl('svg', { width: 22, height: 8, 'aria-hidden': 'true', class: `bc-lg k-${kind}` });
+  s.append(svgEl('line', { x1: 1, y1: 4, x2: 17, y2: 4, class: 'bc-line' }), svgEl('path', { d: 'M17 1 L20.5 4 L17 7', class: 'bc-tip' }));
   return s;
 }
 
 /**
  * The overlay. `flow` is the live flow section (positioned), `boxes` its lane lists (live, earlier today),
- * `cardOf(sid)` a session's root card, `head` the title row the legend joins; `onOpen(sid)` opens a run.
- * update(sessions) takes the polled sessions, draw() places everything after layout.
+ * `cardOf(sid)` a session's root card (its parent holds the Received row), `head` the title row the legend
+ * joins; `onOpen(sid)` opens a run. update(sessions) takes the polled sessions, draw() places everything after layout.
  */
 export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
-  const svg = svgEl('svg', { class: 'bc-svg', 'aria-hidden': 'false' });
+  const svg = svgEl('svg', { class: 'bc-svg', 'aria-hidden': 'true' });
   const defs = svgEl('defs');
   for (const k of KINDS) {
-    const m = svgEl('marker', { id: `bc-tip-${k}`, markerWidth: 8, markerHeight: 8, refX: 7, refY: 4, orient: 'auto', markerUnits: 'userSpaceOnUse', class: `k-${k}` });
-    m.append(svgEl('path', { class: 'bc-tip', d: k === 'question' ? 'M0.5 0.5 L7.5 4 L0.5 7.5' : k === 'status' ? 'M2 1.5 L7 4 L2 6.5z' : 'M0 0 L8 4 L0 8z' }));
-    defs.append(m);
+    const end = svgEl('marker', { id: `bc-end-${k}`, markerWidth: 6, markerHeight: 8, refX: 5, refY: 4, orient: 'auto', markerUnits: 'userSpaceOnUse', class: `k-${k}` });
+    end.append(svgEl('path', { class: 'bc-tip', d: 'M1 0.5 L5 4 L1 7.5' }));
+    const dot = svgEl('marker', { id: `bc-dot-${k}`, markerWidth: 4, markerHeight: 4, refX: 2, refY: 2, markerUnits: 'userSpaceOnUse', class: `k-${k}` });
+    dot.append(svgEl('circle', { class: 'bc-dot', cx: 2, cy: 2, r: 2 }));
+    defs.append(end, dot);
   }
   svg.append(defs);
-  const layer = el('div', 'bc-layer'); // chips and the popover
+  const layer = el('div', 'bc-layer'); // the line tooltip and the popover
+  const tip = el('div', 'bc-tipline');
+  tip.setAttribute('role', 'tooltip');
+  tip.hidden = true;
   const legend = el('span', 'bc-legend');
-  legend.tabIndex = 0; // a keyboard stop just before the arcs (they follow it in the page order)
-  legend.setAttribute('aria-label', S.calls.legend);
-  const lgReply = el('span', 'bc-lg-reply');
-  const more = el('button', 'bc-more');
-  more.type = 'button';
-  legend.append(...['handoff', 'question', 'status'].map((k) => { const s = el('span', `bc-lg-i k-${k}`); s.append(legendMark(k), S.calls.kind[k]); return s; }), lgReply, more);
+  legend.setAttribute('aria-hidden', 'true'); // the lines are a picture; the Received rows and their popovers say it all
+  legend.append(...['handoff', 'question', 'status'].map((k) => { const s = el('span', `bc-lg-i k-${k}`); s.append(legendMark(k), S.calls.kind[k]); return s; }));
   const pop = el('div', 'bc-pop');
   pop.setAttribute('role', 'dialog');
   pop.hidden = true;
-  layer.append(pop);
+  layer.append(tip, pop);
   let graph = { mail: [], edges: [], replies: 0, paired: 0 };
-  let all = false; // "+N more" pressed
   let on = false; // anything added to the page
-  const arcs = new Map(); // edge key -> { g, hit, line, badge }
-  const chips = new Map(); // `${sid}\0${key}` -> button
-  const chipBoxes = new Map(); // sid -> chip row on that card
-  let popKey = null; let popFrom = null; let hover = null;
-  let rove = null; // the arc that holds the one Tab stop
-  let hoverBot = null; // a card under the pointer (or focused): its arcs in Earlier today show
-  const botAt = (t) => { const sid = t?.closest?.('.h-lane')?.dataset.lane; const s = sid && sessionsById.get(sid); return s?.bot ? s.botName ?? s.bot : null; };
-  const onOver = (e) => { const b = botAt(e.target); if (b !== hoverBot) { hoverBot = b; draw(); } };
-  for (const b of boxes) { b.addEventListener('pointerover', onOver); b.addEventListener('focusin', onOver); b.addEventListener('pointerleave', () => { if (hoverBot) { hoverBot = null; draw(); } }); }
+  let sessionsById = new Map();
+  const lines = new Map(); // edge key -> { g, hit, line, e }
+  const rows = new Map(); // sid -> Received row button
+  let hover = null; // { bot, sid }: a card under the pointer or focused
+  let chosen = null; // { bot, sid }: the card whose popover is open
+  let popFrom = null;
 
-  more.addEventListener('click', () => { all = !all; draw(); });
+  const laneOf = (t) => t?.closest?.('.h-lane');
+  const focusAt = (t) => { const sid = laneOf(t)?.dataset.lane; const s = sid && sessionsById.get(sid); return s?.bot ? { bot: s.botName ?? s.bot, sid } : null; };
+  const onOver = (e) => { const f = focusAt(e.target); if (f?.sid !== hover?.sid) { hover = f; draw(); } };
+  const onLeave = () => { if (hover) { hover = null; draw(); } };
+  const onOut = (e) => { if (!laneOf(e.relatedTarget)) onLeave(); };
+  for (const b of boxes) { b.addEventListener('pointerover', onOver); b.addEventListener('focusin', onOver); b.addEventListener('pointerleave', onLeave); b.addEventListener('focusout', onOut); }
 
   function setOn(v) {
     if (v === on) return;
     on = v;
-    for (const b of boxes) b.classList.toggle('bc-room', v); // the arcs' margin, only with calls
-    if (v) { head.append(legend); head.after(svg, layer); } else { svg.remove(); layer.remove(); legend.remove(); closePop(); }
-  }
-
-  function focusEdge(key) {
-    hover = key;
-    svg.classList.toggle('focus', Boolean(key || popKey));
-    layer.classList.toggle('focus', Boolean(key || popKey));
-    for (const [k, a] of arcs) a.g.classList.toggle('on', k === key || k === popKey);
-    for (const [k, c] of chips) c.classList.toggle('on', k.endsWith(`\u0000${key}`) || k.endsWith(`\u0000${popKey}`));
+    if (v) { head.append(legend); head.after(svg, layer); } else { svg.remove(); layer.remove(); legend.remove(); closePop(); for (const r of rows.values()) dropRow(r); rows.clear(); }
   }
 
   function rowOf(m) {
@@ -164,223 +201,173 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
     return b;
   }
 
-  function openPop(key, opener, x, y) {
-    const e = graph.edges.find((g) => g.key === key);
-    if (!e) return;
-    popKey = key; popFrom = opener;
-    const hd = el('div', 'bc-pop-h');
-    hd.append(el('b', '', `${e.from} → ${e.to}`), el('span', '', ` · ${edgeTitle(e).split(' · ').slice(1).join(' · ')}`));
+  const received = (bot) => graph.edges.filter((e) => e.to === bot);
+
+  // the popover of one card: what it received, by sender (busiest first), each sender's messages oldest first
+  function openPop(f, opener) {
+    const got = received(f.bot);
+    if (!got.length) return;
+    chosen = f; popFrom = opener;
     const list = el('div', 'bc-pop-list');
-    list.append(...e.msgs.map(rowOf));
-    pop.replaceChildren(hd, list);
-    pop.setAttribute('aria-label', `${e.from} → ${e.to}`);
+    for (const e of got) {
+      const hd = el('div', 'bc-pop-h');
+      const [who, ...what] = edgeTitle(e).split(' · ');
+      hd.append(botDot(e.from), el('b', '', who), el('span', '', what.length ? ` · ${what.join(' · ')}` : ''));
+      list.append(hd, ...e.msgs.map(rowOf));
+    }
+    pop.replaceChildren(list);
+    pop.setAttribute('aria-label', S.calls.got(f.bot));
     pop.hidden = false;
-    const fw = flow.clientWidth;
-    pop.style.left = `${Math.max(8, Math.min(x + 12, fw - pop.offsetWidth - 8))}px`;
-    pop.style.top = `${Math.max(8, y - 16)}px`;
-    focusEdge(hover);
+    const fr = flow.getBoundingClientRect(); const r = opener.getBoundingClientRect();
+    pop.style.left = `${Math.max(8, Math.min(r.right - fr.left + 12, flow.clientWidth - pop.offsetWidth - 8))}px`;
+    pop.style.top = `${Math.max(8, r.top - fr.top - 8)}px`;
+    draw();
     pop.querySelector('.bc-row')?.focus();
   }
   function closePop() {
     if (pop.hidden) return;
     const from = popFrom;
-    popKey = null; popFrom = null;
-    if (pop.contains(document.activeElement) || document.activeElement === document.body) from?.focus?.(); // keyboard users land where they were
+    chosen = null; popFrom = null;
+    const back = pop.contains(document.activeElement) || document.activeElement === document.body;
     pop.hidden = true;
-    focusEdge(hover);
-  }
-  const rel = (r) => { const f = flow.getBoundingClientRect(); return { x: r.left - f.left, y: r.top - f.top, w: r.width, h: r.height }; };
-  function openFrom(key, node, ev) {
-    if (popKey === key) return closePop();
-    const r = rel(node.getBoundingClientRect());
-    const f = flow.getBoundingClientRect();
-    openPop(key, node, ev?.clientX ? ev.clientX - f.left : r.x + r.w, ev?.clientY ? ev.clientY - f.top : r.y);
+    if (back) from?.focus?.(); // keyboard users land where they were
+    draw();
   }
   const onKey = (e) => { if (e.key === 'Escape' && !pop.hidden) { e.stopPropagation(); closePop(); } };
   const onDown = (e) => {
-    if (pop.hidden || pop.contains(e.target) || e.target.closest?.('.bc-edge, .bc-chip')) return;
+    if (pop.hidden || pop.contains(e.target) || e.target.closest?.('.bc-got')) return;
     closePop();
   };
   document.addEventListener('keydown', onKey, true);
   document.addEventListener('pointerdown', onDown, true);
 
-  function arcFor(e) {
-    let a = arcs.get(e.key);
+  function showTip(e, ev) {
+    tip.textContent = edgeTitle(e);
+    tip.hidden = false;
+    const fr = flow.getBoundingClientRect();
+    tip.style.left = `${Math.max(4, Math.min(ev.clientX - fr.left + 12, flow.clientWidth - tip.offsetWidth - 4))}px`;
+    tip.style.top = `${ev.clientY - fr.top + 14}px`;
+  }
+
+  function lineFor(e) {
+    let a = lines.get(e.key);
     if (!a) {
-      const g = svgEl('g', { class: 'bc-edge', tabindex: -1, role: 'button' });
-      g.dataset.key = e.key;
+      const g = svgEl('g', { class: 'bc-edge' });
       const hit = svgEl('path', { class: 'bc-hit' });
       const line = svgEl('path', { class: 'bc-line' });
-      const badge = svgEl('g', { class: 'bc-badge' });
-      badge.append(svgEl('rect', { width: 26, height: 16, rx: 8 }), svgEl('text', { x: 13, y: 11.5, 'text-anchor': 'middle' }));
-      g.append(hit, line, badge);
-      g.addEventListener('click', (ev) => openFrom(e.key, g, ev));
-      g.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openFrom(e.key, g); return; }
-        // one Tab stop for all arcs; the arrows move between them (in the order they are drawn, top to bottom)
-        const list = [...svg.querySelectorAll('.bc-edge')].filter((x) => x.style.display !== 'none');
-        const i = list.indexOf(g);
-        const to = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1, ArrowLeft: i - 1, Home: 0, End: list.length - 1 }[ev.key];
-        if (to === undefined || !list.length) return;
-        ev.preventDefault();
-        const next = list[(to + list.length) % list.length];
-        rove = next.dataset.key;
-        for (const x of list) x.setAttribute('tabindex', x === next ? '0' : '-1');
-        next.focus();
-      });
-      g.addEventListener('pointerenter', () => focusEdge(e.key));
-      g.addEventListener('pointerleave', () => focusEdge(null));
-      g.addEventListener('focus', () => focusEdge(e.key));
-      g.addEventListener('blur', () => focusEdge(null));
+      g.append(hit, line);
+      a = { g, hit, line, e };
+      g.addEventListener('pointermove', (ev) => showTip(a.e, ev));
+      g.addEventListener('pointerleave', () => { tip.hidden = true; });
       svg.append(g);
-      a = { g, hit, line, badge };
-      arcs.set(e.key, a);
+      lines.set(e.key, a);
     }
+    a.e = e;
     return a;
   }
 
-  function chipFor(sid, e) {
-    const k = `${sid}\u0000${e.key}`;
-    let c = chips.get(k);
-    if (!c) {
-      c = el('button', 'bc-chip');
-      c.type = 'button';
-      c.addEventListener('click', (ev) => openFrom(e.key, c, ev));
-      c.addEventListener('pointerenter', () => focusEdge(e.key));
-      c.addEventListener('pointerleave', () => focusEdge(null));
-      chips.set(k, c);
+  // the card's Received row: avatars of the busiest senders, the busiest by name, "+N" the rest
+  function rowFor(sid, bot) {
+    let r = rows.get(sid);
+    if (!r) {
+      r = el('button', 'bc-got');
+      r.type = 'button';
+      r.addEventListener('click', () => {
+        const mine = chosen?.sid === sid;
+        closePop();
+        if (!mine) openPop({ bot: r.bot, sid }, r);
+      });
+      rows.set(sid, r);
     }
-    c.className = `bc-chip k-${e.kind}`;
-    c.textContent = `← ${e.from}${e.msgs.length > 1 ? ` ×${e.msgs.length}` : ''}`;
-    c.setAttribute('aria-label', S.calls.aria(e.from, e.to, edgeTitle(e).split(' · ').slice(1).join(', ')));
-    return c;
+    r.bot = bot;
+    const got = received(bot);
+    const used = new Set();
+    const stack = el('span', 'bc-stack');
+    for (const e of got.slice(0, STACK)) {
+      let ini = initialsOf(e.from);
+      if (used.has(ini)) ini = `${e.from[0]}${e.from.at(-1)}`; // ponytail: a clash in one stack takes the last letter
+      used.add(ini);
+      const a = el('span', 'bc-av', ini);
+      a.style.setProperty('--bc', botColor(e.from));
+      stack.append(a);
+    }
+    const top = got[0];
+    const list = got.map((e) => `${e.from} ${e.msgs.length}`);
+    r.replaceChildren(el('span', 'bc-got-k', S.calls.received), stack, el('span', 'bc-got-who', top.from), el('b', 'num', String(top.msgs.length)), ...(got.length > 1 ? [el('span', 'bc-got-more', `· +${got.length - 1}`)] : []));
+    r.title = list.join(' · ');
+    r.setAttribute('aria-label', S.calls.gotAria(list.join(', ')));
+    r.setAttribute('aria-expanded', String(chosen?.sid === sid));
+    const card = cardOf(sid);
+    if (card && r.previousElementSibling !== card) { r.previousElementSibling?.classList.remove('bc-has'); card.after(r); card.classList.add('bc-has'); }
   }
+  function dropRow(r) { r.previousElementSibling?.classList.remove('bc-has'); r.remove(); }
 
   // the card a bot is drawn as: its first lane on screen (live before earlier today)
-  // sec: 0 the running section, 1 earlier today; i: its place in that section
   function cards() {
     const out = new Map();
-    boxes.forEach((b, sec) => {
-      let i = 0;
-      for (const lane of b.children) {
-        const sid = lane.dataset?.lane;
-        const s = sid ? sessionsById.get(sid) : null;
-        i += 1;
-        if (!s?.bot) continue;
-        const name = s.botName ?? s.bot;
-        if (!out.has(name)) out.set(name, { sid, el: cardOf(sid), sec, i });
-      }
-    });
+    for (const b of boxes) for (const lane of b.children) {
+      const sid = lane.dataset?.lane;
+      const s = sid ? sessionsById.get(sid) : null;
+      if (!s?.bot) continue;
+      const name = s.botName ?? s.bot;
+      if (!out.has(name)) out.set(name, sid);
+    }
     return out;
   }
 
-  let sessionsById = new Map();
   function update(sessions) {
     sessionsById = new Map(sessions.map((s) => [s.id, s]));
     graph = callGraph(sessions);
     setOn(graph.edges.length > 0);
-    if (popKey && !graph.edges.some((e) => e.key === popKey)) closePop();
+    if (chosen && !received(chosen.bot).length) closePop();
   }
 
   function draw() {
     if (!on) return;
     const at = cards();
+    // Received rows: on each bot's first card, when it received any
+    const keepRow = new Set();
+    for (const [bot, sid] of at) if (received(bot).length && cardOf(sid)) { rowFor(sid, bot); keepRow.add(sid); }
+    for (const [sid, r] of rows) if (!keepRow.has(sid)) { dropRow(r); rows.delete(sid); }
+    // lines: the chosen (else hovered) card's two busiest, to cards on screen
+    const f = chosen ?? hover;
+    const sel = f && cardOf(f.sid);
+    const otherOf = (e) => (e.from === f.bot ? e.to : e.from);
+    const shown = sel ? graph.edges.filter((e) => (e.from === f.bot || e.to === f.bot) && at.has(otherOf(e)) && cardOf(at.get(otherOf(e)))).slice(0, MAX_LINES) : [];
     const fr = flow.getBoundingClientRect();
-    const box = (n) => { const r = n.getBoundingClientRect(); return { x: r.left - fr.left, y: r.top - fr.top, r: r.right - fr.left, h: r.height }; };
-    // an arc only between cards of one section; across sections (or no card) it is a chip on the receiver
-    const arcable = (e) => at.get(e.from)?.el && at.get(e.to)?.el && at.get(e.from).sec === at.get(e.to).sec;
-    const drawn = graph.edges.filter(arcable);
-    const listed = all ? drawn : drawn.slice(0, MAX_EDGES);
-    // Earlier today's arcs wait for a card under the pointer, or a chosen arc
-    const shown = listed.filter((e) => at.get(e.from).sec === 0 || all || e.key === popKey || hoverBot === e.from || hoverBot === e.to);
-    const keepArc = new Set(); const keepChip = new Set();
+    const mid = (n) => { const r = n.getBoundingClientRect(); return { x: Math.round(r.left - fr.left), y: Math.round(r.top - fr.top + r.height / 2) }; };
     svg.setAttribute('width', String(flow.clientWidth));
     svg.setAttribute('height', String(flow.clientHeight));
-    const maxDist = Math.max(1, ...shown.map((e) => Math.abs(at.get(e.from).i - at.get(e.to).i)));
-    // every end on a card gets its own slot, ordered by where the other card is, so arcs do not cross on it
-    const ends = new Map(); // bot -> [{ e, other }]
-    for (const e of shown) for (const [me, other] of [[e.from, e.to], [e.to, e.from]]) {
-      if (!ends.has(me)) ends.set(me, []);
-      ends.get(me).push({ e, other: at.get(other).i });
-    }
-    const slot = new Map(); // `${bot}\0${key}` -> y offset
-    for (const [bot, list] of ends) {
-      list.sort((p, q) => p.other - q.other);
-      const offs = spreadOf(list.length, box(at.get(bot).el).h).sort((p, q) => p - q);
-      list.forEach((x, i) => slot.set(`${bot}\u0000${x.e.key}`, offs[i]));
-    }
-    const badges = []; // placed badge boxes
-    const overlaps = (x, y) => badges.some((b) => Math.abs(b.x - x) < 28 && Math.abs(b.y - y) < 18);
-    for (const e of [...shown].sort((p, q) => Math.abs(at.get(p.from).i - at.get(p.to).i) - Math.abs(at.get(q.from).i - at.get(q.to).i))) {
-      const a = box(at.get(e.from).el); const b = box(at.get(e.to).el);
-      const w = bulgeOf(Math.abs(at.get(e.from).i - at.get(e.to).i), maxDist);
-      const x0 = Math.round(Math.min(a.x, b.x));
-      const { d, vx, vy } = arcOf(x0, a.y + a.h / 2 + slot.get(`${e.from}\u0000${e.key}`), b.y + b.h / 2 + slot.get(`${e.to}\u0000${e.key}`), w);
-      const arc = arcFor(e);
-      arc.g.setAttribute('class', `bc-edge k-${e.kind}${arc.g.classList.contains('on') ? ' on' : ''}`);
-      arc.g.setAttribute('aria-label', S.calls.aria(e.from, e.to, edgeTitle(e).split(' · ').slice(1).join(', ')));
-      arc.hit.setAttribute('d', d);
-      arc.line.setAttribute('d', d);
-      arc.line.setAttribute('marker-end', `url(#bc-tip-${e.kind})`);
-      // a badge that would cover another moves out, toward the outer arcs; with no room left it shows no number (the popover has it)
-      let bx = vx;
-      while (overlaps(bx, vy) && bx - 14 >= x0 - 46 + 13) bx -= 14; // the margin is 48px, the panel edge 2px further
-      const fits = e.msgs.length > 1 && !overlaps(bx, vy);
-      arc.badge.style.display = fits ? '' : 'none';
-      if (fits) badges.push({ x: bx, y: vy });
-      arc.badge.setAttribute('transform', `translate(${(bx - 13).toFixed(1)} ${(vy - 8).toFixed(1)})`);
-      arc.badge.lastChild.textContent = `×${e.msgs.length}`;
-      arc.top = Math.min(a.y, b.y);
-      keepArc.add(e.key);
-    }
-    // a sender with no card on screen: a chip on the receiving card's top right
-    const rows = new Map();
-    for (const e of graph.edges) {
-      if (arcable(e) || !at.get(e.to)?.el) continue;
-      const to = at.get(e.to);
-      if (!rows.has(to.sid)) rows.set(to.sid, []);
-      rows.get(to.sid).push(chipFor(to.sid, e));
-      keepChip.add(`${to.sid}\u0000${e.key}`);
-    }
-    for (const [sid, list] of rows) {
-      let row = chipBoxes.get(sid);
-      if (!row) {
-        row = el('div', 'bc-chips');
-        row.rest = el('button', 'bc-chip bc-rest');
-        row.rest.type = 'button';
-        row.rest.addEventListener('click', () => { row.classList.toggle('all'); draw(); });
-        chipBoxes.set(sid, row); layer.append(row);
+    const keep = new Set();
+    const rel = new Set(f ? [f.sid] : []);
+    if (shown.length) {
+      const s = mid(sel);
+      const ends = shown.map((e) => { const other = at.get(otherOf(e)); rel.add(other); return { key: e.key, y: mid(cardOf(other)).y, out: e.from === f.bot }; });
+      for (const p of routes(s.x, s.y, ends)) {
+        const e = shown.find((x) => x.key === p.key);
+        const a = lineFor(e);
+        a.g.setAttribute('class', `bc-edge k-${e.kind}`);
+        a.hit.setAttribute('d', p.d);
+        a.line.setAttribute('d', p.d);
+        a.line.setAttribute('marker-start', `url(#bc-dot-${e.kind})`);
+        a.line.setAttribute('marker-end', `url(#bc-end-${e.kind})`);
+        keep.add(e.key);
       }
-      // the busiest CHIPS senders; the rest behind "+N" (a bot renamed mid-day sends under each name)
-      const open = row.classList.contains('all');
-      const kids = list.length > CHIPS + 1 ? [...(open ? list : list.slice(0, CHIPS)), row.rest] : list;
-      row.rest.textContent = open ? '−' : `+${list.length - CHIPS}`;
-      row.rest.setAttribute('aria-label', open ? S.calls.fewer : S.calls.more(list.length - CHIPS));
-      if (kids.length !== row.children.length || kids.some((c, i) => row.children[i] !== c)) row.replaceChildren(...kids);
-      row.style.maxWidth = open ? `${Math.round(box(cardOf(sid)).r - box(cardOf(sid)).x - 20)}px` : '';
-      const c = box(cardOf(sid));
-      row.style.left = `${c.r - 10}px`;
-      row.style.top = `${c.y + 9}px`; // its bottom row sits on the card's top edge
     }
-    for (const [sid, row] of chipBoxes) if (!rows.has(sid)) { row.remove(); chipBoxes.delete(sid); }
-    for (const [k, a] of arcs) if (!keepArc.has(k)) { a.g.remove(); arcs.delete(k); }
-    // page order top to bottom (the arrow keys follow it); moved only when it changed, so focus stays
-    const order = [...arcs.values()].sort((p, q) => p.top - q.top || (p.g.dataset.key < q.g.dataset.key ? -1 : 1));
-    if (order.some((a, i) => svg.children[i + 1] !== a.g)) svg.append(...order.map((a) => a.g)); // children[0] is <defs>
-    if (!arcs.has(rove)) rove = order[0]?.g.dataset.key ?? null;
-    for (const a of order) a.g.setAttribute('tabindex', a.g.dataset.key === rove ? '0' : '-1');
-    for (const [k, c] of chips) if (!keepChip.has(k)) { c.remove(); chips.delete(k); }
-    lgReply.textContent = graph.replies ? S.calls.replies(graph.paired, graph.replies) : '';
-    lgReply.hidden = !graph.replies;
-    more.hidden = drawn.length <= MAX_EDGES;
-    more.textContent = all ? S.calls.fewer : S.calls.more(drawn.length - MAX_EDGES);
+    for (const [k, a] of lines) if (!keep.has(k)) { a.g.remove(); lines.delete(k); }
+    if (!keep.size) tip.hidden = true;
+    legend.classList.toggle('on', keep.size > 0); // the legend only while lines show
+    flow.classList.toggle('bc-sel', keep.size > 0);
+    for (const b of boxes) for (const lane of b.children) {
+      lane.classList?.toggle('bc-rel', keep.size > 0 && rel.has(lane.dataset.lane));
+      lane.classList?.toggle('bc-on', Boolean(f) && lane.dataset.lane === f.sid);
+    }
   }
 
   const destroy = () => {
     document.removeEventListener('keydown', onKey, true);
     document.removeEventListener('pointerdown', onDown, true);
-    for (const b of boxes) { b.removeEventListener('pointerover', onOver); b.removeEventListener('focusin', onOver); }
+    for (const b of boxes) { b.removeEventListener('pointerover', onOver); b.removeEventListener('focusin', onOver); b.removeEventListener('pointerleave', onLeave); b.removeEventListener('focusout', onOut); }
   };
   return { update, draw, destroy, graph: () => graph };
 }
-

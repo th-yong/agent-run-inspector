@@ -98,11 +98,41 @@ test('call graph: a reply pairs with its request across sessions and is no edge;
   assert.deepEqual([g.paired, g.replies], [1, 2]);
 });
 
-test('arc geometry: bulge grows with card distance (16px next door, the margin for the farthest); ends on one card 8px apart', async () => {
-  const { bulgeOf, spreadOf } = await import('../web/bot-calls.js');
-  assert.equal(bulgeOf(1, 4), 16);
-  assert.equal(bulgeOf(4, 4), 42);
-  assert.ok(bulgeOf(2, 4) > 16 && bulgeOf(2, 4) < bulgeOf(3, 4));
-  assert.deepEqual(spreadOf(4, 80), [0, -8, 8, -16]);
-  assert.ok(spreadOf(12, 40).every((o) => Math.abs(o) <= 14)); // never past the card
+test('lines: two at most, inner lane for the nearer, ends never cross; two to one card meet it 10px apart', async () => {
+  const { routes, LANES } = await import('../web/bot-calls.js');
+  const nums = (d) => d.match(/-?[\d.]+/g).map(Number);
+  // both up: the nearer (y 100) on the inner lane and leaving higher on the chosen card (y 300)
+  const up = routes(50, 300, [{ key: 'far', y: 20, out: false }, { key: 'near', y: 100, out: true }]);
+  const near = up.find((p) => p.key === 'near'); const far = up.find((p) => p.key === 'far');
+  assert.deepEqual([near.lane, far.lane], LANES);
+  assert.deepEqual([LANES[0], LANES[1]], [6, 16]);
+  const n = nums(near.d); const f = nums(far.d);
+  assert.equal(n[0], 49); // leaves the card's edge sideways
+  assert.ok(n[1] < f.at(-1)); // the nearer leaves above the farther (which ends on the chosen card: out false)
+  assert.equal(f[0], 49); assert.equal(f[1], 20); // the farther starts at its sender
+  // one up, one down: both inner, the up one leaves above
+  const ud = routes(50, 300, [{ key: 'd', y: 500, out: true }, { key: 'u', y: 100, out: true }]);
+  assert.deepEqual(ud.map((p) => [p.key, p.lane, nums(p.d)[1]]), [['u', 6, 295], ['d', 6, 305]]);
+  // to and from one card: apart there too, the outer farther out
+  const tw = routes(50, 300, [{ key: 'a', y: 100, out: true }, { key: 'b', y: 100, out: false }]);
+  const ends = Object.fromEntries(tw.map((p) => [p.key, p.key === 'a' ? nums(p.d).at(-1) : nums(p.d)[1]]));
+  assert.deepEqual(ends, { a: 105, b: 95 });
+});
+
+test('a bot keeps its colour and two-letter initials', async () => {
+  const { botHue, initialsOf } = await import('../web/bot-calls.js');
+  assert.deepEqual(['Lead', 'Planner', 'Dev', 'Reviewer', 'QA', 'Designer'].map(botHue), [0, 1, 2, 3, 4, 5]);
+  assert.equal(botHue('Ops'), botHue('Ops'));
+  assert.ok(botHue('Ops') >= 0 && botHue('Ops') < 6);
+  assert.deepEqual(['Dev', 'Designer', 'QA', 'Lead', 'Reviewer'].map(initialsOf), ['Dv', 'Ds', 'QA', 'Ld', 'Rv']);
+});
+
+test('a line title counts each kind and the replies to its requests', async () => {
+  const { callGraph, edgeTitle } = await import('../web/bot-calls.js');
+  const g = callGraph([
+    { id: 'd', bot: 'd', botName: 'Designer', mail: [
+      { from: 'Dev', type: 'handoff', id: 'm1', at: 1 }, { from: 'Dev', type: 'handoff', id: 'm2', at: 2 }, { from: 'Dev', type: 'status', at: 3 }] },
+    { id: 'v', bot: 'v', botName: 'Dev', mail: [{ from: 'Designer', type: 'reply', id: 'r1', requestId: 'm1', at: 4 }] },
+  ]);
+  assert.equal(edgeTitle(g.edges[0]), 'Dev → Designer · handoff 2 · status 1 · reply 1/2');
 });
