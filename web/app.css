@@ -524,7 +524,7 @@ body.mini { height: auto; background: var(--bg); }
 .h-bar-sp path { fill: none; stroke: var(--c); stroke-width: 1.5; stroke-linejoin: round; }
 .h-bar-g.c-cpu { --c: var(--tool); } .h-bar-g.c-mem { --c: var(--llm); } .h-bar-g.c-load { --c: var(--run); } .h-bar-g.c-act { --c: var(--flow); }
 @media (max-width: 1100px) { .h-bar-sp { display: none; } }
-@media (max-width: 900px) { .h-bar-u { display: none; } }
+@media (max-width: 900px) { .h-bar-word { display: none; } } /* '%' stays; words ('working') go */
 @media (prefers-reduced-motion: reduce) { .h-bar, .h-bar.on { transition: none; transform: none; } }
 .h-hud { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .h-remotes { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; font-family: var(--mono); font-size: 12px; color: var(--muted); }

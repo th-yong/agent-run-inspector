@@ -195,7 +195,7 @@ function createHud() {
     return { v, line };
   };
   const bars = { cpu: seg(S.home.cpu, 'c-cpu'), mem: seg(S.home.memShort, 'c-mem'), load: seg(S.home.load, 'c-load'), act: seg(S.home.agentsShort, 'c-act') };
-  const val = (b, v, unit) => b.v.replaceChildren(v, ...(unit ? [el('span', 'h-bar-u', unit)] : []));
+  const val = (b, v, unit) => b.v.replaceChildren(v, ...(unit ? [el('span', unit === '%' ? 'h-bar-u' : 'h-bar-u h-bar-word', unit)] : [])); // a word unit goes first when narrow
   return {
     el: box,
     bar,

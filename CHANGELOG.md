@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Home: CPU, memory, load and agents stay in sight while you scroll. Once their cards go under the top, a 40px line takes their place at the top of the pane: "CPU 56% ▁▃▅ | MEM 13% | LOAD 8.2 | AGENTS 4 working" with the last 5 minutes as small lines, updating as the cards do; scrolling back up brings the cards and the line goes. It takes no room, so nothing below moves when it comes or goes. In a narrow window the small lines go first (under 1100px), then the units (under 900px); it is never two lines. Screen readers keep the cards.
+- Home: CPU, memory, load and agents stay in sight while you scroll. Once their cards go under the top, a 40px line takes their place at the top of the pane: "CPU 56% ▁▃▅ | MEM 13% | LOAD 8.2 | AGENTS 4 working" with the last 5 minutes as small lines, updating as the cards do; scrolling back up brings the cards and the line goes. It takes no room, so nothing below moves when it comes or goes. In a narrow window the small lines go first (under 1100px), then words like "working" (under 900px; "%" stays); it is never two lines. Screen readers keep the cards.
 
 ## [0.19.0] - 2026-12-03
 
