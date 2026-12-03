@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.1] - 2026-12-03
+
+### Changed
+
+- Orca plugin: when Agent Run Inspector is too old, the panel says so in a quiet grey box with the version you have ("Team view needs 0.23.0 · you have 0.22.1") instead of an accent-coloured notice. "Can't sign in" adds what to do: run `ari service install` again.
+
 ## [0.23.0] - 2026-12-03
 
 ### Added
@@ -559,7 +565,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.23.0...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.23.1...HEAD
+[0.23.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.23.0...v0.23.1
 [0.23.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.22.1...v0.23.0
 [0.22.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.22.0...v0.22.1
 [0.22.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.21.2...v0.22.0

@@ -3,6 +3,7 @@
 import {
   atom,
   Badge,
+  Box,
   Button,
   Callout,
   Collapsible,
@@ -132,9 +133,22 @@ function Problem({ s }: { s: TeamState }) {
         </Callout>
       )
     case 'signin':
-      return <Callout tone="warning" icon="warning" title="Can't sign in to Agent Run Inspector" />
-    case 'update':
-      return <Callout tone="neutral" icon="info" title={`Update Agent Run Inspector to ${MIN_ARI}+`} />
+      return (
+        <Callout tone="warning" icon="warning" title="Can't sign in to Agent Run Inspector">
+          <Text muted size="sm">
+            Its token changed. Run ari service install again, then wait a few seconds.
+          </Text>
+        </Callout>
+      )
+    case 'update': // neutral, not accent: nothing is wrong, it is only old
+      return (
+        <Box border background="muted" radius="md" padding="sm" direction="column" gap="xs">
+          <Text weight="medium">{`Update Agent Run Inspector to ${MIN_ARI}+`}</Text>
+          <Text muted size="sm">
+            {`Team view needs ${MIN_ARI}${s.ariVersion ? ` · you have ${s.ariVersion}` : ''}`}
+          </Text>
+        </Box>
+      )
     default:
       return null
   }

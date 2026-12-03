@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "agent-run-inspector-team",
   "name": "Agent Run Inspector Team",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Which bot is doing what, and who is handing what to whom, from a running Agent Run Inspector.",
   "license": "MIT",
   "repository": "https://github.com/th-yong/agent-run-inspector",

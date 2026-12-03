@@ -54,7 +54,7 @@ function get(port: number, path: string, headers: Record<string, string>): Promi
 }
 
 /** Asks ARI once: the new status, and the team when it answered. */
-export async function ask(): Promise<{ status: Status; team?: Team }> {
+export async function ask(): Promise<{ status: Status; team?: Team; ariVersion?: string }> {
   let svc = readService()
   if (!svc) return { status: 'missing' }
   try {
@@ -67,7 +67,10 @@ export async function ask(): Promise<{ status: Status; team?: Team }> {
     if (r.status === 401) {
       // An ARI before /api/team turns the header away too: if its cookie gets in, it is that one
       const meta = await get(svc.port, '/api/meta', { cookie: `ari_${svc.port}=${svc.token}` })
-      return { status: meta.status === 200 ? 'update' : 'signin' }
+      if (meta.status !== 200) return { status: 'signin' }
+      let version: unknown
+      try { version = (JSON.parse(meta.body) as { version?: unknown }).version } catch { /* no version to show */ }
+      return { status: 'update', ...(typeof version === 'string' ? { ariVersion: version } : {}) }
     }
     if (r.status === 404) return { status: 'update' }
     if (r.status !== 200) return { status: 'off' }
@@ -111,7 +114,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       await loaded
       const r = await ask()
       offs = r.status === 'off' ? offs + 1 : 0
-      state = { status: r.status, team: r.team ?? state.team } // off, sign-in or update: the last team stays
+      state = { status: r.status, team: r.team ?? state.team, ...(r.ariVersion ? { ariVersion: r.ariVersion } : {}) } // off, sign-in or update: the last team stays
       publish()
     })().finally(() => { running = null; schedule() })
     return running

@@ -12,6 +12,7 @@ export default defineCheck({
   quiet: scenario({ status: 'ok', team: { ...team, mail: [], counts: { working: 0, pending: 0, needsYou: 0 } } }),
   off: scenario({ status: 'off', team }),
   signin: scenario({ status: 'signin', team }),
-  update: scenario({ status: 'update', team }),
+  update: scenario({ status: 'update', team, ariVersion: '0.22.1' }),
+  updateEmpty: scenario({ status: 'update', team: null, ariVersion: '0.22.1' }),
   missing: scenario({ status: 'missing', team: null })
 })
