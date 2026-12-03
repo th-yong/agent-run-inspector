@@ -1,6 +1,7 @@
-// Team view: swimlanes. One row per bot, the last hour left to right with now at the right edge, each message a
-// vertical arrow from its sender's row to its receiver's. A request still open keeps a work bar (receiver) and a dashed
-// rail (sender) running to now, and is written out in the open-work column; its answer stops them there.
+// Team view: swimlanes. One row per bot, the last hour left to right with now at the right edge. A request (handoff,
+// question) is a vertical arrow from its sender's row to its receiver's; every other message is a short tick on the
+// sender's row. A request still open keeps a work bar (receiver) and a dashed rail (sender) running to now, and is
+// written out in the open-work column; its answer stops the bar there with a ✓, and it goes quiet.
 // Motion: the time area is repainted once a second (it moves about 0.3 px); the rest is opacity and transform. Nothing runs
 // on a hidden tab or under the Work view; reduced motion repaints every 5 s with no motion.
 import { S } from './strings.js';
@@ -13,7 +14,8 @@ const svgEl = (tag, attrs = {}, parent) => { const n = document.createElementNS(
 const reduced = () => Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 const ROW = 60; const HEAD = 26; const DIVIDER = 22; // px: a bot's row, the axis labels, a gap above another team
 const SENT_BACK_MS = 3000; // "✓ Sent back to" stays this long once the answer is seen
-const DASH = { question: '4 3', status: '1.5 3' };
+const DASH = { question: '4 3' };
+const TICK_KINDS = new Set(['status', 'reply']); // drawn as ticks, not arrows, in the legend too
 
 /** Row centres: the axis first, then the rows, a gap above another team's first row. */
 export function laneRows(rows) {
@@ -44,13 +46,14 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false }) {
   const legend = el('div', 'team-legend');
   for (const kind of KINDS) {
     const item = el('span', `k-${kind}`);
-    const mark = svgEl('svg', { width: 23, height: 8, 'aria-hidden': 'true' });
-    mark.append(svgEl('path', { d: 'M1 4 H18', class: 'bc-line' }), svgEl('path', { d: 'M17 1 L21 4 L17 7', class: 'bc-tip' }));
+    const mark = svgEl('svg', { width: TICK_KINDS.has(kind) ? 6 : 23, height: TICK_KINDS.has(kind) ? 14 : 8, 'aria-hidden': 'true' });
+    if (TICK_KINDS.has(kind)) mark.append(svgEl('path', { d: 'M3 1 V13', class: 'bc-line tl-tick-mark' }));
+    else mark.append(svgEl('path', { d: 'M1 4 H18', class: 'bc-line' }), svgEl('path', { d: 'M17 1 L21 4 L17 7', class: 'bc-tip' }));
     item.append(mark, S.calls.kind[kind]); legend.append(item);
   }
-  legend.append(el('span', '', S.team.bar), el('span', '', S.team.rail), el('span', 'team-window', S.team.lastHour));
+  legend.append(el('span', '', S.team.bar), el('span', '', S.team.rail), el('span', '', S.team.done), el('span', 'team-window', S.team.lastHour));
 
-  let model = null; let ys = []; let height = 0; let shown = false; let painted = false; let hl = null;
+  let model = null; let ys = []; let height = 0; let shown = false; let painted = false; let hl = null; let hot = null;
   let timer = null; let ticks = 0;
   const seen = new Set(); // arrows already drawn: only a new one draws in
   const wasOpen = new Map(); // request id -> the request, while open: its answer shows "✓ Sent back to"
@@ -61,8 +64,11 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false }) {
   function setHl(id) { hl = id; paintHl(); }
   function paintHl() {
     time.classList.toggle('hl', Boolean(hl));
-    for (const n of move.querySelectorAll('[data-l]')) n.classList.toggle('on', n.dataset.l === hl);
+    for (const n of move.querySelectorAll('[data-l]')) { n.classList.toggle('on', n.dataset.l === hl); n.classList.toggle('hot', n.dataset.l === hot); }
   }
+  // pointing at a part of a quiet (closed) request brings all its parts back to full strength
+  move.addEventListener('pointerover', (e) => { hot = e.target.closest?.('[data-l]')?.dataset.l ?? null; paintHl(); });
+  move.addEventListener('pointerleave', () => { hot = null; paintHl(); });
   openCol.addEventListener('pointerover', (e) => { const l = e.target.closest?.('.tl-line[data-l]'); if (l) setHl(l.dataset.l); });
   openCol.addEventListener('pointerleave', () => { if (!openCol.contains(document.activeElement)) setHl(null); });
   openCol.addEventListener('focusin', (e) => { const l = e.target.closest?.('.tl-line[data-l]'); setHl(l ? l.dataset.l : null); });
@@ -73,18 +79,25 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false }) {
     if (!n) {
       const button = el('button', 'tl-name'); button.type = 'button';
       const head = el('span', 'tl-who'); const label = el('span', 'tl-label'); head.append(botDot(r.name), label);
-      const line = el('span', 'tl-line2');
-      button.append(head, line);
-      n = { button, label, line, session: r.session };
+      const line = el('span', 'tl-line2'); const line3 = el('span', 'tl-line2 tl-reports');
+      button.append(head, line, line3);
+      n = { button, label, line, line3, session: r.session };
       button.addEventListener('click', () => (canOpenWork(n.session.id) ? onWork(n.session) : onOpen(n.session.id)));
       nameRows.set(r.name, n);
     }
     n.session = r.session;
     n.label.textContent = r.label;
-    n.line.textContent = r.line?.text ?? '';
-    n.line.classList.toggle('run', r.line?.kind === 'working' || r.line?.kind === 'running');
-    n.button.title = r.line?.text ?? '';
-    n.button.setAttribute('aria-label', (canOpenWork(r.session.id) ? S.team.rowOpen : S.team.rowTimeline)(r.name, r.line?.text ?? ''));
+    // many reports: "↙ N reports" is line 2, unless the bot is at work or waiting, which keeps line 2 (then line 3)
+    const busy = ['working', 'running', 'waiting'].includes(r.line?.kind);
+    const reports = r.reports ? S.team.reports(r.reports) : '';
+    const text = reports && !busy ? reports : r.line?.text ?? '';
+    n.line.textContent = text;
+    n.line3.textContent = busy ? reports : '';
+    n.line3.hidden = !n.line3.textContent;
+    n.line.classList.toggle('run', !(reports && !busy) && (r.line?.kind === 'working' || r.line?.kind === 'running'));
+    const all = [r.line?.text, reports].filter(Boolean).join(' · ');
+    n.button.title = all;
+    n.button.setAttribute('aria-label', (canOpenWork(r.session.id) ? S.team.rowOpen : S.team.rowTimeline)(r.name, all));
     return n.button;
   }
   function lineEl(key, o, now) {
@@ -154,7 +167,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false }) {
       svgEl('text', { x, y: HEAD - 10, class: 'tl-tick', 'text-anchor': m === 60 ? 'start' : m ? 'middle' : 'end' }, gAxis).textContent = S.team.axis(m);
     }
     for (const c of ys) svgEl('line', { x1: L, x2: R, y1: c, y2: c, class: 'tl-hair' }, gAxis);
-    if (!model.arrows.length) svgEl('text', { x: (L + R) / 2, y: (HEAD + height) / 2, class: 'tl-none', 'text-anchor': 'middle' }, gAxis).textContent = S.team.empty;
+    if (!model.arrows.length && !model.ticks.length) svgEl('text', { x: (L + R) / 2, y: (HEAD + height) / 2, class: 'tl-none', 'text-anchor': 'middle' }, gAxis).textContent = S.team.empty;
     gSlide.replaceChildren();
     const glows = [];
     const box = (key, cls, x, top, w, color) => { // kept per request, so its few pulses run once and then rest
@@ -164,15 +177,25 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false }) {
     const edge = now - W_MS - 60e3;
     for (const q of model.requests) {
       const open = q.end == null; const x0 = X(Math.max(q.at, edge)); const x1 = X(q.end ?? now);
-      if (q.kind === 'handoff') {
-        const by = y.get(q.to) - 4;
-        svgEl('rect', { x: x0, y: by, width: Math.max(2, x1 - x0), height: 8, rx: 4, class: `tl-bar${open ? ' open' : ''}`, style: `fill:${botColor(q.to)}`, 'data-l': q.id }, gSlide);
+      const yt = y.get(q.to);
+      if (q.kind === 'handoff') { // open: 8 px, closed: a quiet 4 px
+        const h = open ? 8 : 4; const by = yt - h / 2;
+        svgEl('rect', { x: x0, y: by, width: Math.max(2, x1 - x0), height: h, rx: h / 2, class: `tl-bar${open ? ' open' : ''}`, style: `fill:${botColor(q.to)}`, 'data-l': q.id }, gSlide);
         if (open && !rm) {
           box(`${q.id}:cap`, 'tl-cap', x1 - 3, by, 3, botColor(q.to));
           if (x1 - x0 > 40) box(`${q.id}:run`, 'tl-shimmer', x1 - 40, by, 14);
         }
       }
-      svgEl('line', { x1: x0, x2: x1, y1: y.get(q.from), y2: y.get(q.from), class: `tl-rail k-${q.kind}${open ? ' open' : ''}`, 'data-l': q.id }, gSlide);
+      if (open) svgEl('line', { x1: x0, x2: x1, y1: y.get(q.from), y2: y.get(q.from), class: `tl-rail k-${q.kind} open`, 'data-l': q.id }, gSlide);
+      else svgEl('path', { d: `M${x1 - 3} ${yt - 7} l2.5 3 l4 -6`, class: 'tl-check', 'data-l': q.id }, gSlide);
+    }
+    for (const t of model.ticks) { // a report: on the sender's row, an 8 × 20 px target, its subjects in the title
+      const x = X(t.at); const yc = y.get(t.from);
+      const g = svgEl('g', { class: `tl-tk k-${t.kind}${t.n > 1 ? ' many' : ''}` }, gSlide);
+      svgEl('line', { x1: x, x2: x, y1: yc - 7, y2: yc + 7 }, g);
+      svgEl('rect', { x: x - 4, y: yc - 10, width: 8, height: 20, class: 'tl-hit' }, g);
+      if (t.n > 1) svgEl('text', { x: x + 4, y: yc - 9, class: 'tl-n' }, g).textContent = S.team.burst(t.n);
+      svgEl('title', {}, g).textContent = `${t.titles.join('\n')}${t.n > t.titles.length ? `\n${S.tip.andMore(t.n - t.titles.length)}` : ''}`;
     }
     for (const a of model.arrows) {
       const x = X(a.at); const y1 = y.get(a.from); const y2 = y.get(a.to); const d = y2 > y1 ? 1 : -1;
@@ -187,7 +210,9 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false }) {
     for (const a of model.arrows) seen.add(a.id);
     painted = true;
     for (const k of [...pulses.keys()]) if (!glows.includes(pulses.get(k))) pulses.delete(k);
-    place(glow, glows);
+    // only new boxes go in: re-inserting a running one would restart its few pulses
+    for (const b of [...glow.children]) if (!glows.includes(b)) b.remove();
+    for (const b of glows) if (b.parentNode !== glow) glow.append(b);
     // ponytail: no transition between repaints. The hour moves about 0.3 px a second, which no eye sees smoothed;
     // a 1 s transform transition kept the compositor drawing 60 frames a second for it
     paintHl();

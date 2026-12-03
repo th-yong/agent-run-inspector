@@ -9,6 +9,13 @@ import { S } from './strings.js';
 const ORDER = ['lead', 'planner', 'designer', 'reviewer', 'dev', 'qa'];
 export const OPEN_SHOWN = 2; // open-work lines per row before "+N more"
 export const OPEN_CUT = 34; // characters of an open-work line before "…"
+// Density (real data runs ~74 messages an hour): only requests are arrows, the rest ticks on the sender's row
+export const BURST_MS = 2 * 60e3; // ticks from one sender to one receiver this close merge into one "×N"
+export const MAX_ARROWS = 40; // past this the oldest closed requests' arrows become ticks; open ones stay arrows
+export const MAX_TICKS = 120; // past this ticks merge into 5-minute buckets
+export const REPORTS_MIN = 10; // a bot that got this many ticks in the hour says "↙ N reports"
+const BUCKET_MS = 5 * 60e3;
+const TITLES_SHOWN = 5;
 const VIEW_KEY = 'ari.home.flowView';
 export function readTeamView(storage) {
   try { return (storage ?? globalThis.localStorage)?.getItem(VIEW_KEY) === 'team' ? 'team' : 'work'; } catch { return 'work'; }
@@ -33,13 +40,30 @@ export function botNow(s, mail, now = Date.now(), past = false) {
 
 export const cut = (t, n = OPEN_CUT) => t.length > n ? `${t.slice(0, n - 1)}…` : t;
 
+/** Merge ticks of one sender → receiver: a run with gaps of at most `gap`, or (gap null) one per `bucket`. */
+function merge(list, gap, bucket) {
+  const out = []; const last = new Map();
+  for (const t of list) {
+    const key = `${t.from}\u0000${t.to}${bucket ? `\u0000${Math.floor(t.at / bucket)}` : ''}`;
+    const g = last.get(key);
+    if (g && (bucket || t.at - g.at <= gap)) {
+      g.n += t.n; g.at = t.at; g.titles.push(...t.titles);
+    } else { const n = { ...t, titles: [...t.titles] }; out.push(n); last.set(key, n); }
+  }
+  for (const g of out) g.titles = g.titles.slice(-TITLES_SHOWN);
+  return out;
+}
+
 /**
  * One row per bot (its newest run), the last hour's messages between them, and every request still open.
- * @returns {{ rows: { name, label, team, divider, session, line, open }[], arrows: object[], requests: object[], external: string[] }}
+ * @returns {{ rows: { name, label, team, divider, session, line, reports, open }[], arrows: object[], ticks: object[], requests: object[], external: string[] }}
  *   rows: the biggest team first, each in role order (Lead … QA, then by name); `divider` on another team's first row.
- *   arrows: a message of the last W_MS, sender and receiver both rows; `req` is the request it belongs to (its own id,
- *   or the request a reply or closing status answers). requests: handoffs and questions open now (≤ 24 h, `end` null)
- *   or answered within the window (`end` = the answer's time); an expired one is gone, with no return arrow.
+ *   arrows: the last W_MS's handoffs and questions, sender and receiver both rows (`req` = its own id); at most
+ *   MAX_ARROWS, the oldest closed ones become ticks. ticks: every other message (status, a reply that closes nothing),
+ *   on the sender's row, merged per sender → receiver within BURST_MS (`n`, `titles`: the newest TITLES_SHOWN);
+ *   a reply or status that closes a request is neither: its request's `end` is the ✓. requests: handoffs and questions
+ *   open now (≤ 24 h, `end` null) or answered within the window (`end` = the answer's time); an expired one is gone.
+ *   reports (per row): messages its ticks brought it, when REPORTS_MIN or more, else 0.
  *   open (per row): the receiver's "Doing for / Asked by" lines first, then the sender's "Waiting on", newest first.
  */
 export function laneModel(sessions, now = Date.now()) {
@@ -59,14 +83,27 @@ export function laneModel(sessions, now = Date.now()) {
     })));
   const from = now - W_MS;
   const external = new Set();
-  const arrows = [];
+  let arrows = []; let ticks = [];
   for (const m of mail) {
     if (m.from === m.to || m.at < from) continue;
     if (!roster.has(m.from)) { external.add(m.from); continue; }
     if (!roster.has(m.to)) continue;
-    arrows.push({ id: keyOf(m), from: m.from, to: m.to, kind: m.closes ? 'reply' : m.type, at: m.at, subject: m.subject ?? '',
-      req: keyOf(m.request ?? m.closes ?? m), open: isPending(m, now) });
+    const a = { id: keyOf(m), from: m.from, to: m.to, kind: m.type, at: m.at, subject: m.subject ?? '' };
+    if (m.type === 'handoff' || m.type === 'question') arrows.push({ ...a, req: a.id, open: isPending(m, now) });
+    else if (!m.closes && m.request?.answer !== m) ticks.push(a); // the answer to a request is its ✓, not a tick
   }
+  arrows.sort((a, b) => a.at - b.at);
+  for (let extra = arrows.length - MAX_ARROWS; extra > 0; extra--) {
+    const i = arrows.findIndex((a) => !a.open);
+    if (i < 0) break;
+    ticks.push(arrows.splice(i, 1)[0]);
+  }
+  ticks = merge(ticks.sort((a, b) => a.at - b.at).map((t) => ({ id: t.id, from: t.from, to: t.to, kind: t.kind, at: t.at, n: 1,
+    titles: [S.team.arrow(t.from, t.to, S.calls.kind[t.kind], t.subject)] })), BURST_MS);
+  if (ticks.length > MAX_TICKS) ticks = merge(ticks, null, BUCKET_MS);
+  ticks.sort((a, b) => a.at - b.at); // a merged tick sits at its newest message
+  const got = new Map();
+  for (const t of ticks) got.set(t.to, (got.get(t.to) ?? 0) + t.n);
   const requests = [];
   const open = new Map(rows.map((r) => [r.name, []]));
   for (const m of mail) {
@@ -81,7 +118,8 @@ export function laneModel(sessions, now = Date.now()) {
   }
   for (const list of open.values()) list.sort((a, b) => b.strong - a.strong || b.at - a.at);
   return {
-    rows: rows.map((r) => ({ ...r, line: botNow(r.session, mail, now, r.session.status !== 'running'), open: open.get(r.name) })),
-    arrows: arrows.sort((a, b) => a.at - b.at), requests, external: [...external].sort(compare),
+    rows: rows.map((r) => ({ ...r, line: botNow(r.session, mail, now, r.session.status !== 'running'),
+      reports: (got.get(r.name) ?? 0) >= REPORTS_MIN ? got.get(r.name) : 0, open: open.get(r.name) })),
+    arrows, ticks, requests, external: [...external].sort(compare),
   };
 }

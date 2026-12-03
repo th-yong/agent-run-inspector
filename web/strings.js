@@ -34,7 +34,8 @@ export const S = {
   team: {
     view: 'Live flow view', work: 'Work', team: 'Team',
     empty: 'No bot-to-bot messages in the last hour', other: 'Other senders',
-    lastHour: 'last 1h', bar: 'bar = working on a handoff', rail: 'dashed rail = waiting for an answer',
+    lastHour: 'last 1h', bar: 'bar = working on a handoff', rail: 'dashed rail = waiting for an answer', done: '✓ = answered',
+    reports: (n) => `↙ ${n} reports · last 1h`, burst: (n) => `×${n}`,
     doingFor: (who, t) => `Doing for ${who}: ${t}`, askedBy: (who, t) => `Asked by ${who}: ${t}`, sentBack: (who, t) => `✓ Sent back to ${who}: ${t}`,
     more: (n) => `+${n} more`, axis: (m) => (m ? `−${m}m` : 'now'),
     arrow: (from, to, kind, t) => `${from} → ${to} · ${kind} · ${t}`, openFor: (t) => `open ${t}`,
