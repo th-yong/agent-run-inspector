@@ -130,6 +130,8 @@ export function activityOf(got, now) {
   const senders = [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([from, n]) => ({ from, n }));
   return { recent, pending, senders, total: got.length, since: got.length ? Math.min(...got.map((m) => m.at)) : null };
 }
+/** A bot gets a Received row (and may keep its popover open) only while something is recent or waited on. */
+export const showsRow = (a) => a.recent.length > 0 || a.pending.length > 0;
 
 export const LANES = [6, 13]; // px left of the cards (the outer one off the panel's edge)
 const R = 8; // corner
@@ -409,7 +411,6 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
     sessionsById = new Map(sessions.map((s) => [s.id, s]));
     graph = callGraph(sessions);
     setOn(graph.edges.length > 0);
-    if (chosen && !received(chosen.bot).length) closePop();
   }
 
   function draw() {
@@ -421,8 +422,10 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
     for (const [bot, sid] of at) {
       if (!cardOf(sid)) continue;
       const a = activityOf(gotBy(bot), now);
-      if (a.recent.length || a.pending.length) { rowFor(sid, bot, a); keepRow.add(sid); } // nothing recent or waited on: no row
+      if (showsRow(a)) { rowFor(sid, bot, a); keepRow.add(sid); } // nothing recent or waited on: no row
     }
+    // the open popover's row went (its last hour ran out): close it with the row; closePop draws again
+    if (chosen && !keepRow.has(chosen.sid)) { closePop(); if (!chosen) return; }
     for (const [sid, r] of rows) if (!keepRow.has(sid)) { dropRow(r); rows.delete(sid); }
     // lines: the chosen (else hovered) card's two busiest of the last W, else still waited on, to cards on screen
     const f = chosen ?? hover;

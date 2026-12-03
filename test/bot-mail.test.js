@@ -198,3 +198,13 @@ test('activity of a bot: recent count and senders, pending, total; a reply pairs
   assert.deepEqual([quiet.recent.length, quiet.pending.length, quiet.senders], [0, 1, [{ from: 'Planner', n: 1 }]]);
   assert.deepEqual([ago(30e3), ago(5 * 60e3), ago(3 * 3600e3), ago(50 * 3600e3)], ['now', '5m', '3h', '2d']);
 });
+
+test('the Received row (and its open popover) goes when the last hour runs out with nothing waited on', async () => {
+  const { activityOf, showsRow, W_MS } = await import('../web/bot-calls.js');
+  const t0 = 1_000_000_000;
+  const got = [{ from: 'Dev', to: 'Lead', type: 'status', id: 'msg_1', at: t0 }];
+  assert.equal(showsRow(activityOf(got, t0 + W_MS - 60_000)), true);
+  assert.equal(showsRow(activityOf(got, t0 + W_MS + 60_000)), false); // a total of 1 still, but no row
+  const asked = [{ ...got[0], type: 'question' }];
+  assert.equal(showsRow(activityOf(asked, t0 + W_MS + 60_000)), true); // still waited on
+});
