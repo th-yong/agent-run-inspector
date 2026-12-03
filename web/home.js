@@ -5,7 +5,7 @@ import { S } from './strings.js';
 import { fmtDuration, fmtTokens, fmtUsd } from './format.js';
 import { providerTile, iconNode, callIcon, toolLabel } from './card.js';
 import { nowOf } from './mini.js';
-import { botLine, cardItems, itemText, moreText } from './bot-work.js';
+import { botState, cardItems, itemText, moreText } from './bot-work.js';
 import { eventRow, when } from './activity.js';
 import { createBotCalls, botDot, botColor, ago, callGraph } from './bot-calls.js';
 import { createTeamView } from './team-view.js';
@@ -626,7 +626,11 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
     if (more) { // unfold the card's items in place, until the page reloads
       const l = lanes.get(more.dataset.lane);
       opened.add(more.dataset.lane);
-      if (l) { paintLane(l.session, Date.now(), l.past); drawWires(); }
+      if (l) {
+        const before = new Set(l.el.querySelectorAll('.h-node.item'));
+        paintLane(l.session, Date.now(), l.past); drawWires();
+        [...l.el.querySelectorAll('.h-node.item')].find((b) => !before.has(b))?.focus(); // the button is gone: keep the keyboard's place
+      }
       return;
     }
     const n = e.target.closest('[data-sid]');
@@ -762,16 +766,20 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
     l.nm.replaceChildren(...(s.bot ? [el('span', 'badge bot', S.list.bot), botDot(botLabel(s)), el('span', 'h-nm-t', s.routine ? s.title ?? botLabel(s) : botLabel(s))] : [document.createTextNode(rootTitle(s))]));
     l.el.classList.toggle('past', past);
     const n = past || s.waiting ? null : nowOf(s.agents ?? []); // its turn ended: an agent still marked running is stale
+    const between = !n && s.bot ? botState(botLabel(s), mail, s.items, now) : null; // what a bot does between turns: its messages, else its items
     l.now.textContent = n ? `${n.agent.depth > 0 ? `${n.agent.name} · ` : ''}${n.tool ?? S.home.thinking}${n.since ? ` · ${fmtDuration(now - n.since)}` : ''}`
-      : s.bot ? botLine(botLabel(s), mail, s.items, now) // what it does between turns: its messages, else its items
+      : between ? between.text
       : past ? S.home.endedAt(S.home.ended[s.status] ?? S.home.ended.ok, clockOf(s.end ?? s.lastWrite))
       : s.background ? S.status.background : S.home.idle;
     l.now.title = l.now.textContent; // cut short in one line
+    l.now.hidden = between?.kind === 'idle'; // the line below says Idle already
     const meta = S.home.rootMeta((s.agents?.length ?? 1), fmtDuration((past ? s.end ?? s.lastWrite : now) - (s.start || now))) + (s.hostName ? ` · ${s.hostName}` : '');
     if (s.bot) { // a bot session never closes: what it does now ("2 running · active 5m ago"); its totals on hover
       // the same reading as the line above: a run that is done, or whose turn ended, has no agent running (a stale mark)
       const running = past || s.waiting ? 0 : (s.agents ?? []).filter((a) => a.status === 'running').length;
-      l.meta.replaceChildren(...(running ? [el('span', 'h-run-n', S.home.running(running))] : [S.home.idleBot]), ` · ${S.home.active(ago(Math.max(0, now - (s.lastWrite ?? now))))}${s.hostName ? ` · ${s.hostName}` : ''}`);
+      const busy = between?.kind === 'working' || between?.kind === 'waiting'; // not Idle: it holds a request
+      const state = running ? [el('span', 'h-run-n', S.home.running(running)), ' · '] : busy ? [] : [S.home.idleBot, ' · '];
+      l.meta.replaceChildren(...state, `${S.home.active(ago(Math.max(0, now - (s.lastWrite ?? now))))}${s.hostName ? ` · ${s.hostName}` : ''}`);
       l.meta.title = `${l.meta.textContent} — ${S.home.totalTip(meta)}`;
     } else { l.meta.textContent = meta; l.meta.removeAttribute('title'); }
     const cols = [[], []];

@@ -1,7 +1,7 @@
 // A bot's Work card: its items in order and folded, and the line under its name (web/bot-work.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { botLine, cardItems, itemText, moreText } from '../web/bot-work.js';
+import { botLine, botState, cardItems, itemText, moreText } from '../web/bot-work.js';
 
 const H = 3600e3; const now = 100 * H;
 const it = (uid, status, extra = {}) => ({ uid, title: uid, status, prs: 0, agents: [], ...extra });
@@ -35,4 +35,7 @@ test('botLine: an open handoff it got, then a request it waits on, then its last
   assert.equal(botLine('Dev', [{ ...sent, answer: reply }, reply], items, now), '✓ release done · 9m');
   assert.equal(botLine('Dev', [], items, now), 'Finish the spec');
   assert.equal(botLine('Dev', [m('handoff', 'Lead', 'Dev', 'old', now - 30 * H)], [], now), 'Idle', 'a request older than a day is not waited on');
+  // the card hides an Idle line (the line below says it) and drops "Idle ·" below a Working or Waiting one: it needs the kind
+  assert.deepEqual([[got], [sent], [reply], [], []].map((mail, n) => botState('Dev', mail, n === 3 ? items : [], now).kind),
+    ['working', 'waiting', 'result', 'item', 'idle']);
 });

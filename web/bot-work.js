@@ -47,15 +47,17 @@ export function itemText(i, now) {
  * its last reply or status ("✓ … · 9m"), its first open item's title, else Idle.
  * @param {string} bot the bot's name as the messages say it
  * @param {object[]} mail every message on the page, paired (callGraph(...).mail)
+ * @returns {{ kind: 'working'|'waiting'|'result'|'item'|'idle', text: string }}
  */
-export function botLine(bot, mail, items = [], now = Date.now()) {
+export function botState(bot, mail, items = [], now = Date.now()) {
   const newest = (list) => list.reduce((a, m) => (!a || m.at > a.at ? m : a), null);
   const got = newest(mail.filter((m) => m.to === bot && m.type === 'handoff' && m.from !== bot && isPending(m, now)));
-  if (got) return S.home.work.working(shortSubject(got.subject));
+  if (got) return { kind: 'working', text: S.home.work.working(shortSubject(got.subject)) };
   const sent = newest(mail.filter((m) => m.from === bot && m.to !== bot && isPending(m, now)));
-  if (sent) return S.home.work.waitingOn(sent.to, shortSubject(sent.subject));
+  if (sent) return { kind: 'waiting', text: S.home.work.waitingOn(sent.to, shortSubject(sent.subject)) };
   const done = newest(mail.filter((m) => m.from === bot && m.to !== bot && (m.type === 'reply' || m.type === 'status')));
-  if (done) return S.home.work.result(shortSubject(done.subject), ago(Math.max(0, now - done.at)));
+  if (done) return { kind: 'result', text: S.home.work.result(shortSubject(done.subject), ago(Math.max(0, now - done.at))) };
   const open = itemOrder(items).find((i) => !closed(i));
-  return open ? open.title : S.home.idleBot;
+  return open ? { kind: 'item', text: open.title } : { kind: 'idle', text: S.home.idleBot };
 }
+export const botLine = (...a) => botState(...a).text;
