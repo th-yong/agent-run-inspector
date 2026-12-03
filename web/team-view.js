@@ -1,7 +1,7 @@
 // Team view: swimlanes. One row per bot, the last hour left to right with now at the right edge, each message a
 // vertical arrow from its sender's row to its receiver's. A request still open keeps a work bar (receiver) and a dashed
 // rail (sender) running to now, and is written out in the open-work column; its answer stops them there.
-// Motion: the time area slides with one transform a second; everything else is opacity and transform. Nothing runs
+// Motion: the time area is repainted once a second (it moves about 0.3 px); the rest is opacity and transform. Nothing runs
 // on a hidden tab or under the Work view; reduced motion repaints every 5 s with no motion.
 import { S } from './strings.js';
 import { laneModel, OPEN_SHOWN, cut } from './team-model.js';
@@ -27,9 +27,8 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false }) {
   const names = el('div', 'tl-names');
   const time = el('div', 'tl-time');
   const openCol = el('div', 'tl-open');
-  // Two layers: the axis stays; what slides is an HTML box around its own SVG, so the compositor moves it each
-  // second without repainting, and the pulsing tips and highlight runs are HTML boxes too (an animated SVG
-  // element repaints its whole SVG every frame)
+  // Two layers: the axis stays; the moving part is an HTML box (its own compositor layer) around its own SVG, and
+  // the pulsing tips and highlight runs are HTML boxes too (an animated SVG element repaints its whole SVG every frame)
   const svg = svgEl('svg', { class: 'tl-svg', 'aria-hidden': 'true' });
   const gAxis = svgEl('g', {}, svg);
   const clip = el('div', 'tl-clip');
@@ -57,6 +56,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false }) {
   const wasOpen = new Map(); // request id -> the request, while open: its answer shows "✓ Sent back to"
   const closing = new Map(); // request id -> { row, text, until }
   const nameRows = new Map(); const openRows = new Map(); const lines = new Map(); const dividers = new Map();
+  const pulses = new Map(); // `${request}:cap|run` -> its box
 
   function setHl(id) { hl = id; paintHl(); }
   function paintHl() {
@@ -157,7 +157,10 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false }) {
     if (!model.arrows.length) svgEl('text', { x: (L + R) / 2, y: (HEAD + height) / 2, class: 'tl-none', 'text-anchor': 'middle' }, gAxis).textContent = S.team.empty;
     gSlide.replaceChildren();
     const glows = [];
-    const box = (cls, x, top, w, color) => { const b = el('span', cls); b.style.cssText = `left:${x}px;top:${top}px;width:${w}px${color ? `;background:${color}` : ''}`; glows.push(b); };
+    const box = (key, cls, x, top, w, color) => { // kept per request, so its few pulses run once and then rest
+      if (!pulses.has(key)) pulses.set(key, el('span', cls));
+      const b = pulses.get(key); b.style.cssText = `left:${x}px;top:${top}px;width:${w}px${color ? `;background:${color}` : ''}`; glows.push(b);
+    };
     const edge = now - W_MS - 60e3;
     for (const q of model.requests) {
       const open = q.end == null; const x0 = X(Math.max(q.at, edge)); const x1 = X(q.end ?? now);
@@ -165,8 +168,8 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false }) {
         const by = y.get(q.to) - 4;
         svgEl('rect', { x: x0, y: by, width: Math.max(2, x1 - x0), height: 8, rx: 4, class: `tl-bar${open ? ' open' : ''}`, style: `fill:${botColor(q.to)}`, 'data-l': q.id }, gSlide);
         if (open && !rm) {
-          box('tl-cap', x1 - 3, by, 3, botColor(q.to));
-          if (x1 - x0 > 40) box('tl-shimmer', x1 - 40, by, 14);
+          box(`${q.id}:cap`, 'tl-cap', x1 - 3, by, 3, botColor(q.to));
+          if (x1 - x0 > 40) box(`${q.id}:run`, 'tl-shimmer', x1 - 40, by, 14);
         }
       }
       svgEl('line', { x1: x0, x2: x1, y1: y.get(q.from), y2: y.get(q.from), class: `tl-rail k-${q.kind}${open ? ' open' : ''}`, 'data-l': q.id }, gSlide);
@@ -183,9 +186,10 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false }) {
     }
     for (const a of model.arrows) seen.add(a.id);
     painted = true;
-    glow.replaceChildren(...glows);
-    slide.style.transition = 'none'; slide.style.transform = 'translateX(0)';
-    if (!rm) { slide.getBoundingClientRect(); slide.style.transition = 'transform 1s linear'; slide.style.transform = `translateX(${-(R - L) / 3600}px)`; }
+    for (const k of [...pulses.keys()]) if (!glows.includes(pulses.get(k))) pulses.delete(k);
+    place(glow, glows);
+    // ponytail: no transition between repaints. The hour moves about 0.3 px a second, which no eye sees smoothed;
+    // a 1 s transform transition kept the compositor drawing 60 frames a second for it
     paintHl();
   }
 

@@ -870,8 +870,8 @@ body.mini { height: auto; background: var(--bg); }
 .tl-arrow line, .tl-arrow .tip { stroke: var(--k); stroke-width: 1.7; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .tl-arrow circle { fill: var(--k); }
 .tl-ping { fill: none; stroke: var(--k); stroke-width: 1.5; transform-box: fill-box; transform-origin: center; animation: tl-ping 1s ease-out forwards; }
-.tl-cap { border-radius: 1.5px; will-change: opacity; animation: tl-cap 2.4s ease-in-out infinite; }
-.tl-shimmer { border-radius: 4px; background: var(--text); opacity: 0; will-change: transform, opacity; animation: tl-shimmer 1.8s ease-in-out infinite; }
+.tl-cap { border-radius: 1.5px; will-change: opacity; animation: tl-cap 2.4s ease-in-out 4; } /* about 10 s once a request opens, then still: an endless pulse cost ~16% of a core */
+.tl-shimmer { border-radius: 4px; background: var(--text); opacity: 0; will-change: transform, opacity; animation: tl-shimmer 1.8s ease-in-out 5; }
 .drawin { transform-box: fill-box; animation: tl-drawin .45s cubic-bezier(.3, .7, .2, 1) both; }
 .drawin.down { transform-origin: 50% 0; } .drawin.up { transform-origin: 50% 100%; }
 .tl-time.hl [data-l] { opacity: .15; } .tl-time.hl [data-l].on { opacity: 1; }
