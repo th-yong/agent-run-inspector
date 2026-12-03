@@ -38,3 +38,39 @@ test('Team bots follow strict redaction for paths, titles and mail subjects',asy
   assert.ok(!JSON.stringify(body).includes('Private'));
   assert.ok(!JSON.stringify(body).includes('/private/demo'));
 });
+
+test('Team polls fit the 32-session LRU alongside live, today and reply lookups without reparsing unchanged sessions', async () => {
+  for (const running of [0, 16, 21]) {
+    const now = Date.now();
+    const all = [
+      ...Array.from({ length: running }, (_, i) => ({ id: `run${i}`, status: 'running', lastWrite: now })),
+      ...Array.from({ length: 8 }, (_, i) => ({ id: `past${i}`, bot: `past-${i}`, botName: `Past${i}`, status: 'ok', lastWrite: now })),
+      ...Array.from({ length: 2 }, (_, i) => ({ id: `caller${i}`, bot: `caller-${i}`, botName: `Caller${i}`, status: 'ok', lastWrite: now - 120000 })),
+      ...Array.from({ length: 50 }, (_, i) => ({ id: `extra${i}`, bot: `extra-${i}`, botName: `Extra${i}`, status: 'ok', lastWrite: now - 180000 })),
+    ];
+    const cache = new Map(); const parses = []; const opened = new Set();
+    let reverse = false;
+    const index = { list: () => reverse ? [...all].reverse() : all, open(id) {
+      opened.add(id);
+      if (cache.has(id)) { const value = cache.get(id); cache.delete(id); cache.set(id, value); return value; }
+      parses.push(id);
+      const summary = all.find(s => s.id === id);
+      const value = { summary, spans: [], mail: id.startsWith('past') ? [{ id: `q-${id}`, from: `Caller${Number(id.slice(4)) % 2}`, type: 'question', at: now - 600000, subject: 'Question' }] : [] };
+      cache.set(id, value);
+      while (cache.size > 32) cache.delete(cache.keys().next().value);
+      return value;
+    } };
+    const handler = createApiHandler({ index });
+    let body;
+    const res = { writeHead() {}, setHeader() {}, end(text) { body = JSON.parse(text); } };
+    const poll = () => handler({ url: '/api/live?today=1&team=1', method: 'GET' }, res);
+    await poll();
+    assert.ok(opened.size <= 32, `${running} running: opened ${opened.size} sessions`);
+    assert.ok([...opened].filter(id => id.startsWith('extra')).length <= 8, 'Team has a fixed extra-open cap too');
+    assert.equal(body.bots.length, 60, 'metadata roster remains complete for stable positions');
+    const firstParses = parses.length;
+    reverse = true;
+    await poll();
+    assert.equal(parses.length, firstParses, 'an unchanged second poll reuses the same sessions despite listing order');
+  }
+});

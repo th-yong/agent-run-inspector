@@ -96,7 +96,7 @@ export function createTeamView({ onWork, onOpen }) {
     const now=Date.now();
     const n=selected.type==='node' ? model.nodes.find(n=>n.name===selected.key) : null;
     const e=selected.type==='edge' ? model.edges.find(e=>e.key===selected.key) : null;
-    if (!n && !e) { close(); return; }
+    if (!n && !e) { close(panel.contains(document.activeElement)); return; }
     const focus=panel.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
     const closeButton=el('button','team-close','×'); closeButton.type='button';closeButton.dataset.focus='close';closeButton.setAttribute('aria-label',S.team.close);closeButton.addEventListener('click',()=>close());
     const hd=el('div','team-panel-head');
@@ -122,7 +122,7 @@ export function createTeamView({ onWork, onOpen }) {
     model=teamModel(sessions,now);
     const has=model.nodes.length>0;
     viewport.hidden=!has;empty.hidden=has;legend.hidden=!has;
-    if(!has) { if(selected)close(); return; }
+    if(!has) { if(selected)close(panel.contains(document.activeElement)); return; }
     const visibleTeams=new Set(model.nodes.map(n=>n.team));
     const boxes=model.layout.teams.filter(t=>visibleTeams.has(t.key));
     const width=Math.max(...boxes.map(t=>t.x+t.width)), height=Math.max(...boxes.map(t=>t.y+t.height));

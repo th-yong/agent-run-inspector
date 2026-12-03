@@ -463,7 +463,8 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
   head.append(switcher);
   const team = createTeamView({ onOpen: sid => onOpen(sid, null, 'timeline'), onWork: session => {
     openedWorkBot = session;
-    setFlowView('work');
+    setFlowView('work', false); // let the navigation reveal last until the next scheduled refresh
+    saveTeamView('work');
     paintLive(lastLive, workToday());
     calls.update([...lastLive, ...workToday()]);
     requestAnimationFrame(() => { const card = lanes.get(session.id)?.rootBtn; card?.scrollIntoView({ block: 'center', behavior: reduceMotion() ? 'instant' : 'smooth' }); card?.focus({ preventScroll: true }); });
@@ -863,6 +864,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
     try {
       const { sessions, today, bots } = await fetchLive(flowView === 'team');
       if (!alive) return;
+      openedWorkBot = null; // navigation reveal only: the next response is authoritative about Work membership
       lastLive = sessions; lastToday = today ?? []; if (bots) lastBots = bots;
       const t = Date.now();
       const { agents } = paintLive(sessions, workToday());

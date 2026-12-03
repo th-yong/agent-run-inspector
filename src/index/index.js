@@ -7,9 +7,10 @@ import { applyRoles } from '../model/roles.js';
 import { botNameFor, openEntry, quickSummary, RUNNING_MS } from './summary.js';
 import { threadNames } from '../adapters/codex/names.js';
 
-// Home opens every running session, up to 8 from earlier today and one per bot awaiting a reply on each poll:
-// past this many the cache would evict them all every poll and parse them all again.
-const MAX_OPEN = 32;
+// Home opens running sessions, up to 8 from earlier today and requester sessions for reply lookups.
+// Team may add at most 8 more, only within the remaining budget (reserving 2 slots for detail views).
+// api.js shares this limit: Team must not push a fitting Work set past the LRU capacity on every poll.
+export const MAX_OPEN = 32;
 // A running session changes with every line it writes, and a big one (100 MB, dozens of agents) takes
 // seconds to parse: it is parsed again no sooner than REPARSE_MS (Home polls every 3 s), or PARSE_SHARE times
 // its last parse, so re-parsing one session never takes more than a quarter of the CPU. pending() says when.
