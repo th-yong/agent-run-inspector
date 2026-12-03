@@ -144,6 +144,16 @@ export function providerTile(model) {
 
 // [mark, word]: a tight card (narrow grid cell) shows only the mark when there is one
 const BADGE = { done: ['✓', S.status.ok], failed: ['▲', S.status.error], cancelled: [null, S.status.cancelled], unknown: [null, S.status.unknown] };
+/** A card's head: the model beside the name, except on a bot's card (its Bot tag and dot take that room; the model
+ *  is then in the name's title and the card's label), the name's title and the card's label. */
+export function headTexts(info) {
+  const aside = info.bot && info.model ? info.model : null;
+  return {
+    model: aside ? '' : info.model ?? '',
+    title: aside ? `${info.name} · ${aside}` : info.name,
+    label: `${info.name}, ${statusWord(info.status)}${aside ? `, ${aside}` : ''}`,
+  };
+}
 /** A card's status in words (its label, and its pill's title when the pill shows only the mark). */
 export const statusWord = (status) => (status === 'running' ? S.status.running : BADGE[status]?.[1] ?? S.status.unknown);
 
@@ -261,7 +271,7 @@ export function updateCard(c, d) {
   root.classList.toggle('folded', folded);
   root.classList.toggle('sel', selected);
   root.setAttribute('aria-pressed', String(selected));
-  root.setAttribute('aria-label', `${info.name}, ${statusWord(info.status)}`); // the only way a bot card's status is said: its pill shows the mark only
+  root.setAttribute('aria-label', headTexts(info).label); // the only way a bot card's status is said: its pill shows the mark only
   root.title = info.external ? S.graph.externalTip : S.graph.cardTip;
 
   const usd = info.usd == null ? '—' : fmtUsd(info.usd);
@@ -278,9 +288,10 @@ export function updateCard(c, d) {
     c.name.replaceChildren(tag, botDot(info.botName), info.botName);
     c.root.style.setProperty('--bc', botColor(info.botName));
   } else c.name.textContent = info.name;
-  c.name.title = info.name;
-  c.model.textContent = info.model ?? '';
-  c.model.hidden = !info.model;
+  const t = headTexts(info);
+  c.name.title = t.title;
+  c.model.textContent = t.model;
+  c.model.hidden = !t.model;
   if (c.badgeKey !== info.status) {
     c.badgeKey = info.status;
     c.badge.className = `g-badge ${info.status}`;

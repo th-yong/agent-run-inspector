@@ -3,6 +3,7 @@
 
 export const CARD_W = 248;
 export const CARD_W_DENSE = 216;
+export const BOT_W = 264; // Bot tag, colour dot, name and status mark also fit in dense graphs.
 export const WATCH_W = 224;
 export const GAP_X = 18; // between cards in a row
 export const GAP_Y = 40; // between rows and levels
@@ -37,7 +38,7 @@ const ELBOW_R = 9;
 const isWatcher = (n) => n.role === 'watcher';
 
 function cardMetrics(n, dense, folded) {
-  const w = isWatcher(n) ? (dense ? CARD_W_DENSE : WATCH_W) : dense ? CARD_W_DENSE : CARD_W;
+  const w = n.role === 'bot' ? BOT_W : isWatcher(n) ? (dense ? CARD_W_DENSE : WATCH_W) : dense ? CARD_W_DENSE : CARD_W;
   if (folded) return { w, h: H_FOLDED, showTask: false, shownCalls: 0, moreCalls: 0 };
   const limit = dense ? RECENT_CALLS_DENSE : RECENT_CALLS;
   const total = Math.max(0, n.callCount ?? 0);
