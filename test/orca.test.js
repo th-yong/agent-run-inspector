@@ -221,6 +221,25 @@ test("a renamed bot shows its new name at once, in the list and in an already op
   assert.equal(run.spans.find((s) => s.bot)?.botName, 'Dev');
 });
 
+test("a bot whose session later works in another folder (Orca's chat scratch) stays the bot when opened, as in the list", () => {
+  const home = mkdtempSync(join(tmpdir(), 'ari-cd-'));
+  const bot = join(home, '.orca', 'bots', 'review');
+  mkdirSync(bot, { recursive: true });
+  writeFileSync(join(bot, 'bot.json'), JSON.stringify({ name: 'Reviewer' }));
+  const root = join(home, 'projects');
+  const dir = join(root, 'p');
+  mkdirSync(dir, { recursive: true });
+  const sid = '00000000-0000-4000-8000-0000000000e2';
+  const a = rec(sid, bot); const b = rec(sid, join(home, 'chat-scratch', 'ab12'));
+  writeFileSync(join(dir, `${sid}.jsonl`), jl([a.user(2, 'Review it'), a.done(3), b.user(4, 'And this'), b.done(5)]));
+  const idx = createIndex({ roots: { claude: [{ path: root }] }, source: 'claude', now: () => Date.now() });
+  assert.deepEqual([idx.list()[0].bot, idx.list()[0].botName], ['review', 'Reviewer']);
+  const run = idx.open(sid);
+  assert.deepEqual([run.summary.bot, run.summary.botName, run.summary.project], ['review', 'Reviewer', 'review']);
+  assert.equal(idx.list()[0].project, 'review');
+  assert.equal(run.spans.find((s) => s.bot)?.botName, 'Reviewer');
+});
+
 test("an Orca bot's scheduled runs (Look around, Tidy-up) are named and marked; a bot file without cwd is still the bot's", () => {
   const root = mkdtempSync(join(tmpdir(), 'ari-look-'));
   const dir = join(root, '-Users-dev--orca-bots-demo');

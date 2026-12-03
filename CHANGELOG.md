@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-03
+
+### Fixed
+
+- Home: a bot's requests show their replies again ("reply 9/9" instead of "reply 0/9"). A bot session that later works in another folder (Orca's chat scratch folder) lost its bot when opened, so Home got no mail from it, and the replies it received were missing; it is now the bot by the folder it began in, as the session list already said, so its card on the live flow is "Bot · <name>" (not the scratch folder's hash) and its project is the bot's folder. A request whose sender's session is not on Home (last written yesterday, or past the 8 of Earlier today) gets its reply from that bot's newest other session.
+
 ## [0.18.0] - 2026-12-03
 
 ### Changed
@@ -445,7 +451,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.18.1...HEAD
+[0.18.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.6...v0.17.0
 [0.16.6]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.5...v0.16.6

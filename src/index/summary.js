@@ -254,8 +254,9 @@ export function openEntry(entry, store, now) {
     spans = snap.spans; markers = snap.markers; mail = snap.mail ?? []; turns = normTurns(entry.source, snap.turns);
     meta = snap.session;
     // an Orca bot's own session: its root agent is the bot, not an orchestrator (see roles.js)
-    const bot = botOf(meta.cwd);
-    const botName = botNameFor(entry, bot, meta.cwd);
+    // a bot by the folder it began in, as the list says (it may cd elsewhere later: Orca's chat scratch folder)
+    const bot = botOf(meta.startCwd ?? meta.cwd);
+    const botName = botNameFor(entry, bot, meta.startCwd ?? meta.cwd);
     if (bot) {
       // waiting on its workers is the bot at work: Running, not Background (as in the list)
       for (const s of spans) {
@@ -318,14 +319,15 @@ export function fullSummary(entry, spans, meta) {
   totals.usd = llmCount > 0 && usdKnown ? usd : null;
   const title = meta.title;
   const promptTitle = meta.promptTitle;
-  const bot = entry.source === 'claude-code' ? botOf(meta.cwd) ?? (meta.cwd ? undefined : botOfProject(entry.project)) : undefined;
-  const botName = botNameFor(entry, bot, meta.cwd);
+  const startCwd = meta.startCwd ?? meta.cwd;
+  const bot = entry.source === 'claude-code' ? botOf(startCwd) ?? (startCwd ? undefined : botOfProject(entry.project)) : undefined;
+  const botName = botNameFor(entry, bot, startCwd);
   return base(entry, {
     ...(title ? { title } : {}),
     ...(title && promptTitle ? { promptTitle } : {}),
     ...(bot ? { bot } : {}),
     ...(botName ? { botName } : {}),
-    project: meta.project || bot || '',
+    project: (bot ? lastSeg(startCwd) : meta.project) || bot || '', // a bot's folder, wherever it worked later (as the list)
     ...(meta.cwd ? { cwd: meta.cwd } : {}),
     ...(meta.branch ? { branch: meta.branch } : {}),
     start: session?.start ?? 0,

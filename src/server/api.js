@@ -102,6 +102,27 @@ export async function briefItems(spans, env) {
  * many. Only the newest run per bot (`past` is newest first).
  * ponytail: only today's runs are looked at; a bot idle since before midnight stays out.
  */
+/**
+ * A reply sits in the requester's session, which may not be on Home (it was last written yesterday): requests on
+ * Home get `answer: { from, at }` from `more` (other sessions' mail lists). Pure; returns new sessions.
+ */
+export function withAnswers(shown, more) {
+  const replies = new Map();
+  for (const mail of more) for (const r of mail ?? []) if (r.type === 'reply' && r.requestId && !replies.has(r.requestId)) replies.set(r.requestId, { from: r.from, at: r.at });
+  if (!replies.size) return shown;
+  return shown.map((s) => (s.mail ? { ...s, mail: s.mail.map((m) => { const a = m.type !== 'reply' && m.id && replies.get(m.id); return a && !m.answer ? { ...m, answer: a } : m; }) } : s));
+}
+
+/** The bots that sent requests on Home no reply on Home answers, each with its oldest such request's time. */
+export function unanswered(shown) {
+  const on = new Set(shown.flatMap((s) => (s.mail ?? []).filter((m) => m.type === 'reply').map((m) => m.requestId)));
+  const from = new Map();
+  for (const s of shown) for (const m of s.mail ?? []) {
+    if ((m.type === 'handoff' || m.type === 'question') && m.id && !on.has(m.id)) from.set(m.from, Math.min(from.get(m.from) ?? Infinity, m.at ?? 0));
+  }
+  return from;
+}
+
 export function withWaitingBots(live, past) {
   const seen = new Set(live.map((s) => s.bot).filter(Boolean));
   const waiting = []; const today = [];
@@ -202,7 +223,19 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
         const items = await briefItems(spans, env);
         return { ...s, agents: s.agents.map((a) => (tasks.has(a.id) ? { ...a, task: tasks.get(a.id) } : a)), ...(items.length ? { items } : {}), ...(mail.length ? { mail } : {}) };
       }));
-      return send(res, 200, 'live', withWaitingBots(...await Promise.all([forHome(sessions), forHome(today)])));
+      const [liveHome, todayHome] = await Promise.all([forHome(sessions), forHome(today)]);
+      // a request's reply sits in its sender's session: when that one is not on Home, its newest other (not a
+      // scheduled) session has it. ponytail: one session per sender; an older one, or a bot renamed since, is missed
+      const shown = [...liveHome, ...todayHome];
+      const ids = new Set(shown.map((s) => s.id));
+      const ask = unanswered(shown);
+      const newest = new Map();
+      for (const x of ask.size ? index.list() : []) {
+        if (!x.bot || x.routine || ids.has(x.id) || !ask.has(x.botName) || (x.end ?? x.lastWrite) < ask.get(x.botName)) continue;
+        if (!(newest.get(x.botName)?.lastWrite >= x.lastWrite)) newest.set(x.botName, x);
+      }
+      const more = [...newest.values()].map((x) => openSession(x.id)?.mail);
+      return send(res, 200, 'live', withWaitingBots(withAnswers(liveHome, more), withAnswers(todayHome, more)));
     }
     if (pathname !== '/api/roots' && pathname !== '/api/sessions' && !pathname.startsWith('/api/sessions/')) return false;
     if (req.method !== 'GET' && req.method !== 'HEAD') {
