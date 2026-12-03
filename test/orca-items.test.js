@@ -131,6 +131,18 @@ test('itemsForHome: one sqlite3 call per Home refresh for every bot, reused for 
   assert.equal(calls(), 2);
 });
 
+test('itemsForHome: sees changes still in Orca\'s WAL (not yet checkpointed)', { skip: !hasSqlite }, async () => {
+  const { env, now } = boardHome();
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(join(env.ARI_ORCA_DIR, 'bot-items.sqlite')); // Orca's writer: stays open, so no checkpoint
+  try {
+    db.exec('pragma journal_mode = wal; pragma wal_autocheckpoint = 0;');
+    db.exec(`insert into items values ('u8', 8, 'b-1', 'Fresh in the WAL', 'planned', ${now}, 0, null)`);
+    const [mine] = await itemsForHome([{ s: { id: 'wal', bot: 'shop', lastWrite: 1 }, spans: [] }], env, now + 120e3);
+    assert.ok(mine.some((i) => i.number === 8), 'an item only in the WAL shows');
+  } finally { db.close(); }
+});
+
 test('Home items: strict live hides titles, basic keeps them', () => {
   const items = [{ uid: 'u1', number: 7, title: 'QA before release', status: 'done', prs: 1, agents: ['ext:task_1'] }];
   const live = { sessions: [{ id: 's', title: 't', items, agents: [{ id: 'a', name: 'w', task: 'secret task' }] }] };

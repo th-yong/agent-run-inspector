@@ -1,12 +1,13 @@
 // Orca's work items (the bot's to-do board: "added this item", "moved this to In progress", a bot's
 // message with attachments, "marked this done"), for the runs whose workers did them. Read-only from
-// Orca's bot-items.sqlite through the sqlite3 CLI (immutable: never locks or writes Orca's file).
+// Orca's bot-items.sqlite through the sqlite3 CLI (mode=ro: never writes Orca's file, and reads its WAL so fresh changes show).
 // Not a public format: anything unexpected gives no items.
 import { execFile } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { orcaDir } from './hosts/target.js';
+import { DONE_SHOWN_MS } from '../web/bot-work.js'; // one window for server and cards
 
 const DISPATCH = /^ctx_[0-9a-z]{1,64}$/;
 const MAX_TEXT = 4000;
@@ -14,7 +15,7 @@ const ATTACHED = /@"([^"\n]{1,1000})"/g;
 
 function query(file, sql, env) {
   return new Promise((done) => {
-    execFile(env.ARI_SQLITE_BIN || 'sqlite3', ['-json', `file:${file}?immutable=1`, sql], { maxBuffer: 16 << 20, timeout: 10_000 }, (err, out) => {
+    execFile(env.ARI_SQLITE_BIN || 'sqlite3', ['-json', `file:${file}?mode=ro`, sql], { maxBuffer: 16 << 20, timeout: 10_000 }, (err, out) => {
       if (err) return done(null);
       try { done(out.trim() ? JSON.parse(out) : []); } catch { done(null); }
     });
@@ -102,7 +103,6 @@ export async function itemsForDispatches(ids, env = process.env) {
 
 const BOT_ID = /^[0-9A-Za-z-]{1,64}$/;
 export const OPEN_ITEM = ['needs_you', 'working', 'planned'];
-export const DONE_SHOWN_MS = 24 * 60 * 60e3; // a bot's finished item stays on Home this long
 const HOME_ITEMS_MS = 5000;
 let homeCache = { key: '', at: 0, value: null };
 
