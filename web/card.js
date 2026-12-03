@@ -286,7 +286,7 @@ export function updateCard(c, d) {
     c.badge.className = `g-badge ${info.status}`;
     const [mark, word] = info.status === 'running' ? [el('i', 'spin'), S.status.running] : BADGE[info.status] ?? [null, S.status.unknown];
     c.badge.replaceChildren(...(mark ? [mark, el('span', 'bw', word)] : [word]));
-    c.badge.title = word; // a mark-only pill (tight or bot card) still says it on hover
+    c.badge.title = statusWord(info.status); // a mark-only pill (tight or bot card) still says it on hover
   }
 
   c.task.textContent = info.watcher && !info.task ? S.graph.watcher : info.task;
