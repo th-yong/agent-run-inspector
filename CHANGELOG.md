@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.6] - 2026-12-03
+
+### Fixed
+
+- A run's graph: a bot's card shows its name again. Since 0.18.2 its Bot tag and dot sat beside the "Running" pill on one line, and a long name ("stt-arena 개발봇") was cut to two letters; the pill on a bot's card is now its mark only (the spinner, ✓), as on a narrow card, with the word on hover and in the card's label.
+
 ## [0.20.5] - 2026-12-03
 
 ### Fixed
@@ -510,7 +516,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.5...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.6...HEAD
+[0.20.6]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.5...v0.20.6
 [0.20.5]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.4...v0.20.5
 [0.20.4]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.3...v0.20.4
 [0.20.3]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.2...v0.20.3
