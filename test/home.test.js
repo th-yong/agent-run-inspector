@@ -2,7 +2,7 @@
 // history, and a session's recent calls for the event stream.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { laneOf, callsPerMin, mergeHistory, sparkPath } from '../web/home.js';
+import { laneOf, callsPerMin, mergeHistory, sparkPath, newestRuns } from '../web/home.js';
 import { createSystemSampler, HISTORY_MS, memFromLevel } from '../src/server/system.js';
 import { recentCalls, briefAgents } from '../src/server/api.js';
 
@@ -116,4 +116,9 @@ test('a remote host with no memory reading says "memory —", not "memory 0%"', 
   assert.match(at(0.42), / · memory 42%$/);
   assert.match(at(null), / · memory —$/);
   assert.doesNotMatch(at(undefined), /memory/); // an older host that sends no memory
+});
+
+test('newestRuns: a bot\'s line goes on its newest card only; older cards keep their own end', () => {
+  const runs = [{ id: 'a', bot: 'dev', botName: 'Dev', lastWrite: 5 }, { id: 'b', bot: 'dev', botName: 'Dev', lastWrite: 9 }, { id: 'c', bot: 'qa', lastWrite: 1 }, { id: 'cli', lastWrite: 99 }];
+  assert.deepEqual([...newestRuns(runs)], [['Dev', 'b'], ['qa', 'c']]);
 });

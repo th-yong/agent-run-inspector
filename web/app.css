@@ -619,8 +619,8 @@ body.mini { height: auto; background: var(--bg); }
 .h-node.item .h-st.st-canceled { background: var(--faint); }
 .h-node.item.ask { border-color: color-mix(in srgb, var(--call-question) 55%, transparent); }
 .h-node.item .h-ask { color: var(--call-question); }
-.h-node.item .h-nd-t { flex: 1; }
-.h-node.item .h-nm { display: block; } /* a flex box shows no ellipsis */
+.h-node.item .h-nd-t { flex: 1; min-width: 0; overflow: hidden; }
+.h-node.item .h-nm { display: block; width: 100%; min-width: 0; } /* a flex box shows no ellipsis */
 .h-node.item.planned .h-nm { font-weight: 500; color: var(--muted); }
 .h-node.item.closed { opacity: .55; }
 .h-items-more { align-self: flex-start; font: inherit; font-size: 12px; color: var(--muted); background: transparent; border: 1px dashed var(--line); border-radius: 999px; padding: 6px 12px; cursor: pointer; }
