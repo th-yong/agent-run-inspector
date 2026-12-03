@@ -154,3 +154,47 @@ test("a reply in the requester's session pairs with its request on Home, also wh
   assert.equal(qa.mail[0].answer, undefined); // the cached mail is not changed
   assert.equal(edgeTitle(callGraph([withA]).edges[0]), 'Reviewer → QA · question 2 · reply 2/2');
 });
+
+test('recent: within the last hour (59 minutes yes, 61 no)', async () => {
+  const { isRecent, W_MS } = await import('../web/bot-calls.js');
+  const now = 10 * 3600e3;
+  assert.equal(W_MS, 3600e3);
+  assert.equal(isRecent({ at: now - 59 * 60e3 }, now), true);
+  assert.equal(isRecent({ at: now - 61 * 60e3 }, now), false);
+});
+
+test('pending: a handoff or question with no reply, 24 hours old at most; a status never', async () => {
+  const { isPending } = await import('../web/bot-calls.js');
+  const now = 100 * 3600e3;
+  const h = (n) => now - n * 3600e3;
+  assert.equal(isPending({ type: 'question', at: h(1) }, now), true);
+  assert.equal(isPending({ type: 'handoff', at: h(23) }, now), true);
+  assert.equal(isPending({ type: 'question', at: h(1), answer: { from: 'QA', at: h(0.5) } }, now), false); // answered
+  assert.equal(isPending({ type: 'status', at: h(1) }, now), false);
+  assert.equal(isPending({ type: 'reply', at: h(1) }, now), false);
+  assert.equal(isPending({ type: 'question', at: h(25) }, now), false); // over 24h: no longer waited on
+});
+
+test('activity of a bot: recent count and senders, pending, total; a reply pairs through callGraph', async () => {
+  const { callGraph, activityOf, ago } = await import('../web/bot-calls.js');
+  const now = Date.parse('2026-12-03T12:00:00Z');
+  const min = (n) => now - n * 60e3;
+  const g = callGraph([
+    { id: 'q', bot: 'qa', botName: 'QA', mail: [
+      { from: 'Reviewer', type: 'question', id: 'msg_1', at: min(30) }, // answered below
+      { from: 'Reviewer', type: 'question', id: 'msg_2', at: min(42) }, // still waited on
+      { from: 'Dev', type: 'handoff', id: 'msg_3', at: min(12) },
+      { from: 'Lead', type: 'status', at: min(90) }, // not recent, not pending
+      { from: 'Dev', type: 'handoff', id: 'msg_4', at: min(3000) }] }, // 50h: neither
+    { id: 'r', bot: 'pr', botName: 'Reviewer', mail: [{ from: 'QA', type: 'reply', id: 'msg_9', requestId: 'msg_1', at: min(20) }] },
+  ]);
+  const a = activityOf(g.mail.filter((m) => m.to === 'QA'), now);
+  assert.deepEqual(a.recent.map((m) => m.id), ['msg_3', 'msg_1', 'msg_2']);
+  assert.deepEqual(a.pending.map((m) => m.id), ['msg_2', 'msg_3']); // msg_3: Dev's handoff has no reply either
+  assert.deepEqual(a.senders, [{ from: 'Reviewer', n: 2 }, { from: 'Dev', n: 1 }]);
+  assert.deepEqual([a.total, a.since], [5, min(3000)]);
+  // only waited on: the senders of the pending ones
+  const quiet = activityOf([{ from: 'Planner', to: 'Designer', type: 'question', id: 'msg_5', at: min(120) }], now);
+  assert.deepEqual([quiet.recent.length, quiet.pending.length, quiet.senders], [0, 1, [{ from: 'Planner', n: 1 }]]);
+  assert.deepEqual([ago(30e3), ago(5 * 60e3), ago(3 * 3600e3), ago(50 * 3600e3)], ['now', '5m', '3h', '2d']);
+});
