@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Only while a bot card is under the pointer, focused or open are its lines drawn: the two busiest, in lanes 10px apart left of the cards, leaving and entering the cards sideways with rounded corners (r 8), a dot at the sender and an open chevron at the receiver; solid handoff, dashed question, dotted status. Two lines never cross or touch (10px at the closest), a line to Earlier today passes behind its title, unrelated cards fade to 35%, and the legend shows only then. Hover a line for "Dev → Designer · handoff 4 · status 3 · reply 3/4". The chips on card borders, the "×N" badges and the "+N more" button are gone.
 - Colours: each bot has its own colour (Lead, Planner, Dev, Reviewer, QA, Designer; any other bot by its name, always the same), shown as an 8px dot before its name on the live flow, in the event stream and in the session list; bot names are in the text colour. The gold stays on the Bot badge only. A bot card's border is neutral, mixed with its colour only while it runs or is chosen, without the glow. New line colours for handoff, question, status and reply in both themes.
 
+### Removed
+
+- Home: the always-on arrows with their own Tab stop (arrow keys between them) and the focusable legend from 0.17.0. The Received row is the keyboard way in now (Tab, Enter, Esc).
+
 ## [0.17.0] - 2026-12-02
 
 ### Added

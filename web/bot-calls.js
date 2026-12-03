@@ -176,8 +176,11 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
 
   const laneOf = (t) => t?.closest?.('.h-lane');
   const focusAt = (t) => { const sid = laneOf(t)?.dataset.lane; const s = sid && sessionsById.get(sid); return s?.bot ? { bot: s.botName ?? s.bot, sid } : null; };
-  const onOver = (e) => { const f = focusAt(e.target); if (f?.sid !== hover?.sid) { hover = f; draw(); } };
-  const onLeave = () => { if (hover) { hover = null; draw(); } };
+  let leaveT = 0;
+  const stay = () => clearTimeout(leaveT);
+  const onOver = (e) => { stay(); const f = focusAt(e.target); if (f?.sid !== hover?.sid) { hover = f; draw(); } };
+  // the pointer crosses the gap between a card and its lines: wait a moment before dropping them
+  const onLeave = () => { stay(); leaveT = setTimeout(() => { if (hover) { hover = null; draw(); } }, 250); };
   const onOut = (e) => { if (!laneOf(e.relatedTarget)) onLeave(); };
   for (const b of boxes) { b.addEventListener('pointerover', onOver); b.addEventListener('focusin', onOver); b.addEventListener('pointerleave', onLeave); b.addEventListener('focusout', onOut); }
 
@@ -258,7 +261,8 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
       g.append(hit, line);
       a = { g, hit, line, e };
       g.addEventListener('pointermove', (ev) => showTip(a.e, ev));
-      g.addEventListener('pointerleave', () => { tip.hidden = true; });
+      g.addEventListener('pointerenter', stay);
+      g.addEventListener('pointerleave', () => { tip.hidden = true; onLeave(); });
       svg.append(g);
       lines.set(e.key, a);
     }
@@ -365,6 +369,7 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
   }
 
   const destroy = () => {
+    stay();
     document.removeEventListener('keydown', onKey, true);
     document.removeEventListener('pointerdown', onDown, true);
     for (const b of boxes) { b.removeEventListener('pointerover', onOver); b.removeEventListener('focusin', onOver); b.removeEventListener('pointerleave', onLeave); b.removeEventListener('focusout', onOut); }
