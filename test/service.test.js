@@ -47,8 +47,10 @@ test('install refuses other platforms and the npx cache', async () => {
   assert.equal(loadService(env), null);
 });
 
-test('buildPlist leaves out environment variables that are not set', () => {
-  assert.ok(!buildPlist({ node: 'n', cli: 'c', env: { HOME: '/h' } }).includes('EnvironmentVariables'));
+test('buildPlist leaves out environment variables that are not set, and turns off the large-block malloc cache', () => {
+  const p = buildPlist({ node: 'n', cli: 'c', env: { HOME: '/h' } });
+  assert.ok(!p.includes('CLAUDE_CONFIG_DIR') && !p.includes('CODEX_HOME'));
+  assert.ok(p.includes('<key>MallocLargeCache</key><string>0</string>'));
 });
 
 test('a service token gives a lasting cookie; a normal start keeps a session cookie', async () => {

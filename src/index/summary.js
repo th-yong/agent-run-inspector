@@ -221,6 +221,22 @@ function readText(store, fileId, size) {
   return store.readRange(fileId, 0, size).toString('utf8');
 }
 
+const CHUNK = 8 * 1024 * 1024;
+/**
+ * A file's text in pieces that end at a line end (a record is never split), read when the parser asks for the next.
+ * A bot's session is hundreds of MB over dozens of files: whole, every file's text was in memory at once.
+ */
+export function* textChunks(store, fileId, size, piece = CHUNK) {
+  for (let at = 0, n = piece; at < size;) {
+    const buf = store.readRange(fileId, at, Math.min(n, size - at));
+    if (!buf.length) return; // the file got shorter
+    const end = at + buf.length >= size ? buf.length : buf.lastIndexOf(10) + 1;
+    if (!end) { n *= 2; continue; } // one line longer than a piece: read more of it
+    yield buf.toString('utf8', 0, end);
+    at += end; n = piece; // the next piece starts at the next line
+  }
+}
+
 function readMeta(store, sub) {
   if (sub.metaFileId === null) return {};
   try {
@@ -242,13 +258,13 @@ export function openEntry(entry, store, now) {
   let spans; let markers = []; let turns = []; let meta = {}; let mail = [];
   if (entry.source === 'claude-code') {
     const subagents = entry.subs.map((s) => ({
-      fileId: String(s.fileId), agentId: s.agentId, text: readText(store, s.fileId, s.size),
+      fileId: String(s.fileId), agentId: s.agentId, chunks: textChunks(store, s.fileId, s.size),
       meta: s.meta ?? (s.name ? { name: s.name } : readMeta(store, s)), mtime: s.mtimeMs, ...(s.mate ? { mate: true } : {}),
       ...(s.parent ? { parent: s.parent } : {}),
       ...(s.aliases ? { aliases: s.aliases } : {}), // an Orca worker's other ids
     }));
     const snap = buildSessionTree({
-      main: { fileId: String(entry.main.fileId), text: readText(store, entry.main.fileId, entry.main.size) },
+      main: { fileId: String(entry.main.fileId), chunks: textChunks(store, entry.main.fileId, entry.main.size) },
       subagents, now,
     });
     spans = snap.spans; markers = snap.markers; mail = snap.mail ?? []; turns = normTurns(entry.source, snap.turns);
