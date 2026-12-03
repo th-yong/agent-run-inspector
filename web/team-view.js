@@ -180,14 +180,18 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false }) {
       const yt = y.get(q.to);
       if (q.kind === 'handoff') { // open: 8 px, closed: a quiet 4 px
         const h = open ? 8 : 4; const by = yt - h / 2;
-        svgEl('rect', { x: x0, y: by, width: Math.max(2, x1 - x0), height: h, rx: h / 2, class: `tl-bar${open ? ' open' : ''}`, style: `fill:${botColor(q.to)}`, 'data-l': q.id }, gSlide);
+        // CSSOM, not a style attribute: the app's CSP (default-src 'self') drops inline style attributes
+        svgEl('rect', { x: x0, y: by, width: Math.max(2, x1 - x0), height: h, rx: h / 2, class: `tl-bar${open ? ' open' : ''}`, 'data-l': q.id }, gSlide).style.fill = botColor(q.to);
         if (open && !rm) {
           box(`${q.id}:cap`, 'tl-cap', x1 - 3, by, 3, botColor(q.to));
           if (x1 - x0 > 40) box(`${q.id}:run`, 'tl-shimmer', x1 - 40, by, 14);
         }
       }
       if (open) svgEl('line', { x1: x0, x2: x1, y1: y.get(q.from), y2: y.get(q.from), class: `tl-rail k-${q.kind} open`, 'data-l': q.id }, gSlide);
-      else svgEl('path', { d: `M${x1 - 3} ${yt - 7} l2.5 3 l4 -6`, class: 'tl-check', 'data-l': q.id }, gSlide);
+      else { // the ✓ and a 12 × 14 px target to point at
+        svgEl('rect', { x: x1 - 5, y: yt - 12, width: 12, height: 14, class: 'tl-hit', 'data-l': q.id }, gSlide);
+        svgEl('path', { d: `M${x1 - 3} ${yt - 7} l2.5 3 l4 -6`, class: 'tl-check', 'data-l': q.id }, gSlide);
+      }
     }
     for (const t of model.ticks) { // a report: on the sender's row, an 8 × 20 px target, its subjects in the title
       const x = X(t.at); const yc = y.get(t.from);

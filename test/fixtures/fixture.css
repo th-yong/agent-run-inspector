@@ -1,0 +1,4 @@
+/* The preview fixtures' page frame (a file: the preview sends the app's CSP, which allows no inline style) */
+body.fixture { display: block; height: auto; overflow: auto; }
+body.fixture > main { max-width: 1400px; margin: auto; padding: 24px; }
+body.fixture h1 { font-size: 20px; margin-bottom: 20px; }
