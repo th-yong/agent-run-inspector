@@ -50,7 +50,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false }) {
   const seen = new Set(); // arrows already drawn: only a new one draws in
   const wasOpen = new Map(); // request id -> the request, while open: its answer shows "✓ Sent back to"
   const closing = new Map(); // request id -> { row, text, until }
-  const nameRows = new Map(); const openRows = new Map(); const lines = new Map();
+  const nameRows = new Map(); const openRows = new Map(); const lines = new Map(); const dividers = new Map();
 
   function setHl(id) { hl = id; paintHl(); }
   function paintHl() {
@@ -109,7 +109,10 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false }) {
     const nameKids = []; const openKids = [];
     model.rows.forEach((r, i) => {
       const top = `${ys[i] - ROW / 2}px`;
-      if (r.divider) { const t = el('div', 'tl-team', r.team); t.style.top = `${ys[i] - ROW / 2 - DIVIDER}px`; nameKids.push(t); }
+      if (r.divider) {
+        if (!dividers.has(r.team)) dividers.set(r.team, el('div', 'tl-team', r.team));
+        const t = dividers.get(r.team); t.style.top = `${ys[i] - ROW / 2 - DIVIDER}px`; nameKids.push(t);
+      }
       const b = nameRow(r); b.style.top = top; nameKids.push(b);
       let box = openRows.get(r.name);
       if (!box) { box = { el: el('div', 'tl-open-row'), who: el('span', 'tl-open-who'), list: el('div', 'tl-open-list'), more: el('span', 'tl-more') }; box.el.append(box.who, box.list); openRows.set(r.name, box); }
@@ -207,7 +210,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false }) {
   }
   return {
     el: root, legend, update,
-    close() { shown = false; stop(); setHl(null); }, // the Work view is shown: nothing runs
+    close() { shown = false; stop(); setHl(null); wasOpen.clear(); closing.clear(); }, // back on Team: no stale "Sent back" // the Work view is shown: nothing runs
     destroy() { stop(); document.removeEventListener('visibilitychange', onVisible); root.remove(); legend.remove(); },
   };
 }
