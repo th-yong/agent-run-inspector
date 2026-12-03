@@ -320,11 +320,12 @@ body.resizing { cursor: col-resize; user-select: none; }
 .g-card.sel { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .g-card[data-status="failed"] { border-color: color-mix(in srgb, var(--err) 55%, var(--line)); }
 .g-card.watch { border-style: dashed; }
-/* an Orca bot: gold frame and wash, so it never reads as an ordinary orchestrator (or the selection) */
-.g-card.bot { border-color: var(--bot); box-shadow: 0 0 0 1.5px var(--bot), 0 8px 24px -10px var(--bot);
-  background: linear-gradient(180deg, var(--bot-soft), var(--panel) 72px); }
-.g-card.bot.sel { box-shadow: 0 0 0 1.5px var(--bot), 0 0 0 5px var(--bot-soft); }
-.g-card.bot .g-name { color: var(--bot); }
+/* an Orca bot: the gold on its Bot tag only, its own dot before the name; the border neutral, its colour mixed in
+   while it runs (25%) or is chosen (45%) */
+.g-card.bot[data-status="running"] { border-color: color-mix(in srgb, var(--bc) 25%, var(--line)); }
+.g-card.bot.sel { border-color: color-mix(in srgb, var(--bc) 45%, var(--line)); }
+.g-card.bot .g-name .badge { margin-right: 6px; vertical-align: 1px; }
+.g-card.bot .g-name .bot-dot { margin-right: 5px; }
 .g-card.external { cursor: default; }
 .g-h { display: flex; align-items: center; gap: 7px; min-width: 0; height: 24px; }
 .g-name { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -707,6 +708,7 @@ body.mini { height: auto; background: var(--bg); }
 .bc-got-who { flex: 1 1 0; min-width: 5rem; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
 .bc-got-n { flex: none; margin-left: auto; }
 .bc-got.bc-tight .bc-got-who { display: none; }
+.bc-got.bc-tight .bc-av + .bc-av { opacity: .5; } /* no name: the first avatar is the busiest sender */
 .bc-got b { font-weight: 600; }
 .bc-got-more { color: var(--muted); }
 .bc-stack { display: inline-flex; flex: none; }

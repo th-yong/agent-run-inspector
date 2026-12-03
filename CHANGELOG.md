@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.2] - 2026-12-03
+
+### Changed
+
+- A run's graph: a bot's card follows Home's colours. The gold is on its **Bot** tag only; the name is in the text colour after the bot's own 8px dot ("Bot · Dev" becomes [Bot] ● Dev). Its border is neutral, mixed with the bot's colour while it runs (25%) or is chosen (45%); the gold frame, glow and wash are gone.
+- Home: when a bot card's received row has no room for the busiest sender's name, the avatars after the first fade (50%), so the first one reads as the sender of the count.
+
 ## [0.18.1] - 2026-12-03
 
 ### Fixed
@@ -451,7 +458,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.18.1...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.18.2...HEAD
+[0.18.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.18.1...v0.18.2
 [0.18.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.16.6...v0.17.0
