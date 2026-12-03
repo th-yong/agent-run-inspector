@@ -134,14 +134,18 @@ export function activityOf(got, now) {
 /** A bot gets a Received row (and may keep its popover open) only while something is recent or waited on. */
 export const showsRow = (a) => a.recent.length > 0 || a.pending.length > 0;
 
-// A subject as a hover card row shows it: without "Re: " and without the leading [tag] every row of the card
-// shares (a team's "[agent-run-inspector] ..."), so rows differ where they differ. A tag only some rows have stays.
+// A subject as a hover card row shows it: without "Re: ", and without the card's most common [tag] (a team's
+// "[agent-run-inspector] ...", on two rows or more), so rows differ where they differ. A row without that tag, or
+// with another one, keeps what it has.
 const TAG = /^\[([^\]]*)\]\s*/;
 const RE = /^(re:\s*)+/i;
 const bare = (t) => (t ?? '').replace(RE, '');
-export const sharedTag = (list) => {
-  const tags = new Set(list.map((m) => TAG.exec(bare(m.subject))?.[1]));
-  return tags.size === 1 ? [...tags][0] : undefined;
+export const commonTag = (list) => {
+  const n = new Map();
+  for (const m of list) { const t = TAG.exec(bare(m.subject))?.[1]; if (t !== undefined) n.set(t, (n.get(t) ?? 0) + 1); }
+  let best; let most = 1; // a tag on one row only is not noise
+  for (const [t, c] of n) if (c > most) { best = t; most = c; } // a tie: the first seen
+  return best;
 };
 export function shortSubject(subject, tag) {
   let t = bare(subject);
@@ -321,7 +325,7 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
     const now = Date.now();
     const a = activityOf(got, now);
     const parts = [];
-    const tag = sharedTag([...a.pending.slice(0, MAX_ROWS), ...a.lastHour.slice(0, MAX_ROWS)]);
+    const tag = commonTag([...a.pending.slice(0, MAX_ROWS), ...a.lastHour.slice(0, MAX_ROWS)]);
     if (a.pending.length) parts.push(el('div', 'bc-card-h', S.calls.pendingH), ...cardRows(a.pending, (m) => S.calls.waiting(ago(now - m.at)), tag));
     if (a.lastHour.length) parts.push(el('div', `bc-card-h${parts.length ? ' bc-card-sep' : ''}`, S.calls.lastW), ...cardRows(a.lastHour, (m) => S.calls.ago(ago(now - m.at)), tag));
     if (a.total) parts.push(el('div', `bc-card-f${parts.length ? ' bc-card-sep' : ''}`, S.calls.total(a.total, since(a.since))));

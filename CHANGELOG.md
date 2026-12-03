@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Home: a bot card's hover card shows subjects without a leading "Re: " and without the "[tag]" that every row in it shares (a team's "[agent-run-inspector] …"), so the rows differ where they differ: "#131 re-check: CPU regression". A tag only some rows have stays. The full subject is in the popover (click the row). The hover card is up to 400px wide (was 340px), so more of each subject shows.
+- Home: a bot card's hover card shows subjects without a leading "Re: " and without the card's most common "[tag]" (a team's "[agent-run-inspector] …", on two rows or more), so the rows differ where they differ: "#131 re-check: CPU regression". A row without that tag stays as it is, and another tag stays. The full subject is in the popover (click the row). The hover card is up to 400px wide (was 340px), so more of each subject shows.
 
 ## [0.20.2] - 2026-12-03
 
