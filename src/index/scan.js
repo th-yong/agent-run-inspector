@@ -382,6 +382,7 @@ function scanClaude(roots, store, accept, cache = new Map()) {
       } catch {
         continue;
       }
+      const dirs = new Set(names.filter((d) => !d.isFile()).map((d) => d.name)); // only these can hold subagents/
       for (const f of names) {
         if (!f.isFile() || f.isSymbolicLink() || !f.name.endsWith('.jsonl')) continue;
         const sid = f.name.slice(0, -'.jsonl'.length);
@@ -394,7 +395,7 @@ function scanClaude(roots, store, accept, cache = new Map()) {
         }
         const subs = [];
         const sdir = join(pdir, sid, 'subagents');
-        walk(sdir, (p, name) => {
+        if (dirs.has(sid)) walk(sdir, (p, name) => {
           if (dirname(p) !== sdir || !/^agent-.+\.jsonl$/.test(name)) return;
           try {
             const sub = { ...statOf(p, store.add(p)), agentId: name.slice('agent-'.length, -'.jsonl'.length), metaFileId: null };

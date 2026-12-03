@@ -133,7 +133,9 @@ export class OrcaDispatches {
 /** Every dispatch and task id an Orca worker's file was given: each piece of work the bot sends a running
  *  worker comes with a new pair. */
 // ponytail: a plain text search; a worker quoting another worker's ids would take them too.
-export const workerIdsIn = (text) => [...new Set([...text.matchAll(/--dispatch-id\s+(ctx_[0-9a-z]+)|Your task ID is:\s*(task_[0-9a-z]+)/g)].map((m) => m[1] ?? m[2]))];
+// A match is a V8 sliced string that keeps the whole file text (tens of MB) alive while the id is held
+// (span.orcaIds, cached with the opened session): each id is copied out.
+export const workerIdsIn = (text) => [...new Set([...text.matchAll(/--dispatch-id\s+(ctx_[0-9a-z]+)|Your task ID is:\s*(task_[0-9a-z]+)/g)].map((m) => Buffer.from(m[1] ?? m[2]).toString()))];
 
 /** Raw-byte prefilter for lines worth parsing with OrcaDispatches. */
 export const DISPATCH_MARKS = ['worker-start', 'dispatchId=ctx_', 'dispatch:ctx_', '[Payload: {'].map((s) => Buffer.from(s));

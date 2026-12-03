@@ -8,6 +8,9 @@ import { botNameFor, openEntry, quickSummary, RUNNING_MS } from './summary.js';
 import { threadNames } from '../adapters/codex/names.js';
 
 const MAX_OPEN = 16;
+// A running session changes with every line it writes, and a big one (100 MB, dozens of agents) takes
+// seconds to parse: it is parsed again at most this often (Home polls every 3 s). pending() says when.
+export const REPARSE_MS = 3000;
 
 function fail(code, message) {
   const err = new Error(message);
@@ -23,7 +26,7 @@ const signature = (e) => [e.main.mtimeMs, e.main.size, ...(e.subs ?? e.children)
  * @param {{ roots: { claude?: {path:string}[], codex?: {path:string}[] }, source?: string,
  *   since?: string|number, watcherNamePatterns?: string[], now?: () => number }} opts
  */
-export function createIndex({ roots, extraRoots = [], hostName = () => undefined, source = 'all', since, watcherNamePatterns = [], now = Date.now, pricer = loadPrices() }) {
+export function createIndex({ roots, extraRoots = [], hostName = () => undefined, source = 'all', since, watcherNamePatterns = [], now = Date.now, pricer = loadPrices(), reparseMs = REPARSE_MS }) {
   // extraRoots: folders whose sub-roots come and go (the host mirror cache); files under them are readable
   const store = createFileStore([...(roots.claude ?? []), ...(roots.codex ?? [])].filter((r) => !r.host).map((r) => r.path).concat(extraRoots));
   const headCache = new Map();
@@ -71,7 +74,7 @@ export function createIndex({ roots, extraRoots = [], hostName = () => undefined
     if (!entry) throw fail('ARI_UNKNOWN_SESSION', 'Unknown session');
     const sig = signature(entry);
     const hit = opened.get(id);
-    if (hit && hit.sig === sig && sameBotName(entry, hit.value.summary)) {
+    if (hit && (hit.sig === sig || now() - hit.at < reparseMs) && sameBotName(entry, hit.value.summary)) {
       opened.delete(id);
       opened.set(id, hit);
       return withName(hit.value);
@@ -87,10 +90,18 @@ export function createIndex({ roots, extraRoots = [], hostName = () => undefined
     const { usd, basis, partial } = computeTotals(value.spans, { reportedUsd: value.reportedUsd }).total ?? {};
     Object.assign(value.summary.totals, { usd: usd ?? null, basis: basis ?? 'unknown', partial: partial ?? false });
     opened.delete(id);
-    opened.set(id, { sig, value });
+    opened.set(id, { sig, value, at: now() });
     while (opened.size > MAX_OPEN) opened.delete(opened.keys().next().value);
     return withName(value);
   }
 
-  return { list, open, store };
+  /** ms until open(id) parses the session's newer files (0: what open() returns is current). */
+  function pending(id) {
+    const entry = entries.get(id);
+    const hit = opened.get(id);
+    if (!entry || !hit || hit.sig === signature(entry)) return 0;
+    return Math.max(1, hit.at + reparseMs - now());
+  }
+
+  return { list, open, pending, store };
 }

@@ -38,14 +38,14 @@ function until(cond, ms = 15000) {
   });
 }
 
-async function setup({ redact = 'off', pingMs, watch = true } = {}) {
+async function setup({ redact = 'off', pingMs, watch = true, reparseMs = 0 } = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'ari-sse-')));
   const proj = join(root, '-synthetic-sse-app');
   mkdirSync(proj);
   const main = join(proj, `${SID}.jsonl`);
   writeFileSync(main, userLine() + toolLine(1));
   const roots = { claude: [{ path: root }], codex: [] };
-  const index = createIndex({ roots });
+  const index = createIndex({ roots, reparseMs }); // 0: parse on every change (the throttle has its own test)
   const redactor = createRedactor({ mode: redact });
   const handler = createApiHandler({ index, roots, redactor, live: undefined, ...(pingMs ? { pingMs } : {}) });
   const srv = await startServer({ webDir: root, handler });
@@ -126,6 +126,21 @@ test('appended lines produce span and totals events with increasing ids', async 
     const after = await t.getJson(`/api/sessions/${SID}`);
     assert.equal(after.totals.total.toolCalls, 2);
     assert.equal(after.spans.find((s) => s.id === tools[0].data.span.id).seq, tools[0].id);
+  } finally { await t.stop(); }
+});
+
+test('a session parsed moments ago is parsed again after reparseMs, and its stream still gets the change', async () => {
+  const t = await setup({ reparseMs: 400 });
+  try {
+    await t.getJson(`/api/sessions/${SID}`);
+    const c = await t.stream(`/api/sessions/${SID}/stream`).ready;
+    t.append(toolLine(2));
+    t.index.list();
+    assert.equal(t.index.open(SID).spans.filter((s) => s.kind === 'tool').length, 1, 'within the window: the last parse');
+    assert.ok(t.index.pending(SID) > 0);
+    await until(() => spanEvents(c).some((e) => e.data.span.kind === 'tool'));
+    assert.equal(t.index.pending(SID), 0);
+    assert.equal(t.index.open(SID).spans.filter((s) => s.kind === 'tool').length, 2);
   } finally { await t.stop(); }
 });
 
