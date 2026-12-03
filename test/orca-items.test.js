@@ -146,7 +146,7 @@ test('itemsForHome: sees changes still in Orca\'s WAL (not yet checkpointed)', {
 test('itemsForHome: when the read-only WAL read fails, the file on disk is read; when nothing reads, the last answer stays', { skip: !hasSqlite }, async (t) => {
   const { env, now } = boardHome();
   const flaky = join(env.HOME, 'sqlite3-locked'); // Orca closing the file: its -wal/-shm are gone, a read-only open fails
-  writeFileSync(flaky, `#!/bin/sh\ncase "$*" in *mode=ro*) echo 'Error: unable to open database file' >&2; exit 1;; esac\nexec sqlite3 "$@"\n`, { mode: 0o755 });
+  writeFileSync(flaky, `#!/bin/sh\ncase "$*" in *mode=ro*) echo 'Error: unable to open database \"file:/x/orca.db?mode=ro\": unable to open database file' >&2; exit 1;; esac\nexec sqlite3 "$@"\n`, { mode: 0o755 });
   const dead = join(env.HOME, 'sqlite3-dead');
   writeFileSync(dead, `#!/bin/sh\necho 'Error: database is locked' >&2\nexit 1\n`, { mode: 0o755 });
   const logged = [];
@@ -156,10 +156,10 @@ test('itemsForHome: when the read-only WAL read fails, the file on disk is read;
   const runs = [{ s: { id: 'a', bot: 'shop', lastWrite: 1 }, spans: [{ id: 'w', kind: 'agent', orcaIds: ['ctx_abc'] }] }];
   const [a] = await itemsForHome(runs, { ...env, ARI_SQLITE_BIN: flaky }, now);
   assert.deepEqual(a.map((i) => i.number).sort(), [1, 2, 3, 4, 5], 'a worker\'s item and the bot\'s own, from the file on disk');
-  assert.ok(logged.some((l) => l.includes('read without the WAL (Error: unable to open database file)')));
+  assert.ok(logged.some((l) => l.includes('DB busy or closed, read the file on disk without its WAL (sqlite: unable to open database file)')));
   const [b] = await itemsForHome(runs, { ...env, ARI_SQLITE_BIN: dead }, now + 6000);
   assert.deepEqual(b.map((i) => i.number).sort(), [1, 2, 3, 4, 5], 'unreadable: not an empty card');
-  assert.ok(logged.some((l) => l.includes('unreadable (Error: database is locked; Error: database is locked)')));
+  assert.ok(logged.some((l) => l.includes('DB unreadable, kept the last answer (sqlite: database is locked; on disk: database is locked)')));
 });
 
 test('Home items: strict live hides titles, basic keeps them', () => {

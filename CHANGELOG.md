@@ -6,6 +6,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.1] - 2026-12-03
+
+### Added
+
+- macOS service: a fatal error (such as running out of memory) leaves a Node diagnostic report in `~/Library/Logs/ari-reports`, and the service's start line in its log has the time, version and pid, so a crash in the log can be matched to its report.
+
+### Changed
+
+- The service log says why Orca's work items couldn't be read live, cause first and without the database path: "Orca work items: DB busy or closed, read the file on disk without its WAL (sqlite: unable to open database file)", or "DB unreadable, kept the last answer (sqlite: …; on disk: …)".
+
 ## [0.23.1] - 2026-12-03
 
 ### Changed
@@ -565,7 +575,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.23.1...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.24.1...HEAD
+[0.24.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.24.0...v0.24.1
 [0.23.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.23.0...v0.23.1
 [0.23.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.22.1...v0.23.0
 [0.22.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.22.0...v0.22.1
