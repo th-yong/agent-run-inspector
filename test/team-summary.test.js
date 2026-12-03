@@ -1,0 +1,137 @@
+// GET /api/team (the Orca plugin's data): its shape, Home's own line and message rules, the cache, strict redaction,
+// and the Bearer header (accepted only without Origin).
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { teamSummary, TEAM_MAIL_MAX } from '../src/server/team.js';
+import { createApiHandler } from '../src/server/api.js';
+import { createRedactor } from '../src/model/redact.js';
+import { startServer } from '../src/server/http.js';
+import { botState } from '../web/bot-work.js';
+import { callGraph } from '../web/bot-calls.js';
+
+const M = 60e3; const H = 60 * M; const now = 1000 * H;
+const m = (type, from, to, subject, at, extra = {}) => ({ id: `${type}-${from}-${at}`, type, from, subject, at, ...extra });
+const bot = (id, name, extra = {}) => ({ id, bot: `demo-team-${name.toLowerCase()}`, botName: `demo-team ${name}`, status: 'ok', lastWrite: now - H, agents: [], ...extra });
+
+function body() {
+  const dev = bot('s-dev', 'Dev', { status: 'running', lastWrite: now, agents: [{ id: 'a', name: 'Dev', depth: 0, status: 'running', now: 'Bash', nowStart: now - M, start: 0 }],
+    mail: [m('handoff', 'demo-team Lead', 'demo-team Dev', '[demo] build the panel', now - 10 * M)] });
+  const reviewer = bot('s-rev', 'Reviewer', { items: [{ uid: 'i1', title: 'Review the panel', status: 'needs_you', activityAt: now }],
+    mail: [m('question', 'demo-team Dev', 'demo-team Reviewer', '[demo] which layout?', now - 5 * M)] });
+  const lead = bot('s-lead', 'Lead', { lastWrite: now - 2 * H, mail: [m('status', 'demo-team Planner', 'demo-team Lead', 'old news', now - 3 * H)] });
+  const other = bot('s-x', 'Designer', { botName: 'other-team Designer', bot: 'other-team-designer', lastWrite: now - 3 * H });
+  return { sessions: [dev], today: [reviewer], bots: [dev, reviewer, lead, other, { ...reviewer, id: 's-rev-old', lastWrite: now - 9 * H }] };
+}
+
+test('teamSummary: bots with Home\'s line, Needs you > running > recent; last hour or pending mail, newest first; counts', () => {
+  const t = teamSummary(body(), { version: '9.9.9', now });
+  assert.equal(t.version, '9.9.9');
+  assert.equal(t.at, now);
+  assert.deepEqual(t.bots.map((b) => b.name), ['demo-team Reviewer', 'demo-team Dev', 'demo-team Lead', 'other-team Designer']);
+  const [rev, dev, lead, designer] = t.bots;
+  assert.deepEqual({ running: dev.running, line: dev.line, lineKind: dev.lineKind }, { running: true, line: 'Bash', lineKind: 'running' });
+  assert.deepEqual(rev.items, { open: 1, needsYou: 1 });
+  assert.equal(rev.team, 'demo-team');
+  assert.equal(designer.team, 'other-team');
+  const mail = callGraph(body().bots).mail;
+  assert.equal(rev.line, botState('demo-team Reviewer', mail, rev.items.open ? body().today[0].items : [], now).text);
+  assert.equal(lead.line, 'Waiting on demo-team Dev: [demo] build the panel');
+  assert.deepEqual(t.mail.map((x) => [x.kind, x.from, x.to, x.subject, x.pending]), [
+    ['question', 'demo-team Dev', 'demo-team Reviewer', 'which layout?', true], // the common [demo] tag is dropped
+    ['handoff', 'demo-team Lead', 'demo-team Dev', 'build the panel', true],
+  ]);
+  assert.deepEqual(t.counts, { working: 1, pending: 2, needsYou: 1 });
+});
+
+test('teamSummary: a stopped run is not running (no agent line), and the mail list stops at the cap', () => {
+  const b = body();
+  b.bots[0].mail = Array.from({ length: TEAM_MAIL_MAX + 20 }, (_, i) => m('status', 'demo-team Lead', 'demo-team Dev', `s${i}`, now - i * 1000));
+  const t = teamSummary({ ...b, sessions: [] }, { now });
+  assert.equal(t.bots.find((x) => x.name === 'demo-team Dev').running, false);
+  assert.equal(t.mail.length, TEAM_MAIL_MAX);
+  assert.ok(Buffer.byteLength(JSON.stringify(t)) < 256 * 1024);
+});
+
+function fakeIndex() {
+  let lists = 0;
+  const shift = (t) => Date.now() - (now - t); // body() is at `now`; the handler reads the real clock
+  const all = body().bots.map((s) => ({ ...s, lastWrite: shift(s.lastWrite), mail: (s.mail ?? []).map((x) => ({ ...x, at: shift(x.at) })) }));
+  return {
+    get lists() { return lists; },
+    list() { lists += 1; return all; },
+    open(id) { const s = all.find((x) => x.id === id); return { summary: s, spans: [], mail: s.mail ?? [] }; },
+  };
+}
+async function get(handler, url) {
+  let out;
+  const res = { setHeader() {}, end(text) { out = JSON.parse(text); } };
+  assert.equal(await handler({ url, method: 'GET', headers: {} }, res), true);
+  return out;
+}
+
+test('/api/team is computed again only after a log change (or when it is 30 s old), not on every request', async () => {
+  const index = fakeIndex();
+  const handler = createApiHandler({ index, meta: { version: '0.23.0', latest: null } });
+  const first = await get(handler, '/api/team');
+  assert.equal(first.version, '0.23.0');
+  assert.ok(first.bots.length > 0);
+  const lists = index.lists;
+  await get(handler, '/api/team');
+  await get(handler, '/api/team');
+  assert.equal(index.lists, lists, 'unchanged logs: the cached answer');
+  handler.invalidateTeam();
+  const realNow = Date.now;
+  Date.now = () => realNow() + 5e3; // past the 2 s floor
+  try { await get(handler, '/api/team'); } finally { Date.now = realNow; }
+  assert.ok(index.lists > lists, 'a watcher batch makes the next request compute again');
+  handler.live.close();
+});
+
+test('/api/team in strict mode hides subjects and the lines that quote them', async () => {
+  const handler = createApiHandler({ index: fakeIndex(), redactor: createRedactor({ mode: 'strict' }) });
+  const t = await get(handler, '/api/team');
+  const text = JSON.stringify(t);
+  assert.ok(!text.includes('which layout') && !text.includes('build the panel') && !text.includes('Review the panel'));
+  assert.equal(t.bots.find((b) => b.name === 'demo-team Lead').line, '(hidden)', 'it quotes a subject');
+  handler.live.close();
+});
+
+// ---- Bearer over real HTTP ----
+const srv = await startServer({ handler: async (req, res) => { res.end('ok'); return true; } });
+after(() => srv.close());
+function req(path, headers = {}, method = 'GET') {
+  return new Promise((resolve, reject) => {
+    const r = http.request({ host: '127.0.0.1', port: srv.port, path, method, headers: { host: `127.0.0.1:${srv.port}`, ...headers } }, (res) => {
+      res.resume(); res.on('end', () => resolve(res.statusCode));
+    });
+    r.on('error', reject); r.end();
+  });
+}
+
+test('Bearer: the right token without Origin is in; a wrong token, or any Origin, is not', async () => {
+  assert.equal(await req('/api/team', { authorization: `Bearer ${srv.token}` }), 200);
+  assert.equal(await req('/api/team', { authorization: 'Bearer nope' }), 401);
+  assert.equal(await req('/api/team', { authorization: srv.token }), 401, 'the scheme is required');
+  assert.equal(await req('/api/team', { authorization: `Bearer ${srv.token}`, origin: `http://127.0.0.1:${srv.port}` }), 401, 'a page of this server uses its cookie');
+  assert.equal(await req('/api/team', { authorization: `Bearer ${srv.token}`, origin: 'http://evil.test' }), 403);
+  assert.equal(await req('/api/team'), 401);
+  assert.equal(await req('/api/meta', { authorization: `Bearer ${srv.token}` }), 200);
+});
+
+test('Bearer opens only GET /api/team and /api/meta: other routes and methods still need the cookie', async () => {
+  for (const path of ['/api/sessions', '/api/live', '/api/roots', '/']) assert.equal(await req(path, { authorization: `Bearer ${srv.token}` }), 401, path);
+  assert.equal(await req('/api/team', { authorization: `Bearer ${srv.token}` }, 'POST'), 401);
+  assert.equal(await req('/api/sessions', { cookie: `ari_${srv.port}=${srv.token}` }), 200);
+});
+
+test('Bearer cannot change anything: PUT and POST routes still need a browser Origin', async () => {
+  const handler = createApiHandler({ index: fakeIndex(), hosts: { list: () => [], refresh() {} } });
+  for (const [url, method] of [['/api/groups', 'PUT'], ['/api/hosts', 'POST']]) {
+    let status;
+    const res = { statusCode: 0, setHeader() {}, end() { status = res.statusCode; } };
+    await handler({ url, method, headers: { authorization: 'Bearer x' } }, res);
+    assert.equal(status, 403, `${method} ${url}`);
+  }
+  handler.live.close();
+});

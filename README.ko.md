@@ -117,6 +117,8 @@ ari hosts add AZURE-GPU-SERVER  # Orca SSH 대상 이름, ~/.ssh/config 별칭, 
 
 Orca 안에서는 주소가 Orca 브라우저 새 탭으로 열립니다(`orca tab create`). 실패하거나 Orca 밖이면 기본 브라우저로 엽니다. `--open=none` 이나 `--no-open` 은 주소만 출력합니다.
 
+서비스가 실행 중이면 [`plugin/`](plugin/README.md) 의 Orca 플러그인이 Orca 오른쪽 사이드바와 상태바에 팀을 보여 줍니다: 봇마다 지금 하는 일과, 최근 1시간의 봇 간 메시지.
+
 ## The Mac app
 
 `ari service install` 은 세 가지를 준비합니다.
@@ -148,6 +150,7 @@ Orca 안에서는 주소가 Orca 브라우저 새 탭으로 열립니다(`orca t
 - 서버는 `127.0.0.1` 에서만 듣습니다.
 - 실행마다 무작위 토큰을 만듭니다. 첫 주소에 한 번 담기고, 이후 HttpOnly·SameSite=Strict 쿠키로 바뀌며 주소창에서 사라집니다. 쿠키 없는 요청은 401 입니다. 예외는 웹 앱 manifest 와 아이콘뿐입니다(브라우저가 쿠키 없이 가져가며, 기록에 관한 내용은 없습니다). Host·Origin 헤더도 검사합니다.
 - 서비스(`ari service install`)는 대신 토큰 하나를 `~/.config/agent-run-inspector/service.json`(본인만 읽기 가능)에 두고, 쿠키는 1년 유지됩니다. 토큰은 LaunchAgent 파일·프로세스 인자·로그 어디에도 남지 않습니다. `ari service uninstall` 이 지우고, 다시 설치하면 그대로 씁니다.
+- [`plugin/`](plugin/README.md) 의 Orca 플러그인은 같은 토큰을 `Authorization: Bearer <token>` 으로 보냅니다(`service.json` 에서 읽음). 이 헤더로는 `GET /api/team` 과 `GET /api/meta` 만 열리고, Origin 헤더가 없는 요청에서만 통하므로 웹 페이지는 쓸 수 없습니다. 나머지는 모두 여전히 쿠키가 필요합니다.
 - Home 의 CPU·메모리·부하는 이 컴퓨터 안에서 읽고(Node 의 `os` 모듈, macOS 메모리는 `sysctl kern.memorystatus_level`) 밖으로 보내지 않습니다.
 - 외부 요청은 업데이트 확인뿐입니다. CLI 는 한 시간에 한 번 GitHub(`api.github.com`, 이 프로젝트의 최신 릴리스)에 묻고, 더 새 버전이 있으면 터미널에 한 줄 알려 줍니다. Mac 앱도 한 시간마다 같은 것을 묻고, 새 버전을 제안하기 전에 npm(`registry.npmjs.org`)에 그 버전 패키지가 있는지 확인합니다. 사용자나 기록에 관한 정보는 보내지 않습니다. CLI 확인은 `--no-update-check` 나 `ARI_NO_UPDATE_CHECK=1` 로 끌 수 있습니다(`CI`·`NO_UPDATE_NOTIFIER` 가 있으면 저절로 꺼짐). 스크립트·아이콘은 패키지 안에 있고 글꼴은 시스템 글꼴을 씁니다: CDN·웹 글꼴·텔레메트리 없음.
 - 업데이트는 Mac 앱에서 Update 를 눌렀을 때만 설치됩니다: `npm i -g agent-run-inspector`(최신 릴리스, 아직 릴리스 안 된 작업은 아님) 와 `ari service install` 을 실행하고, 결과를 `~/Library/Logs/agent-run-inspector-update.log` 에 남깁니다.

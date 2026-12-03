@@ -41,7 +41,7 @@ export async function startApp({ meta, config, roots, port = 0, source, since, r
   const watcher = createWatcher({
     roots: [...roots.claude, ...roots.codex].filter((r) => !r.host).map((r) => r.path).concat(hosts.cache), // the cache holds every host's mirror
     store: index.store,
-    onBatch: api.live.onBatch,
+    onBatch: api.onBatch, // live screens, and /api/team's cache
     usePolling,
   });
   watcher.start();

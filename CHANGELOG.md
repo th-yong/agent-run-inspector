@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-03
+
+### Added
+
+- An Orca plugin (`plugin/`) shows the team in Orca's right sidebar and status bar: each bot with the line its Work card says, the ones that need you, and the last hour's bot-to-bot messages ("3 working · ○2 pending"). Its worker reads the service's `service.json` and asks the running service; when the service is off, not installed, refuses the token or is too old, the panel and status bar say so. Orca's approval lists only `storage:own`; the file and the local port it reaches are listed in `plugin/README.md`.
+- `GET /api/team`: that summary in one answer (bots, last-hour and unanswered messages, counts), built with Home's own functions. It is computed again only after a log file changes, or every 30 s, not on every request. Strict redaction hides subjects and the lines that quote them.
+- The plugin signs in with `Authorization: Bearer <token>` (the service's token). The header opens only `GET /api/team` and `GET /api/meta`, and only on requests without an Origin header, so a web page cannot use it; everything else still needs the cookie.
+
 ## [0.22.1] - 2026-12-03
 
 ### Fixed
@@ -551,7 +559,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.22.1...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.22.1...v0.23.0
 [0.22.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.22.0...v0.22.1
 [0.22.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.21.2...v0.22.0
 [0.21.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.21.1...v0.21.2

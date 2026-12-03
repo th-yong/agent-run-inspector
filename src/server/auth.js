@@ -31,6 +31,14 @@ export function hasValidCookie(req, port, token) {
   return tokenMatches(parseCookies(req.headers.cookie)[cookieName(port)], token);
 }
 
+// `Authorization: Bearer <token>` for local programs (the Orca plugin). Only without Origin: a browser page can set
+// the header with fetch(), and then it always sends Origin.
+export function hasValidBearer(req, token) {
+  if (req.headers.origin !== undefined) return false;
+  const m = /^Bearer ([^\s]+)$/.exec(req.headers.authorization ?? '');
+  return Boolean(m) && tokenMatches(m[1], token);
+}
+
 export function setCookieHeader(port, token, maxAge) {
   return `${cookieName(port)}=${token}; HttpOnly; SameSite=Strict; Path=/${maxAge ? `; Max-Age=${maxAge}` : ''}`;
 }

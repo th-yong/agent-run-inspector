@@ -1,13 +1,14 @@
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import {
-  newToken, hasValidCookie, setCookieHeader, hostAllowed, originAllowed, tokenMatches,
+  newToken, hasValidCookie, hasValidBearer, setCookieHeader, hostAllowed, originAllowed, tokenMatches,
 } from './auth.js';
 import { PUBLIC_FILES, serveStatic } from './static.js';
 
 const HOST = '127.0.0.1'; // fixed on purpose: not configurable
 const DEFAULT_WEB_DIR = fileURLToPath(new URL('../../web', import.meta.url));
 
+const BEARER_PATHS = new Set(['/api/team', '/api/meta']);
 const CSP = "default-src 'self'; img-src 'self' data:; connect-src 'self'";
 
 function plain(res, status, text, extra = {}) {
@@ -51,7 +52,9 @@ export async function startServer({ port = 0, webDir = DEFAULT_WEB_DIR, handler,
         return res.end();
       }
 
-      if (!hasValidCookie(req, boundPort, token)) return plain(res, 401, 'Unauthorized');
+      // the header opens only what the Orca plugin reads; everything else needs the cookie
+      const bearerOk = req.method === 'GET' && BEARER_PATHS.has(url.pathname) && hasValidBearer(req, token);
+      if (!hasValidCookie(req, boundPort, token) && !bearerOk) return plain(res, 401, 'Unauthorized');
 
       if (req.method === 'GET' || req.method === 'HEAD') {
         if (await serveStatic(req, res, webDir)) return;
