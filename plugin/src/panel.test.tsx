@@ -40,10 +40,14 @@ test('a bot row and the header button open ARI', async () => {
 test('off, sign-in, update keep the last team under a callout; not installed is an empty state', async () => {
   for (const [status, text] of [['off', "Agent Run Inspector isn't running"], ['signin', "Can't sign in to Agent Run Inspector"], ['update', 'Update Agent Run Inspector to 0.23.0+']] as const) {
     const view = await mount(panel, { host: host({ status, team: fakeTeam() }) })
-    assert.ok(view.find({ label: text }), status)
+    assert.ok(view.find({ label: text }) ?? view.find({ text }), status)
     assert.ok(view.find({ text: 'Last known: 1 working · ○2 pending' }), status)
     await view.unmount()
   }
+  const old = await mount(panel, { host: host({ status: 'update', team: null, ariVersion: '0.22.1' }) })
+  assert.ok(old.find({ text: 'Team view needs 0.23.0 · you have 0.22.1' }))
+  assert.equal(old.find({ type: 'Callout' }), null, 'update is a neutral box, not a callout')
+  await old.unmount()
   const view = await mount(panel, { host: host({ status: 'missing', team: null }) })
   assert.ok(view.find({ label: "Agent Run Inspector isn't installed" }))
   await view.unmount()

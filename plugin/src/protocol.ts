@@ -22,8 +22,8 @@ export type Team = {
 /** ok; off: no answer (not running); missing: no service.json; signin: 401 twice; update: ARI too old. */
 export type Status = 'loading' | 'ok' | 'off' | 'missing' | 'signin' | 'update'
 
-/** What the panel draws: the status and the last team ARI sent (kept while it is off). */
-export type TeamState = { status: Status; team: Team | null }
+/** What the panel draws: the status and the last team ARI sent (kept while it is off); `ariVersion`: the old ARI's, with update. */
+export type TeamState = { status: Status; team: Team | null; ariVersion?: string }
 
 declare module 'orca' {
   interface PluginRequests {

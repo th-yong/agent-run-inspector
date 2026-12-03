@@ -95,8 +95,9 @@ test('sign-in: 401, the file read again, 401 again, and the cookie is refused to
 })
 
 test('update: an ARI before /api/team turns the header away but takes the cookie; a 404 says the same', async () => {
-  const old = await run({ token: TOKEN }, (req) => (req.url === '/api/meta' && req.headers.cookie ? [200, '{}'] : [401, '']))
+  const old = await run({ token: TOKEN }, (req) => (req.url === '/api/meta' && req.headers.cookie ? [200, '{"version":"0.22.1","latest":null}'] : [401, '']))
   assert.equal(old.state.status, 'update')
+  assert.equal(old.state.ariVersion, '0.22.1')
   await old.done()
   const r = await run({ token: TOKEN }, () => [404, ''])
   assert.equal(r.state.status, 'update')
