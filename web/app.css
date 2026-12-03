@@ -608,13 +608,23 @@ body.mini { height: auto; background: var(--bg); }
 .h-lane.past .h-node.root .h-orb::before { animation: none; border-style: solid; opacity: .5; }
 .h-lane.past { opacity: .78; }
 .h-lane.past:hover { opacity: 1; }
-.h-lane.with-items { grid-template-columns: minmax(220px, 300px) minmax(200px, 320px) minmax(170px, 260px) minmax(170px, 260px); column-gap: 48px; }
+.h-lane.with-items { grid-template-columns: minmax(220px, 300px) minmax(200px, 320px) minmax(170px, 260px) minmax(170px, 260px); column-gap: 48px; align-items: start; } /* a long item column: the card stays at the top */
 .h-node.item { padding: 6px 10px; gap: 8px; border-style: dashed; }
 .h-node.item .h-st { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
 .h-node.item.run { border-color: color-mix(in srgb, var(--llm) 45%, var(--line)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--llm) 8%, transparent); }
 .h-node.item .h-st.st-working { background: var(--run); }
 .h-node.item .h-st.st-done { background: var(--ok); }
-.h-node.item .h-st.st-needs_you { background: var(--llm); }
+.h-node.item .h-st.st-needs_you { background: transparent; box-shadow: inset 0 0 0 1.5px var(--call-question); } /* a ring: waits on you */
+.h-node.item .h-st.st-planned { background: transparent; box-shadow: inset 0 0 0 1.5px var(--faint); }
+.h-node.item .h-st.st-canceled { background: var(--faint); }
+.h-node.item.ask { border-color: color-mix(in srgb, var(--call-question) 55%, transparent); }
+.h-node.item .h-ask { color: var(--call-question); }
+.h-node.item .h-nd-t { flex: 1; }
+.h-node.item .h-nm { display: block; } /* a flex box shows no ellipsis */
+.h-node.item.planned .h-nm { font-weight: 500; color: var(--muted); }
+.h-node.item.closed { opacity: .55; }
+.h-items-more { align-self: flex-start; font: inherit; font-size: 12px; color: var(--muted); background: transparent; border: 1px dashed var(--line); border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+.h-items-more:hover { color: var(--text); }
 .h-tip { position: fixed; z-index: 50; width: 360px; max-height: 70vh; overflow: hidden; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: 0 12px 32px rgb(0 0 0 / .35); pointer-events: none; }
 .h-tip .act-head { margin: 0 0 2px; }
 .h-tip .act-body { max-height: 6.5em; overflow: hidden; }

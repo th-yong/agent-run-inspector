@@ -24,6 +24,7 @@ export const WEB_FILES = [
   'api.js',
   'call-detail.js',
   'bot-calls.js',
+  'bot-work.js',
   'team-model.js',
   'team-view.js',
   'card.js',

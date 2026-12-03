@@ -6,6 +6,7 @@ import { WEB_FILES } from '../src/server/static.js';
 
 const files = new Map(WEB_FILES.map(name => [`/${name}`, new URL(`../web/${name}`, import.meta.url)]));
 files.set('/', new URL('../test/fixtures/team-view.html', import.meta.url));
+files.set('/work', new URL('../test/fixtures/work-items.html', import.meta.url)); // Work view: bots' own work items
 const port = Number(process.argv[2] ?? 7428);
 if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Expected a port from 1024 to 65535');
 const server = http.createServer(async (req, res) => {

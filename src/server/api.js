@@ -8,7 +8,7 @@ import { createLiveHub } from '../live/sse.js';
 import { createGroupStore } from '../groups.js';
 import { addHost, candidates as hostCandidates, dismiss as dismissHost } from '../hosts/add.js';
 import { orcaTargets, parseDest, sshAliases } from '../hosts/target.js';
-import { itemsForDispatches } from '../orca-items.js';
+import { homeItems, itemsForDispatches } from '../orca-items.js';
 import { MAX_OPEN } from '../index/index.js';
 
 const MAX_GROUPS_BODY = 256 * 1024;
@@ -93,10 +93,30 @@ export async function runActivity(spans, env) {
   }).sort((a, b) => b.createdAt - a.createdAt);
 }
 
-/** Home's lanes: a run's work items, brief (no events), with the ids of the workers that did each. */
-export async function briefItems(spans, env) {
-  if (!spans.some((s) => s.kind === 'agent' && Array.isArray(s.orcaIds))) return []; // most runs: no sqlite3 call
-  return (await runActivity(spans, env)).map(({ uid, number, title, status, prs, agents }) => ({ uid, number, title, status, prs: prs.length, agents }));
+/**
+ * Home's lanes: each run's work items, brief (no events), from one sqlite3 call for all of them. A run gets the items
+ * its Orca workers did (`agents`: their ids); a bot's newest run on Home also gets the bot's own items, open or
+ * finished in the last day, done in its chat (`agents` empty). `runs`: [{ s: session, spans }].
+ */
+export async function itemsForHome(runs, env, now = Date.now()) {
+  const workers = (spans) => spans.filter((x) => x.kind === 'agent' && Array.isArray(x.orcaIds));
+  const newest = new Map(); // bot folder -> its newest run here (a remote host's bot: not on this Mac's board)
+  for (const { s } of runs) if (s.bot && !s.host && !s.routine && !(newest.get(s.bot)?.lastWrite >= s.lastWrite)) newest.set(s.bot, s);
+  const dispatches = runs.flatMap(({ spans }) => workers(spans).flatMap((w) => w.orcaIds));
+  if (!newest.size && !dispatches.length) return runs.map(() => []); // no bots, no Orca workers: no sqlite3 call
+  const { owned, linked } = await homeItems({ bots: [...newest.keys()], dispatches, now, env });
+  const brief = (i, agents) => ({ uid: i.uid, number: i.number, title: i.title, status: i.status, prs: i.prs, agents, activityAt: i.activityAt, ...(i.closedAt ? { closedAt: i.closedAt } : {}) });
+  return runs.map(({ s, spans }) => {
+    const by = new Map();
+    for (const w of workers(spans)) for (const id of w.orcaIds) by.set(id, w.id);
+    const out = new Map();
+    for (const i of linked) {
+      const agents = [...new Set(i.dispatches.map((d) => by.get(d)).filter(Boolean))];
+      if (agents.length) out.set(i.uid, brief(i, agents));
+    }
+    if (newest.get(s.bot) === s) for (const i of owned.get(s.bot) ?? []) if (!out.has(i.uid)) out.set(i.uid, brief(i, []));
+    return [...out.values()];
+  });
 }
 
 /**
@@ -130,7 +150,7 @@ export function withWaitingBots(live, past) {
   const seen = new Set(live.map((s) => s.bot).filter(Boolean));
   const waiting = []; const today = [];
   for (const s of past) {
-    const n = s.bot && !seen.has(s.bot) ? (s.items ?? []).filter((i) => i.status === 'working').length : 0;
+    const n = s.bot && !seen.has(s.bot) ? (s.items ?? []).filter((i) => i.status === 'working' && i.agents?.length).length : 0; // its workers' items; the bot's own (in chat) wait on nothing
     if (s.bot) seen.add(s.bot);
     if (n) waiting.push({ ...s, waiting: n }); else today.push(s);
   }
@@ -219,15 +239,16 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
         .filter(Boolean);
       // ...with, for its hover cards, each agent's task, and between a bot and its workers the Orca work
       // items they did (the menu bar does without both)
-      const forHome = (list) => Promise.all(list.map(async (s) => {
-        const o = openSession(s.id);
-        const spans = o?.spans ?? [];
+      const runs = [...sessions, ...today].map((s) => { const o = openSession(s.id); return { s, o, spans: o?.spans ?? [] }; });
+      const itemLists = await itemsForHome(runs, env); // one sqlite3 call for the whole page
+      const home = runs.map(({ s, o, spans }, n) => {
+        const items = itemLists[n];
         const mail = s.bot ? (o?.mail ?? []).slice(-MAIL_MAX) : []; // bot-to-bot messages this bot received
         const tasks = new Map(spans.filter((x) => x.kind === 'agent' && typeof x.task === 'string' && x.task).map((x) => [x.id, x.task.slice(0, 300)]));
-        const items = await briefItems(spans, env);
         return { ...s, agents: s.agents.map((a) => (tasks.has(a.id) ? { ...a, task: tasks.get(a.id) } : a)), ...(items.length ? { items } : {}), ...(mail.length ? { mail } : {}) };
-      }));
-      const [liveHome, todayHome] = await Promise.all([forHome(sessions), forHome(today)]);
+      });
+      const liveHome = home.slice(0, sessions.length);
+      const todayHome = home.slice(sessions.length);
       // a request's reply sits in its sender's session: when that one is not on Home, its newest other (not a
       // scheduled) session has it. ponytail: one session per sender; an older one, or a bot renamed since, is missed
       const shown = [...liveHome, ...todayHome];
