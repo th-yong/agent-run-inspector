@@ -7,6 +7,8 @@ import { providerTile, iconNode, callIcon, toolLabel } from './card.js';
 import { nowOf } from './mini.js';
 import { eventRow, when } from './activity.js';
 import { createBotCalls, botDot, botColor, ago } from './bot-calls.js';
+import { createTeamView } from './team-view.js';
+import { readTeamView, saveTeamView } from './team-model.js';
 
 const LIVE_MS = 3000;
 const SYS_MS = 2000;
@@ -443,6 +445,41 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
   flow.append(head, lanesBox, pastHead, pastBox);
   const stream = createStream();
   const calls = createBotCalls({ flow, boxes: [lanesBox, pastBox], head, cardOf: (sid) => lanes.get(sid)?.rootBtn, onOpen: (sid) => onOpen(sid, null, 'timeline') });
+  let flowView = readTeamView();
+  let lastLive = [], lastToday = [], lastBots = [], openedWorkBot = null;
+  const switcher = el('div', 'team-switch');
+  switcher.setAttribute('role', 'radiogroup'); switcher.setAttribute('aria-label', S.team.view);
+  const viewButtons = ['work', 'team'].map(view => {
+    const button = el('button', '', S.team[view]); button.type = 'button'; button.setAttribute('role', 'radio');
+    button.addEventListener('click', () => setFlowView(view));
+    button.addEventListener('keydown', e => {
+      if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+        e.preventDefault(); const next = e.key === 'Home' ? 'work' : e.key === 'End' ? 'team' : view === 'work' ? 'team' : 'work';
+        setFlowView(next); viewButtons[next === 'team' ? 1 : 0].focus();
+      }
+    });
+    switcher.append(button); return button;
+  });
+  head.append(switcher);
+  const team = createTeamView({ onOpen: sid => onOpen(sid, null, 'timeline'), onWork: session => {
+    openedWorkBot = session;
+    setFlowView('work');
+    paintLive(lastLive, workToday());
+    calls.update([...lastLive, ...workToday()]);
+    requestAnimationFrame(() => { const card = lanes.get(session.id)?.rootBtn; card?.scrollIntoView({ block: 'center', behavior: reduceMotion() ? 'instant' : 'smooth' }); card?.focus({ preventScroll: true }); });
+  } });
+  flow.append(team.el); head.append(team.legend);
+  const teamSessions = () => [...new Map([...lastBots, ...lastLive, ...lastToday].map(s => [s.id, s])).values()];
+  const workToday = () => openedWorkBot && ![...lastLive, ...lastToday].some(s => s.id === openedWorkBot.id) ? [...lastToday, openedWorkBot] : lastToday;
+  function setFlowView(view, refresh = true) {
+    flowView = view;
+    flow.classList.toggle('team-mode', view === 'team');
+    body.classList.toggle('team-mode', view === 'team');
+    team.el.hidden = team.legend.hidden = view !== 'team';
+    viewButtons.forEach((button, i) => { const checked = (i === 1) === (view === 'team'); button.setAttribute('aria-checked', String(checked)); button.tabIndex = checked ? 0 : -1; });
+    if (view === 'team') team.update(teamSessions()); else team.close(false);
+    if (refresh) { saveTeamView(view); pollLive(); requestAnimationFrame(() => { if (view === 'work') { drawWires(); calls.draw(); } }); }
+  }
   const body = el('div', 'h-body');
   body.append(flow, stream.el);
   root.append(hud.bar, hud.el, remotes, body);
@@ -815,7 +852,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
     }
   }
 
-  const ro = new ResizeObserver(() => { drawWires(); calls.draw(); });
+  const ro = new ResizeObserver(() => { if (flowView === 'work') { drawWires(); calls.draw(); } });
   ro.observe(lanesBox);
 
   let busyLive = false;
@@ -824,10 +861,11 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
     if (document.hidden || busyLive) return; // one request at a time
     busyLive = true;
     try {
-      const { sessions, today } = await fetchLive();
+      const { sessions, today, bots } = await fetchLive(flowView === 'team');
       if (!alive) return;
+      lastLive = sessions; lastToday = today ?? []; if (bots) lastBots = bots;
       const t = Date.now();
-      const { agents } = paintLive(sessions, today ?? []);
+      const { agents } = paintLive(sessions, workToday());
       const r = callsPerMin(sessions, seenCalls, prevT ? t - prevT : 0);
       if (prevT) {
         rate = rate * 0.5 + r * 0.5;
@@ -837,10 +875,11 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
       prevT = t;
       hud.live({ sessions: sessions.length, agents, rate });
       watchBar();
-      calls.update([...sessions, ...(today ?? [])]);
+      calls.update([...sessions, ...workToday()]);
+      if (flowView === 'team') team.update(teamSessions(), t);
       stream.update([...sessions, ...(today ?? [])], calls.graph().mail); // calls of what ran earlier today too: the log is never blank between runs
       flowCount.textContent = S.home.flowCount(sessions.length);
-      requestAnimationFrame(() => { drawWires(); calls.draw(); sparkle(sessions); });
+      requestAnimationFrame(() => { if (flowView === 'work') { drawWires(); calls.draw(); sparkle(sessions); } });
     } catch { /* offline: the next poll tries again */ } finally { busyLive = false; }
   }
   async function pollSystem() {
@@ -856,6 +895,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
     } catch { /* next poll */ } finally { busySys = false; }
   }
 
+  setFlowView(flowView, false);
   return {
     el: root,
     start() {
@@ -869,6 +909,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
       barIo?.disconnect();
       stream.destroy();
       calls.destroy();
+      team.destroy();
       timers.forEach(clearInterval);
       timers = [];
       ro.disconnect();

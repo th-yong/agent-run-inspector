@@ -69,7 +69,7 @@ export function createRedactor({ mode = 'off' } = {}) {
           ...(s.agents ? { agents: s.agents.map(({ task, ...a }) => a) } : {}), // a task is a message body
           ...(s.items && isStrict() ? { items: s.items.map((i) => ({ ...i, title: MSG.hidden })) } : {}),
           ...(s.mail ? { mail: s.mail.map(hideMail) } : {}) });
-        return { ...body, sessions: body.sessions.map(one), ...(body.today ? { today: body.today.map(one) } : {}) };
+        return { ...body, sessions: body.sessions.map(one), ...(body.today ? { today: body.today.map(one) } : {}), ...(body.bots ? { bots: body.bots.map(one) } : {}) };
       }
       case 'session':
         return {

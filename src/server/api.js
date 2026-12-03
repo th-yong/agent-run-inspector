@@ -236,7 +236,25 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
         if (!(newest.get(x.botName)?.lastWrite >= x.lastWrite)) newest.set(x.botName, x);
       }
       const more = [...newest.values()].map((x) => openSession(x.id)?.mail);
-      return send(res, 200, 'live', withWaitingBots(withAnswers(liveHome, more), withAnswers(todayHome, more)));
+      const body = withWaitingBots(withAnswers(liveHome, more), withAnswers(todayHome, more));
+      if (url.searchParams.get('team') === '1') {
+        // Team needs the whole roster for stable positions and idle peers, not just Work's eight lanes.
+        // Open at most the newest non-routine run per bot, and only if written within the pending horizon.
+        const roster = new Map();
+        for (const s of all) if (s.bot && !s.routine) {
+          const key = `${s.host ?? ''}\u0000${s.bot}`;
+          if (!roster.has(key) || roster.get(key).lastWrite < s.lastWrite) roster.set(key, s);
+        }
+        const known = new Map([...body.sessions, ...body.today].map(s => [s.id, s]));
+        const cutoff = Date.now() - 24 * 60 * 60e3;
+        body.bots = [...roster.values()].map(s => {
+          if (known.has(s.id)) return known.get(s.id);
+          if (s.lastWrite < cutoff && s.status !== 'running') return s;
+          const o = openSession(s.id);
+          return o ? { ...o.summary, agents: briefAgents(o.spans), mail: (o.mail ?? []).slice(-MAIL_MAX) } : s;
+        });
+      }
+      return send(res, 200, 'live', body);
     }
     if (pathname !== '/api/roots' && pathname !== '/api/sessions' && !pathname.startsWith('/api/sessions/')) return false;
     if (req.method !== 'GET' && req.method !== 'HEAD') {

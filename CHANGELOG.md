@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-03
+
+### Added
+
+- Home's Work | Team switch opens a fixed bot communication graph, grouped by team, with last-hour directional counts, unanswered-request rings and a message panel. Keyboard navigation, local view preference, reduced-motion support and "Open in Work view" are included. Team reuses the existing reply pairing and recent/pending rules; old sender names remain separate.
+- Team requests include the bot roster beyond Work's eight finished sessions, with mail from the latest recently written session per bot. Work requests retain their existing read scope, and the additional data follows the same redaction rules.
+
 ## [0.20.6] - 2026-12-03
 
 ### Fixed
