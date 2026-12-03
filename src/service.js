@@ -135,7 +135,9 @@ export async function installService({ env, port, node, cli, platform = process.
   const s = saveService(env, port);
   mkdirSync(dirname(plistFile(env)), { recursive: true });
   mkdirSync(dirname(logFile(env)), { recursive: true });
-  mkdirSync(reportDir(env), { recursive: true });
+  // a report holds the command line and the environment: only you read it
+  mkdirSync(reportDir(env), { recursive: true, mode: 0o700 });
+  chmodSync(reportDir(env), 0o700); // mkdir keeps an existing directory's mode
   writeFileSync(plistFile(env), buildPlist({ node, cli, env }));
   const target = `gui/${uid}/${LABEL}`;
   // bootout returns before the old instance is gone; bootstrap then fails with "5: Input/output error". Each try

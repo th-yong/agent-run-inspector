@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- macOS service: a fatal error (such as running out of memory) leaves a Node diagnostic report in `~/Library/Logs/ari-reports`, and the service's start line in its log has the time, version and pid, so a crash in the log can be matched to its report.
+- macOS service: a fatal error (such as running out of memory) leaves a Node diagnostic report in `~/Library/Logs/ari-reports` (readable only by you: a report holds the command line and environment), and the service's start line in its log has the time, version and pid, so a crash in the log can be matched to its report.
 
 ### Changed
 

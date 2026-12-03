@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, statSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startServer } from '../src/server/http.js';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import {
   APP_ID, LABEL, LOGIN_LABEL, appDir, buildApp, buildLoginPlist, buildPlist, installLoginItem, loginPlistFile, installService, uninstallService, loadService, plistFile, serviceFile,
 } from '../src/service.js';
@@ -23,6 +23,7 @@ test('install writes a 0600 token file and a plist without the token, then (re)s
   const r = recorder();
   const s = await installService(opts(env, r.run));
   assert.equal(statSync(serviceFile(env)).mode & 0o777, 0o600);
+  assert.equal(statSync(join(env.HOME, 'Library/Logs/ari-reports')).mode & 0o777, 0o700, 'reports hold the env');
   assert.deepEqual(loadService(env), s);
   const plist = readFileSync(plistFile(env), 'utf8');
   assert.ok(!plist.includes(s.token));
@@ -31,7 +32,9 @@ test('install writes a 0600 token file and a plist without the token, then (re)s
   assert.ok(plist.includes('<key>Crashed</key><true/>')); // no restart loop on a taken port (exit 2)
   assert.deepEqual(r.calls, [`launchctl bootout gui/501/${LABEL}`, `launchctl print gui/501/${LABEL}`, `launchctl bootstrap gui/501 ${plistFile(env)}`]);
 
+  chmodSync(join(env.HOME, 'Library/Logs/ari-reports'), 0o755);
   const again = await installService({ ...opts(env, r.run), port: 7400 });
+  assert.equal(statSync(join(env.HOME, 'Library/Logs/ari-reports')).mode & 0o777, 0o700, 'an existing directory too');
   assert.equal(again.token, s.token); // installed apps stay signed in
   assert.equal(again.port, 7400);
 
