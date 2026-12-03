@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-03
+
+### Fixed
+
+- Home: a bot card's hover card lists a request that is still waited on under Pending only, not again under Last hour. Each row shows the message's subject, faint, cut short when long, so two alike requests ("handoff · Reviewer → QA") can be told apart.
+- Home: the live flow's title row ends with a faint "· last 1h" while any received row shows, so "×5" says what it counts when a narrow card has no room for "· 1h".
+- Home: a bot card that is done ("✓ Done · 12:04", or its turn ended and it waits on items) no longer says "1 running" on its second line; an agent still marked running there is stale, as the first line already reads it.
+
 ## [0.20.0] - 2026-12-03
 
 ### Added
@@ -472,7 +480,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.1...HEAD
+[0.20.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.18.2...v0.19.0
 [0.18.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.18.1...v0.18.2

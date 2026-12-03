@@ -128,7 +128,8 @@ export function activityOf(got, now) {
   const count = new Map();
   for (const m of recent.length ? recent : pending) count.set(m.from, (count.get(m.from) ?? 0) + 1);
   const senders = [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([from, n]) => ({ from, n }));
-  return { recent, pending, senders, total: got.length, since: got.length ? Math.min(...got.map((m) => m.at)) : null };
+  const lastHour = recent.filter((m) => !pending.includes(m)); // the hover card's Last hour: one still waited on is under Pending only
+  return { recent, pending, lastHour, senders, total: got.length, since: got.length ? Math.min(...got.map((m) => m.at)) : null };
 }
 /** A bot gets a Received row (and may keep its popover open) only while something is recent or waited on. */
 export const showsRow = (a) => a.recent.length > 0 || a.pending.length > 0;
@@ -194,6 +195,8 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
   const legend = el('span', 'bc-legend');
   legend.setAttribute('aria-hidden', 'true'); // the lines are a picture; the Received rows and their popovers say it all
   legend.append(...['handoff', 'question', 'status'].map((k) => { const s = el('span', `bc-lg-i k-${k}`); s.append(legendMark(k), S.calls.kind[k]); return s; }));
+  const win = el('span', 'bc-win', S.calls.lastWin); // what "×N" counts, while any Received row shows
+  win.setAttribute('aria-hidden', 'true'); // each row's label says it
   const pop = el('div', 'bc-pop');
   pop.setAttribute('role', 'dialog');
   pop.hidden = true;
@@ -224,7 +227,7 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
   function setOn(v) {
     if (v === on) return;
     on = v;
-    if (v) { head.append(legend); head.after(svg, layer); } else { svg.remove(); layer.remove(); legend.remove(); closePop(); for (const r of rows.values()) dropRow(r); rows.clear(); }
+    if (v) { head.append(legend, win); head.after(svg, layer); } else { svg.remove(); layer.remove(); legend.remove(); win.remove(); closePop(); for (const r of rows.values()) dropRow(r); rows.clear(); }
   }
 
   function rowOf(m) {
@@ -292,6 +295,7 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
       const what = el('span', 'bc-card-w');
       if (isPending(m, Date.now())) what.append(el('i', 'bc-ring-i'));
       what.append(`${S.calls.kind[m.type]} · ${m.from} → ${m.to}`);
+      if (m.subject) what.append(el('span', 'bc-card-s', m.subject)); // two alike requests told apart; cut first
       r.append(what, el('span', 'bc-card-t', right(m)));
       return r;
     });
@@ -301,7 +305,7 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
     const a = activityOf(got, now);
     const parts = [];
     if (a.pending.length) parts.push(el('div', 'bc-card-h', S.calls.pendingH), ...cardRows(a.pending, (m) => S.calls.waiting(ago(now - m.at))));
-    if (a.recent.length) parts.push(el('div', `bc-card-h${parts.length ? ' bc-card-sep' : ''}`, S.calls.lastW), ...cardRows(a.recent, (m) => S.calls.ago(ago(now - m.at))));
+    if (a.lastHour.length) parts.push(el('div', `bc-card-h${parts.length ? ' bc-card-sep' : ''}`, S.calls.lastW), ...cardRows(a.lastHour, (m) => S.calls.ago(ago(now - m.at))));
     if (a.total) parts.push(el('div', `bc-card-f${parts.length ? ' bc-card-sep' : ''}`, S.calls.total(a.total, since(a.since))));
     tip.replaceChildren(...parts);
   }
@@ -459,6 +463,7 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
     for (const [k, a] of lines) if (!keep.has(k)) { a.g.remove(); lines.delete(k); }
     if (!keep.size) tip.hidden = true;
     legend.classList.toggle('on', keep.size > 0); // the legend only while lines show
+    win.classList.toggle('on', rows.size > 0);
     flow.classList.toggle('bc-sel', keep.size > 0);
     for (const b of boxes) for (const lane of b.children) {
       lane.classList?.toggle('bc-rel', keep.size > 0 && rel.has(lane.dataset.lane));
