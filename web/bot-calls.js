@@ -310,13 +310,15 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
     tip.hidden = false;
     const fr = flow.getBoundingClientRect();
     const w = tip.offsetWidth; const h = tip.offsetHeight + 2; // and a 2px margin
-    const left = Math.max(4, Math.min(ev.clientX + 12, fr.left + flow.clientWidth - w - 4));
+    const maxLeft = fr.left + flow.clientWidth - w - 4;
+    let left = Math.max(4, Math.min(ev.clientX + 12, maxLeft));
     let top = ev.clientY + 12;
     for (const b of boxes) for (const nm of b.querySelectorAll('.h-node.root .h-nm')) {
       const r = nm.getBoundingClientRect();
       if (left < r.right + 2 && left + w > r.left && top < r.bottom + 2 && top + h > r.top) {
-        const row = nm.closest('.h-root-cell')?.querySelector('.bc-got');
-        top = Math.max(top, row ? row.getBoundingClientRect().top : r.bottom + 4);
+        // past the name to its right while there is room (a tall card never slides down the column); else below the name
+        if (r.right + 8 <= maxLeft) left = r.right + 8;
+        else { const row = nm.closest('.h-root-cell')?.querySelector('.bc-got'); top = Math.max(top, row ? row.getBoundingClientRect().top : r.bottom + 4); }
       }
     }
     tip.style.left = `${left - fr.left}px`;
@@ -382,9 +384,11 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
     r.setAttribute('aria-expanded', String(chosen?.sid === sid));
     const card = cardOf(sid);
     if (card && r.previousElementSibling !== card) { r.previousElementSibling?.classList.remove('bc-has'); card.after(r); card.classList.add('bc-has'); }
-    // no room for the name (5rem at least): avatars and numbers only, never a cut name
-    r.classList.remove('bc-tight');
-    r.classList.toggle('bc-tight', r.scrollWidth > r.clientWidth + 1);
+    // no room for the name (5rem at least): first the "· 1h" goes (the hover card says it), then the name; never a cut name
+    const over = () => r.scrollWidth > r.clientWidth + 1;
+    r.classList.remove('bc-tight', 'bc-now');
+    if (over()) r.classList.add('bc-now');
+    if (over()) r.classList.add('bc-tight');
   }
   function dropRow(r) { r.previousElementSibling?.classList.remove('bc-has'); r.remove(); }
 

@@ -671,7 +671,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
     if (s.bot) { // a bot session never closes: what it does now ("2 running · active 5m ago"); its totals on hover
       const running = (s.agents ?? []).filter((a) => a.status === 'running').length;
       l.meta.replaceChildren(...(running ? [el('span', 'h-run-n', S.home.running(running))] : [S.home.idleBot]), ` · ${S.home.active(ago(Math.max(0, now - (s.lastWrite ?? now))))}${s.hostName ? ` · ${s.hostName}` : ''}`);
-      l.meta.title = S.home.totalTip(meta);
+      l.meta.title = `${l.meta.textContent} — ${S.home.totalTip(meta)}`;
     } else { l.meta.textContent = meta; l.meta.removeAttribute('title'); }
     const cols = [[], []];
     const keep = new Set();
