@@ -859,6 +859,7 @@ body.mini { height: auto; background: var(--bg); }
 .team-message { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 8px; text-align: left; background: transparent; border: 0; border-radius: 4px; color: var(--text); width: 100%; padding: 7px 0; font-size: 12px; }
 .team-message:hover { background: var(--panel-2); }
 .team-message-who { overflow-wrap: anywhere; }
+.team-message-name { white-space: nowrap; }
 .team-message-kind, .team-message-time, .team-subject { color: var(--team-muted); }
 .team-message-time { font: 11px var(--mono); }
 .team-subject { grid-column: 1 / -1; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; font-size: 11.5px; }

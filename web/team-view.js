@@ -102,7 +102,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false }) {
     const list=el('div','team-messages');
     for(const m of mail) {
       const row=el('button','team-message'); row.type='button'; row.dataset.focus=`mail:${m.id ?? `${m.from}:${m.to}:${m.at}`}`;
-      const who=el('span','team-message-who'); who.append(el('span','team-message-kind',S.calls.kind[m.type]),` ${m.from} → ${m.to}`);
+      const who=el('span','team-message-who'); who.append(el('span','team-message-kind',S.calls.kind[m.type]),' ',el('span','team-message-name',m.from),' → ',el('span','team-message-name',m.to));
       row.append(who,el('time','team-message-time',pending ? S.calls.waiting(ago(Date.now()-m.at)) : clock(m.at)),el('span','team-subject',m.subject ?? ''));
       row.addEventListener('click',()=>onOpen(m.sid)); list.append(row);
     }
