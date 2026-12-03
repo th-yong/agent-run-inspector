@@ -29,7 +29,7 @@ declare module 'orca' {
   interface PluginRequests {
     /** The worker's current state; asks ARI at once if the worker has not yet. */
     'team.get': { output: TeamState }
-    /** Held open while a panel shows (answered after ~100 s or when the panel closes): ARI is asked every 5 s meanwhile. */
+    /** Held open while a panel shows (answered after ~100 s or when the panel closes): ARI is asked every 15 s meanwhile. */
     'team.watch': { output: null }
     /** A link that signs the browser in to ARI and opens Home (`bot`: its Work card). For one press: never store it. */
     'ari.openUrl': { input: { bot?: string }; output: { url: string | null } }
