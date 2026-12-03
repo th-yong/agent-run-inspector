@@ -134,6 +134,22 @@ export function activityOf(got, now) {
 /** A bot gets a Received row (and may keep its popover open) only while something is recent or waited on. */
 export const showsRow = (a) => a.recent.length > 0 || a.pending.length > 0;
 
+// A subject as a hover card row shows it: without "Re: " and without the leading [tag] every row of the card
+// shares (a team's "[agent-run-inspector] ..."), so rows differ where they differ. A tag only some rows have stays.
+const TAG = /^\[([^\]]*)\]\s*/;
+const RE = /^(re:\s*)+/i;
+const bare = (t) => (t ?? '').replace(RE, '');
+export const sharedTag = (list) => {
+  const tags = new Set(list.map((m) => TAG.exec(bare(m.subject))?.[1]));
+  return tags.size === 1 ? [...tags][0] : undefined;
+};
+export function shortSubject(subject, tag) {
+  let t = bare(subject);
+  const m = TAG.exec(t);
+  if (m && tag !== undefined && m[1] === tag) t = bare(t.slice(m[0].length));
+  return t || subject;
+}
+
 export const LANES = [6, 13]; // px left of the cards (the outer one off the panel's edge)
 const R = 8; // corner
 const SLOT = 10; // two ends on one card, this far apart
@@ -289,13 +305,14 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
   // down to that card's Received row, so it never covers a bot's name or Bot tag
   // the hover card: Pending (oldest first), the last W (newest first), the total; a section with no rows is left out
   const MAX_ROWS = 6; // ponytail: the popover lists them all
-  function cardRows(list, right) {
+  function cardRows(list, right, tag) {
     return list.slice(0, MAX_ROWS).map((m) => {
       const r = el('div', `bc-card-r k-${m.type}`);
       const what = el('span', 'bc-card-w');
       if (isPending(m, Date.now())) what.append(el('i', 'bc-ring-i'));
       what.append(`${S.calls.kind[m.type]} · ${m.from} → ${m.to}`);
-      if (m.subject) what.append(el('span', 'bc-card-s', m.subject)); // two alike requests told apart; cut first
+      // two alike requests told apart; cut first. The full subject is in the popover (click the row); this card takes no pointer
+      if (m.subject) what.append(el('span', 'bc-card-s', shortSubject(m.subject, tag)));
       r.append(what, el('span', 'bc-card-t', right(m)));
       return r;
     });
@@ -304,8 +321,9 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
     const now = Date.now();
     const a = activityOf(got, now);
     const parts = [];
-    if (a.pending.length) parts.push(el('div', 'bc-card-h', S.calls.pendingH), ...cardRows(a.pending, (m) => S.calls.waiting(ago(now - m.at))));
-    if (a.lastHour.length) parts.push(el('div', `bc-card-h${parts.length ? ' bc-card-sep' : ''}`, S.calls.lastW), ...cardRows(a.lastHour, (m) => S.calls.ago(ago(now - m.at))));
+    const tag = sharedTag([...a.pending.slice(0, MAX_ROWS), ...a.lastHour.slice(0, MAX_ROWS)]);
+    if (a.pending.length) parts.push(el('div', 'bc-card-h', S.calls.pendingH), ...cardRows(a.pending, (m) => S.calls.waiting(ago(now - m.at)), tag));
+    if (a.lastHour.length) parts.push(el('div', `bc-card-h${parts.length ? ' bc-card-sep' : ''}`, S.calls.lastW), ...cardRows(a.lastHour, (m) => S.calls.ago(ago(now - m.at)), tag));
     if (a.total) parts.push(el('div', `bc-card-f${parts.length ? ' bc-card-sep' : ''}`, S.calls.total(a.total, since(a.since))));
     tip.replaceChildren(...parts);
   }

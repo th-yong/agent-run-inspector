@@ -219,3 +219,15 @@ test("the hover card's Last hour leaves out what Pending already shows", async (
   assert.deepEqual(a.lastHour, [told]);
   assert.equal(a.recent.length, 2); // "×2": the row still counts both
 });
+
+test('hover card subjects drop "Re: " and the [tag] all rows share, not a tag only some have', async () => {
+  const { sharedTag, shortSubject } = await import('../web/bot-calls.js');
+  const same = [{ subject: '[agent-run-inspector] #131 re-check: CPU' }, { subject: 'Re: [agent-run-inspector] #132 merged' }];
+  const tag = sharedTag(same);
+  assert.equal(tag, 'agent-run-inspector');
+  assert.deepEqual(same.map((m) => shortSubject(m.subject, tag)), ['#131 re-check: CPU', '#132 merged']);
+  const mixed = [{ subject: '[agent-run-inspector] a' }, { subject: '[stt-arena] b' }];
+  assert.equal(sharedTag(mixed), undefined);
+  assert.equal(shortSubject('Re: Re: [stt-arena] b', sharedTag(mixed)), '[stt-arena] b');
+  assert.equal(shortSubject('[x]', 'x'), '[x]'); // nothing left: the whole subject
+});
