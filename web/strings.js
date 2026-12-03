@@ -34,10 +34,11 @@ export const S = {
   team: {
     view: 'Live flow view', work: 'Work', team: 'Team',
     empty: 'No bot-to-bot messages in the last hour', other: 'Other senders',
-    received: 'Received · last hour', sent: 'Sent · last hour', openWork: 'Open in Work view →', openTimeline: 'Open timeline →',
-    close: 'Close messages', pending: 'pending', lastHour: 'last 1h',
-    nodeLabel: (name, state) => `${name}, ${state}. Open messages`,
-    edgeLabel: (from, to, counts, pending) => `${from} to ${to}, ${counts || 'no messages in the last hour'}, pending ${pending}`,
+    lastHour: 'last 1h', bar: 'bar = working on a handoff', rail: 'dashed rail = waiting for an answer',
+    doingFor: (who, t) => `Doing for ${who}: ${t}`, askedBy: (who, t) => `Asked by ${who}: ${t}`, sentBack: (who, t) => `✓ Sent back to ${who}: ${t}`,
+    more: (n) => `+${n} more`, axis: (m) => (m ? `−${m}m` : 'now'),
+    arrow: (from, to, kind, t) => `${from} → ${to} · ${kind} · ${t}`, openFor: (t) => `open ${t}`,
+    rowOpen: (name, line) => `${name}, ${line}. Open in Work view`, rowTimeline: (name, line) => `${name}, ${line}. Open its timeline`,
   },
   calls: { // bot-to-bot messages (Orca) on Home's live flow and event stream, and on a run's timeline
     kind: { handoff: 'handoff', question: 'question', status: 'status', reply: 'reply' },

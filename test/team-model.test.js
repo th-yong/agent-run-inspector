@@ -1,12 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { teamOf, teamModel, teamLayout, teamRoute, readTeamView, saveTeamView } from '../web/team-model.js';
-import { W_MS, PENDING_MS } from '../web/bot-calls.js';
-import { teamState } from '../web/team-view.js';
+import { teamOf, laneModel, readTeamView, saveTeamView, cut } from '../web/team-model.js';
+import { W_MS, PENDING_MS, callGraph } from '../web/bot-calls.js';
+import { botLine } from '../web/bot-work.js';
+import { laneRows } from '../web/team-view.js';
 
 const now = 200_000_000;
 const bot = (name, mail = [], extra = {}) => ({ id: name, bot: `acme-team-${name.toLowerCase()}`, botName: name, lastWrite: now, status: 'ok', mail, ...extra });
-const mail = (id, from, type = 'status', at = now - 1000, extra = {}) => ({ id, from, type, at, subject: id, ...extra });
+// a message sits in its receiver's session
+const msg = (id, from, type, subject, at, extra = {}) => ({ id, from, type, subject, at, ...extra });
 
 test('team key follows display-name first word, otherwise two folder pieces', () => {
   assert.equal(teamOf(bot('Lead')), 'acme-team');
@@ -15,100 +17,90 @@ test('team key follows display-name first word, otherwise two folder pieces', ()
   assert.equal(teamOf(bot('  demo-arena   QA  ')), 'demo-arena');
 });
 
-test('paired replies count in the return direction and clear pending, with the existing time window', () => {
-  const sessions = [bot('Lead', [mail('answer', 'Dev', 'reply', now - 100, { requestId: 'q' })]),
-    bot('Dev', [mail('q', 'Lead', 'question'), mail('old', 'Lead', 'status', now - W_MS - 1)])];
-  const m = teamModel(sessions, now);
-  assert.equal(m.edges.length, 2);
-  const forward = m.edges.find(e => e.from === 'Lead');
-  assert.equal(forward.activity.recent.length, 1);
-  assert.equal(forward.activity.pending.length, 0);
-  assert.equal(m.edges.find(e => e.from === 'Dev').kind, 'reply');
-  assert.equal(m.nodes.length, 2);
+test('rows: every bot in role order, another team below a divider without its prefix; line 2 is the Work card\'s', () => {
+  const s = ['QA', 'Dev', 'Reviewer', 'Designer', 'Planner', 'Lead'].map((n) => bot(n));
+  s.push(bot('demo-arena Builder'), bot('demo-arena QA'), bot('Routine', [], { routine: true }));
+  s[1].mail = [msg('h', 'Planner', 'handoff', 'Build the Team view', now - 5 * 60e3)];
+  const m = laneModel(s, now);
+  assert.deepEqual(m.rows.map((r) => r.label), ['Lead', 'Planner', 'Designer', 'Reviewer', 'Dev', 'QA', 'QA', 'Builder']);
+  assert.deepEqual(m.rows.map((r) => r.divider), [false, false, false, false, false, false, true, false]);
+  const dev = m.rows.find((r) => r.name === 'Dev');
+  assert.equal(dev.line.text, 'Working: Build the Team view');
+  assert.equal(dev.line.text, botLine('Dev', callGraph(s).mail, [], now), 'the same function as the Work card');
+  assert.equal(m.rows.find((r) => r.name === 'QA').line.text, 'Idle');
+  const { ys, height } = laneRows(m.rows);
+  assert.equal(ys[1] - ys[0], 60);
+  assert.equal(ys[6] - ys[5], 60 + 22, 'a gap above another team');
+  assert.ok(height > ys.at(-1) + 30);
 });
 
-test('pending-only requests remain until 24h, status is never pending, replies remove old requests', () => {
-  const old = now - W_MS - 2;
-  const sessions = [bot('Lead'), bot('QA', [mail('q', 'Lead', 'question', old), mail('s', 'Lead', 'status', old)])];
-  assert.equal(teamModel(sessions, now).edges[0].activity.pending.length, 1);
-  assert.equal(teamModel(sessions, now).edges[0].activity.recent.length, 0);
-  assert.equal(teamModel(sessions, old + PENDING_MS + 1).nodes.length, 0);
-  sessions[0].mail.push(mail('reply', 'QA', 'reply', old + 1, {requestId:'q'}));
-  assert.equal(teamModel(sessions, now).edges.length, 0);
+test('an open handoff: arrow, receiver "Doing for", sender "Waiting on", both up to now', () => {
+  const s = [bot('Lead'), bot('Dev', [msg('h', 'Lead', 'handoff', '[ari] Build it', now - 10 * 60e3), msg('q', 'Lead', 'question', 'ETA?', now - 60e3)])];
+  const m = laneModel(s, now);
+  assert.deepEqual(m.arrows.map((a) => [a.id, a.from, a.to, a.kind, a.open]), [['h', 'Lead', 'Dev', 'handoff', true], ['q', 'Lead', 'Dev', 'question', true]]);
+  assert.deepEqual(m.requests.map((q) => [q.id, q.end]), [['h', null], ['q', null]]);
+  const dev = m.rows.find((r) => r.name === 'Dev').open;
+  assert.deepEqual(dev.map((o) => [o.text, o.strong]), [['Asked by Lead: ETA?', true], ['Doing for Lead: [ari] Build it', true]]);
+  assert.deepEqual(m.rows.find((r) => r.name === 'Lead').open.map((o) => o.text), ['Waiting on Dev: ETA?', 'Waiting on Dev: [ari] Build it']);
 });
 
-test('unknown senders are external pills without edges; inactive running bots stay hidden', () => {
-  const m = teamModel([bot('QA', [mail('legacy', 'Old name')]), bot('Dev', [], {status:'running'})], now);
+test('closing (a): a reply naming the request closes it at the reply; its arrow belongs to the request', () => {
+  const s = [bot('Lead', [msg('r', 'Dev', 'reply', 'Re: Build it', now - 2 * 60e3, { requestId: 'h' })]),
+    bot('Dev', [msg('h', 'Lead', 'handoff', 'Build it', now - 10 * 60e3)])];
+  const m = laneModel(s, now);
+  assert.deepEqual(m.requests.map((q) => [q.id, q.end]), [['h', now - 2 * 60e3]]);
+  assert.deepEqual(m.arrows.find((a) => a.id === 'r'), { id: 'r', from: 'Dev', to: 'Lead', kind: 'reply', at: now - 2 * 60e3, subject: 'Re: Build it', req: 'h', open: false });
+  assert.ok(m.rows.every((r) => !r.open.length));
+});
+
+test('closing (b): a status from the receiver back, after the request, subject exactly "Re: <subject>"', () => {
+  const ask = msg('h', 'Lead', 'handoff', 'Build it', now - 10 * 60e3);
+  const back = (subject, extra = {}) => msg(`s-${subject}`, 'Dev', 'status', subject, now - 60e3, extra);
+  const closes = (st, receiverMail = [ask]) => laneModel([bot('Lead', [st]), bot('Dev', receiverMail)], now).requests[0].end;
+  assert.equal(closes(back('Re: Build it')), now - 60e3);
+  const m = laneModel([bot('Lead', [back('Re: Build it')]), bot('Dev', [ask])], now);
+  assert.deepEqual(m.arrows.find((a) => a.from === 'Dev').kind, 'reply');
+  assert.equal(m.arrows.find((a) => a.from === 'Dev').req, 'h');
+  assert.equal(m.rows.find((r) => r.name === 'Lead').line.text.startsWith('Waiting'), false, 'the Work line agrees');
+  for (const near of ['re: Build it', 'Re:Build it', 'Re: Build it (done)', 'Re: Re: Build it', 'Re: Build']) assert.equal(closes(back(near)), null, near);
+  assert.equal(closes(msg('early', 'Dev', 'status', 'Re: Build it', now - 20 * 60e3)), null, 'before the request');
+  // the wrong way round: Lead's status to Dev does not close Lead's own request
+  assert.equal(laneModel([bot('Lead'), bot('Dev', [ask, msg('w', 'Lead', 'status', 'Re: Build it', now - 60e3)])], now).requests[0].end, null);
+  // one status closes one request, the oldest open one
+  const twice = laneModel([bot('Lead', [back('Re: Build it')]), bot('Dev', [ask, msg('h2', 'Lead', 'handoff', 'Build it', now - 5 * 60e3)])], now);
+  assert.deepEqual(twice.requests.map((q) => [q.id, q.end]), [['h', now - 60e3], ['h2', null]]);
+});
+
+test('closing (c): unanswered for over 24 h a request is dropped, with no return arrow', () => {
+  const old = now - PENDING_MS - 1;
+  const m = laneModel([bot('Lead'), bot('Dev', [msg('h', 'Lead', 'handoff', 'Build it', old)])], now);
+  assert.deepEqual(m.requests, []);
+  assert.deepEqual(m.arrows, []);
+  assert.ok(m.rows.every((r) => !r.open.length));
+  const day = laneModel([bot('Lead'), bot('Dev', [msg('h', 'Lead', 'handoff', 'Build it', now - 3 * 3600e3)])], now);
+  assert.equal(day.requests[0].end, null, 'open for 3 h: still there (its bar starts at the left edge)');
+  assert.equal(day.arrows.length, 0, 'its arrow is older than the hour');
+});
+
+test('a request answered before the window is gone; an unknown sender is a pill, not a row', () => {
+  const s = [bot('Lead', [msg('r', 'Dev', 'reply', 'Re: x', now - W_MS - 1, { requestId: 'h' })]),
+    bot('Dev', [msg('h', 'Lead', 'handoff', 'x', now - W_MS - 5), msg('o', 'Old name', 'status', 'hi', now - 60e3)])];
+  const m = laneModel(s, now);
+  assert.deepEqual(m.requests, []);
   assert.deepEqual(m.external, ['Old name']);
-  assert.deepEqual(m.nodes.map(n => n.name), ['QA']);
-  assert.deepEqual(m.edges, []);
+  assert.deepEqual(m.arrows, []);
 });
 
-test('dominant kind is handoff > question > reply > status among active messages', () => {
-  const s = [bot('Lead'), bot('QA', [mail('1','Lead'), mail('2','Lead','reply'), mail('old','Lead','handoff',now-PENDING_MS-1)])];
-  assert.equal(teamModel(s,now).edges[0].kind,'reply');
-  s[1].mail.push(mail('3','Lead','question'));
-  assert.equal(teamModel(s,now).edges[0].kind,'question');
-  s[1].mail.push(mail('4','Lead','handoff'));
-  assert.equal(teamModel(s,now).edges[0].kind,'handoff');
-});
-
-test('largest complete roster stays left; role order and positions survive activity changes and input reorder', () => {
-  const names = ['QA','Dev','Reviewer','Designer','Planner','Lead'];
-  const s = names.map(n=>bot(n,[mail(n, n==='Lead'?'Dev':'Lead')]));
-  s.push(bot('demo-arena Builder',[mail('ext','Lead')]));
-  const first = teamModel(s,now);
-  assert.deepEqual(first.layout.nodes.slice(0,6).map(n=>n.name), ['Lead','Planner','Designer','Reviewer','Dev','QA']);
-  assert.equal(first.layout.teams[0].key,'acme-team');
-  const next = teamModel([...s].reverse().map(b=>b.botName==='QA'?{...b,mail:[]}:b),now+W_MS+1);
-  assert.deepEqual(next.layout, first.layout);
-  assert.equal(next.nodes.length,0);
-  const lead = first.nodes.find(n=>n.name==='Lead');
-  assert.equal(lead.w,164); assert.equal(lead.h,54);
-});
-
-test('more than eight teammates use a stable two-row grid with no overlapping boxes', () => {
-  const roster = Array.from({length:12},(_,i)=>({name:`Member${i}`,team:'acme-team'}));
-  const l = teamLayout(roster);
-  assert.equal(new Set(l.nodes.map(n=>n.y)).size,2);
-  for(const a of l.nodes) for(const b of l.nodes) if(a!==b)
-    assert.ok(a.x+a.w<=b.x || b.x+b.w<=a.x || a.y+a.h<=b.y || b.y+b.h<=a.y);
-});
-
-test('secondary team labels drop their team prefix and two-node teams have at least 120px centre spacing', () => {
-  const s = ['Lead', 'Dev', 'QA'].map(n => bot(n, [mail(n, n === 'Lead' ? 'Dev' : 'Lead')]));
-  s.push(bot('demo-arena Builder', [mail('other', 'Lead')]), bot('demo-arena QA', [mail('other2', 'Lead')]));
-  const m = teamModel(s, now);
-  assert.equal(m.nodes.find(n => n.name === 'demo-arena Builder').label, 'Builder');
-  assert.equal(m.nodes.find(n => n.name === 'demo-arena QA').label, 'QA');
-  assert.equal(m.nodes.find(n => n.name === 'Lead').label, 'Lead');
-  const side = m.nodes.filter(n => n.team === 'demo-arena');
-  assert.ok(Math.abs(side[0].y - side[1].y) >= 120);
-});
-
-test('routes trim endpoints outside node rectangles and separate opposite directions', () => {
-  const a={x:0,y:0,w:164,h:54}, b={x:300,y:200,w:164,h:54};
-  const ab=teamRoute(a,b), ba=teamRoute(b,a);
-  assert.notEqual(ab.d,ba.d);
-  assert.ok(ab.start.x > a.x+a.w || ab.start.y > a.y+a.h);
-  assert.ok(ab.end.x < b.x || ab.end.y < b.y);
-  assert.ok(ab.label.x>ab.start.x && ab.label.x<ab.end.x);
-  assert.match(ab.d,/Q/);
+test('cut keeps 34 characters with an ellipsis', () => {
+  assert.equal(cut('x'.repeat(34)), 'x'.repeat(34));
+  assert.equal(cut('x'.repeat(40)), `${'x'.repeat(33)}…`);
 });
 
 test('view preference survives storage and fails safely to Work', () => {
-  let value; const storage={getItem:()=>value,setItem:(_,v)=>{value=v;}};
-  assert.equal(readTeamView(storage),'work');
-  saveTeamView('team',storage); assert.equal(readTeamView(storage),'team');
-  value='corrupt'; assert.equal(readTeamView(storage),'work');
-  const denied={getItem(){throw Error('blocked');},setItem(){throw Error('blocked');}};
-  assert.equal(readTeamView(denied),'work'); assert.doesNotThrow(()=>saveTeamView('team',denied));
-});
-
-test('Team state does not revive stale running agents after a turn ended or while waiting on work items', () => {
-  const s=bot('Dev',[],{status:'running',agents:[{name:'root',depth:0,status:'running',now:'Read',nowStart:now-1000}]});
-  assert.deepEqual(teamState(s,now),{running:true,text:'Read'});
-  assert.equal(teamState({...s,status:'ok'},now).running,false);
-  assert.equal(teamState({...s,waiting:1},now).running,false);
-  assert.match(teamState({...s,status:'ok',lastWrite:now-240000},now).text,/Idle · active 4m ago/);
+  let value; const storage = { getItem: () => value, setItem: (_, v) => { value = v; } };
+  assert.equal(readTeamView(storage), 'work');
+  saveTeamView('team', storage); assert.equal(readTeamView(storage), 'team');
+  value = 'corrupt'; assert.equal(readTeamView(storage), 'work');
+  const denied = { getItem() { throw Error('blocked'); }, setItem() { throw Error('blocked'); } };
+  assert.equal(readTeamView(denied), 'work'); assert.doesNotThrow(() => saveTeamView('team', denied));
 });

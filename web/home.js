@@ -4,7 +4,6 @@
 import { S } from './strings.js';
 import { fmtDuration, fmtTokens, fmtUsd } from './format.js';
 import { providerTile, iconNode, callIcon, toolLabel } from './card.js';
-import { nowOf } from './mini.js';
 import { botNow, cardItems, itemText, moreText } from './bot-work.js';
 import { eventRow, when } from './activity.js';
 import { createBotCalls, botDot, botColor, ago, callGraph } from './bot-calls.js';
