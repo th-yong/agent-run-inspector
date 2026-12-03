@@ -1,0 +1,152 @@
+// Asks the running Agent Run Inspector (ARI) for GET /api/team and hands the answer to the panel and the status bar.
+// It touches two things outside Orca: ARI's service file (port and token, read here, kept in memory only) and
+// ARI's port on 127.0.0.1. The token is never logged, stored, or sent to a panel (ari.openUrl's link aside).
+import { readFileSync } from 'node:fs'
+import http from 'node:http'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import type { OrcaWorkerApi } from 'orca/worker'
+import type { Status, Team, TeamState } from './protocol'
+import { statusBarText } from './text'
+
+export const PANEL_MS = 5_000 // while a panel shows
+export const BACKGROUND_MS = 120_000 // for the status bar alone: /api/team parses sessions, so not more often
+// ponytail: a counts-only route can't skip that parsing (pending needs each bot's mail); add one if 2 min feels slow
+export const OFF_MS = [10_000, 30_000, 60_000] // ARI not answering: try again after these
+const TIMEOUT_MS = 2_000
+const BODY_MAX = 512 * 1024
+const WATCH_MS = 100_000
+const LAST = 'last' // storage: the last team ARI sent, shown while it is off
+
+type Service = { port: number; token: string }
+
+/** ARI's `ari service install` file, as ARI finds it (src/service.js serviceFile, $XDG_CONFIG_HOME first). */
+export function serviceFile(env: NodeJS.ProcessEnv = process.env): string {
+  return join(env.XDG_CONFIG_HOME || join(env.HOME || homedir(), '.config'), 'agent-run-inspector', 'service.json')
+}
+
+function readService(): Service | null {
+  try {
+    const s = JSON.parse(readFileSync(serviceFile(), 'utf8'))
+    return Number.isInteger(s.port) && typeof s.token === 'string' && s.token ? { port: s.port, token: s.token } : null
+  } catch {
+    return null
+  }
+}
+
+/** One GET to ARI. Rejects when nothing answers within TIMEOUT_MS. */
+function get(port: number, path: string, headers: Record<string, string>): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const req = http.get({ host: '127.0.0.1', port, path, headers: { host: `127.0.0.1:${port}`, ...headers }, timeout: TIMEOUT_MS }, (res) => {
+      const chunks: Buffer[] = []
+      let n = 0
+      res.on('data', (c: Buffer) => {
+        n += c.length
+        if (n > BODY_MAX) req.destroy(new Error('too large'))
+        else chunks.push(c)
+      })
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') }))
+      res.on('error', reject)
+    })
+    req.on('timeout', () => req.destroy(new Error('timeout')))
+    req.on('error', reject)
+  })
+}
+
+/** Asks ARI once: the new status, and the team when it answered. */
+export async function ask(): Promise<{ status: Status; team?: Team }> {
+  let svc = readService()
+  if (!svc) return { status: 'missing' }
+  try {
+    let r = await get(svc.port, '/api/team', { authorization: `Bearer ${svc.token}` })
+    if (r.status === 401) { // the token changed (a reinstall): read the file again, once
+      svc = readService()
+      if (!svc) return { status: 'missing' }
+      r = await get(svc.port, '/api/team', { authorization: `Bearer ${svc.token}` })
+    }
+    if (r.status === 401) {
+      // An ARI before /api/team turns the header away too: if its cookie gets in, it is that one
+      const meta = await get(svc.port, '/api/meta', { cookie: `ari_${svc.port}=${svc.token}` })
+      return { status: meta.status === 200 ? 'update' : 'signin' }
+    }
+    if (r.status === 404) return { status: 'update' }
+    if (r.status !== 200) return { status: 'off' }
+    return { status: 'ok', team: JSON.parse(r.body) as Team }
+  } catch {
+    return { status: 'off' }
+  }
+}
+
+export default function activate(orca: OrcaWorkerApi): void {
+  let state: TeamState = { status: 'loading', team: null }
+  let sent = '' // what the panels and the status bar last got, without the time it was made
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let offs = 0 // asks in a row ARI did not answer
+  let watchers = 0
+  let running: Promise<void> | null = null
+  let stopped = false
+
+  const loaded = orca.storage.get(LAST).then((last) => {
+    if (last && typeof last === 'object' && !state.team) state = { ...state, team: last as unknown as Team }
+  }).catch(() => {})
+
+  function publish(): void {
+    const key = JSON.stringify({ ...state, team: state.team && { ...state.team, at: 0 } })
+    if (key === sent) return
+    sent = key
+    orca.panels.post('team.changed', state)
+    void orca.host.call('statusBar.update', { id: 'team', text: statusBarText(state) }).catch(() => {})
+    if (state.status === 'ok' && state.team) void orca.storage.set(LAST, state.team).catch(() => {})
+  }
+
+  function schedule(): void {
+    if (stopped) return
+    clearTimeout(timer)
+    const ms = state.status === 'off' ? OFF_MS[Math.min(offs, OFF_MS.length) - 1] : watchers ? PANEL_MS : BACKGROUND_MS
+    timer = setTimeout(() => void refresh(), ms)
+  }
+
+  function refresh(): Promise<void> {
+    running ??= (async () => {
+      await loaded
+      const r = await ask()
+      offs = r.status === 'off' ? offs + 1 : 0
+      state = { status: r.status, team: r.team ?? state.team } // off, sign-in or update: the last team stays
+      publish()
+    })().finally(() => { running = null; schedule() })
+    return running
+  }
+
+  orca.panels.handle('team.get', async () => {
+    if (state.status === 'loading') await refresh()
+    return state
+  })
+
+  orca.panels.handle('team.watch', async (_input, { signal }) => {
+    watchers += 1
+    if (watchers === 1) void refresh() // a panel opened: now, then every PANEL_MS
+    await new Promise<void>((resolve) => {
+      const t = setTimeout(resolve, WATCH_MS)
+      signal.addEventListener('abort', () => { clearTimeout(t); resolve() }, { once: true })
+    })
+    watchers -= 1
+    return null
+  })
+
+  orca.panels.handle('ari.openUrl', async ({ bot }) => {
+    const svc = readService()
+    if (!svc) return { url: null }
+    const q = new URLSearchParams(bot ? { bot } : {})
+    q.set('t', svc.token) // ARI sets its cookie and sends the browser on without it
+    return { url: `http://127.0.0.1:${svc.port}/?${q}` }
+  })
+
+  void refresh()
+  stops.add(() => { stopped = true; clearTimeout(timer) })
+}
+
+const stops = new Set<() => void>() // one per activate (tests run several in one process)
+export function deactivate(): void {
+  for (const stop of stops) stop()
+  stops.clear()
+}

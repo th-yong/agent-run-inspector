@@ -117,6 +117,8 @@ The inspector copies that computer's Claude Code and Codex logs to `~/.cache/age
 
 Inside Orca the address opens as a new Orca browser tab (`orca tab create`). If that fails, or outside Orca, it falls back to the default browser. `--open=none` or `--no-open` only prints the address.
 
+With the service running, the Orca plugin in [`plugin/`](plugin/README.md) shows the team in Orca's right sidebar and status bar: what each bot is on, and the last hour's bot-to-bot messages.
+
 ## The Mac app
 
 `ari service install` sets up three things:
@@ -148,6 +150,7 @@ Run logs can hold customer data and secrets, so nothing leaves your machine exce
 - The server listens on `127.0.0.1` only.
 - Each run makes a random token. The first address carries it once, then it becomes an HttpOnly, SameSite=Strict cookie and disappears from the address bar. Requests without the cookie get 401, except the web app manifest and its icons (browsers fetch them without cookies; they hold nothing about your logs). Host and Origin headers are checked.
 - The service (`ari service install`) instead keeps one token in `~/.config/agent-run-inspector/service.json` (readable by you only), and its cookie lasts a year. The token is never in the LaunchAgent file, the process arguments or the log. `ari service uninstall` deletes it; installing again keeps it.
+- The Orca plugin in [`plugin/`](plugin/README.md) sends the same token as `Authorization: Bearer <token>` (read from `service.json`). The header opens only `GET /api/team` and `GET /api/meta`, and only on requests without an Origin header, so a web page cannot use it; everything else still needs the cookie.
 - Home's CPU, memory and load are read on this machine (Node's `os` module; on macOS, `sysctl kern.memorystatus_level` for memory) and stay on it.
 - Outside requests are update checks only. The CLI asks GitHub (`api.github.com`, the latest release of this project) once an hour and prints a line in the terminal if there is a newer version. The Mac app asks the same every hour, and before it offers a newer version it checks that npm (`registry.npmjs.org`) has that version's package. Neither sends anything about you or your logs. Turn the CLI check off with `--no-update-check` or `ARI_NO_UPDATE_CHECK=1` (also off when `CI` or `NO_UPDATE_NOTIFIER` is set). Scripts and icons ship in the package and text uses the system's own fonts: no CDN, web fonts or telemetry.
 - Updates install only when you press Update in the Mac app: it runs `npm i -g agent-run-inspector` (the newest release, not unreleased work) and `ari service install`, and writes what happened to `~/Library/Logs/agent-run-inspector-update.log`.

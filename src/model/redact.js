@@ -71,6 +71,8 @@ export function createRedactor({ mode = 'off' } = {}) {
           ...(s.mail ? { mail: s.mail.map(hideMail) } : {}) });
         return { ...body, sessions: body.sessions.map(one), ...(body.today ? { today: body.today.map(one) } : {}), ...(body.bots ? { bots: body.bots.map(one) } : {}) };
       }
+      case 'team': // the Orca plugin's summary, built from a redacted 'live' body; strict: a line quotes a subject or a title
+        return isStrict() ? { ...body, bots: body.bots.map((b) => (b.lineKind === 'running' || b.lineKind === 'idle' ? b : { ...b, line: MSG.hidden })), mail: body.mail.map(hideMail) } : body;
       case 'session':
         return {
           ...body,

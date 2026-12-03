@@ -1,0 +1,47 @@
+{
+  "manifestVersion": 2,
+  "id": "agent-run-inspector-team",
+  "name": "Agent Run Inspector Team",
+  "version": "0.1.0",
+  "description": "Which bot is doing what, and who is handing what to whom, from a running Agent Run Inspector.",
+  "license": "MIT",
+  "repository": "https://github.com/th-yong/agent-run-inspector",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "team",
+        "title": "Team",
+        "icon": "bot",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ],
+    "commands": [
+      {
+        "id": "team.show",
+        "title": "Agent Run Inspector: Show or hide the right sidebar",
+        "action": "sidebar.right.toggle"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "team",
+        "text": "ARI",
+        "icon": "bot",
+        "tooltip": "Agent Run Inspector: the team",
+        "command": "team.show"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    }
+  ]
+}

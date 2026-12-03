@@ -10,6 +10,7 @@ import { addHost, candidates as hostCandidates, dismiss as dismissHost } from '.
 import { orcaTargets, parseDest, sshAliases } from '../hosts/target.js';
 import { homeItems, itemsForDispatches } from '../orca-items.js';
 import { MAX_OPEN } from '../index/index.js';
+import { teamSummary } from './team.js';
 
 const MAX_GROUPS_BODY = 256 * 1024;
 const MAX_HOSTS_BODY = 1024;
@@ -62,6 +63,8 @@ export function briefAgents(spans) {
 const TODAY_MAX = 8; // finished sessions Home shows from earlier today
 const MAIL_MAX = 300; // bot-to-bot messages per bot session Home gets (the newest)
 const TEAM_OPEN_MAX = 8;
+const TEAM_MAX_AGE_MS = 30e3; // GET /api/team: at most this old
+const TEAM_MIN_AGE_MS = 2e3; // ...and not computed again sooner, however often a log file changes
 const OPEN_HEADROOM = 2; // leave room for session detail requests between Home polls
 
 /** A session's newest calls for Home's event stream: what each was, who made it, when. */
@@ -184,6 +187,88 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
     }
   };
 
+  // GET /api/live: running sessions with their agents (menu bar); `today`: Home's Work view; `team`: its Team view too
+  async function liveBody({ withToday = false, withTeam = false } = {}) {
+    const all = index.list(); // one scan per request: the list re-reads every log folder
+    const sessions = all.filter((x) => x.status === 'running')
+      .map((x) => { const o = openSession(x.id); return o && { ...o.summary, agents: briefAgents(o.spans), recent: recentCalls(o.spans) }; })
+      .filter(Boolean)
+      .sort((a, b) => b.lastWrite - a.lastWrite);
+    if (!withToday) return { sessions };
+    // Home also shows what ran earlier today (finished; Orca's scheduled runs left out), newest first
+    const midnight = new Date().setHours(0, 0, 0, 0);
+    const today = all.filter((x) => x.status !== 'running' && !x.routine && (x.end ?? x.lastWrite) >= midnight)
+      .sort((a, b) => (b.end ?? b.lastWrite) - (a.end ?? a.lastWrite)).slice(0, TODAY_MAX)
+      .map((x) => { const o = openSession(x.id); return o && { ...o.summary, agents: briefAgents(o.spans), recent: recentCalls(o.spans) }; })
+      .filter(Boolean);
+    // ...with, for its hover cards, each agent's task, and between a bot and its workers the Orca work
+    // items they did (the menu bar does without both)
+    const runs = [...sessions, ...today].map((s) => { const o = openSession(s.id); return { s, o, spans: o?.spans ?? [] }; });
+    const itemLists = await itemsForHome(runs, env); // one sqlite3 call for the whole page
+    const home = runs.map(({ s, o, spans }, n) => {
+      const items = itemLists[n];
+      const mail = s.bot ? (o?.mail ?? []).slice(-MAIL_MAX) : []; // bot-to-bot messages this bot received
+      const tasks = new Map(spans.filter((x) => x.kind === 'agent' && typeof x.task === 'string' && x.task).map((x) => [x.id, x.task.slice(0, 300)]));
+      return { ...s, agents: s.agents.map((a) => (tasks.has(a.id) ? { ...a, task: tasks.get(a.id) } : a)), ...(items.length ? { items } : {}), ...(mail.length ? { mail } : {}) };
+    });
+    const liveHome = home.slice(0, sessions.length);
+    const todayHome = home.slice(sessions.length);
+    // a request's reply sits in its sender's session: when that one is not on Home, its newest other (not a
+    // scheduled) session has it. ponytail: one session per sender; an older one, or a bot renamed since, is missed
+    const shown = [...liveHome, ...todayHome];
+    const ids = new Set(shown.map((s) => s.id));
+    const ask = unanswered(shown);
+    const newest = new Map();
+    for (const x of ask.size ? all : []) {
+      if (!x.bot || x.routine || ids.has(x.id) || !ask.has(x.botName) || (x.end ?? x.lastWrite) < ask.get(x.botName)) continue;
+      if (!(newest.get(x.botName)?.lastWrite >= x.lastWrite)) newest.set(x.botName, x);
+    }
+    const replySessions = new Map([...newest.values()].map(x => [x.id, openSession(x.id)]));
+    const more = [...replySessions.values()].map(o => o?.mail);
+    const body = withWaitingBots(withAnswers(liveHome, more), withAnswers(todayHome, more));
+    if (withTeam) {
+      // Team needs the whole roster for stable positions and idle peers, not just Work's eight lanes.
+      // Open only recent runs, capped by both Team's allowance and the space left after Work/reply lookups.
+      const roster = new Map();
+      for (const s of all) if (s.bot && !s.routine) {
+        const key = `${s.host ?? ''}\u0000${s.bot}`;
+        if (!roster.has(key) || roster.get(key).lastWrite < s.lastWrite) roster.set(key, s);
+      }
+      const known = new Map([...body.sessions, ...body.today].map(s => [s.id, s]));
+      const alreadyOpened = new Set([...ids, ...replySessions.keys()]);
+      let remaining = Math.min(TEAM_OPEN_MAX, Math.max(0, MAX_OPEN - alreadyOpened.size - OPEN_HEADROOM));
+      const cutoff = Date.now() - 24 * 60 * 60e3;
+      // Stable priority keeps an unchanged poll on the same cached sessions even if directory order changes.
+      const byPriority = (a, b) => b.lastWrite - a.lastWrite || a.id.localeCompare(b.id);
+      body.bots = [...roster.values()].sort(byPriority).map(s => {
+        if (known.has(s.id)) return known.get(s.id);
+        if (s.lastWrite < cutoff && s.status !== 'running') return s;
+        let o = replySessions.get(s.id);
+        if (!replySessions.has(s.id)) {
+          if (!remaining) return s; // retain roster metadata; this poll has no budget for its mail
+          remaining -= 1;
+          o = openSession(s.id);
+        }
+        return o ? { ...o.summary, agents: briefAgents(o.spans), mail: (o.mail ?? []).slice(-MAIL_MAX) } : s;
+      });
+    }
+    return body;
+  }
+
+  // GET /api/team (the Orca plugin): computed again only after a log file changed (the watcher's batch, see onBatch)
+  // or TEAM_MAX_AGE_MS passed (the clock moves "9m ago", the last hour and pending; work items are not watched)
+  let teamCache = null; let teamDirty = true;
+  async function teamBody() {
+    const now = Date.now();
+    if (!teamCache || now - teamCache.at >= TEAM_MAX_AGE_MS || (teamDirty && now - teamCache.at >= TEAM_MIN_AGE_MS)) {
+      teamDirty = false;
+      const body = redactor.apply('live', await liveBody({ withToday: true, withTeam: true })); // the line quotes subjects and titles
+      teamCache = { at: now, body: teamSummary(body, { version: meta.version, now }) };
+    }
+    return teamCache.body;
+  }
+  const onBatch = (events) => { teamDirty = true; return live.onBatch(events); };
+
   async function handler(req, res) {
     const url = new URL(req.url, 'http://127.0.0.1');
     const { pathname } = url;
@@ -224,72 +309,8 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
       return send(res, 200, 'hostAdd', r.ok ? { ok: true, name: r.name } : { ok: false, kind: r.kind, ...(r.where ? { where: r.where, cmd: r.cmd } : {}), ...(r.same ? { name: r.same } : r.name ? { name: r.name } : {}) });
     }
     if (pathname === '/api/system' && req.method === 'GET') return send(res, 200, 'system', await system(Number(url.searchParams.get('since')) || 0)); // Home: this machine's load
-    if (pathname === '/api/live' && req.method === 'GET') { // running sessions with their agents (menu bar)
-      const all = index.list(); // one scan per request: the list re-reads every log folder
-      const sessions = all.filter((x) => x.status === 'running')
-        .map((x) => { const o = openSession(x.id); return o && { ...o.summary, agents: briefAgents(o.spans), recent: recentCalls(o.spans) }; })
-        .filter(Boolean)
-        .sort((a, b) => b.lastWrite - a.lastWrite);
-      if (url.searchParams.get('today') !== '1') return send(res, 200, 'live', { sessions });
-      // Home also shows what ran earlier today (finished; Orca's scheduled runs left out), newest first
-      const midnight = new Date().setHours(0, 0, 0, 0);
-      const today = all.filter((x) => x.status !== 'running' && !x.routine && (x.end ?? x.lastWrite) >= midnight)
-        .sort((a, b) => (b.end ?? b.lastWrite) - (a.end ?? a.lastWrite)).slice(0, TODAY_MAX)
-        .map((x) => { const o = openSession(x.id); return o && { ...o.summary, agents: briefAgents(o.spans), recent: recentCalls(o.spans) }; })
-        .filter(Boolean);
-      // ...with, for its hover cards, each agent's task, and between a bot and its workers the Orca work
-      // items they did (the menu bar does without both)
-      const runs = [...sessions, ...today].map((s) => { const o = openSession(s.id); return { s, o, spans: o?.spans ?? [] }; });
-      const itemLists = await itemsForHome(runs, env); // one sqlite3 call for the whole page
-      const home = runs.map(({ s, o, spans }, n) => {
-        const items = itemLists[n];
-        const mail = s.bot ? (o?.mail ?? []).slice(-MAIL_MAX) : []; // bot-to-bot messages this bot received
-        const tasks = new Map(spans.filter((x) => x.kind === 'agent' && typeof x.task === 'string' && x.task).map((x) => [x.id, x.task.slice(0, 300)]));
-        return { ...s, agents: s.agents.map((a) => (tasks.has(a.id) ? { ...a, task: tasks.get(a.id) } : a)), ...(items.length ? { items } : {}), ...(mail.length ? { mail } : {}) };
-      });
-      const liveHome = home.slice(0, sessions.length);
-      const todayHome = home.slice(sessions.length);
-      // a request's reply sits in its sender's session: when that one is not on Home, its newest other (not a
-      // scheduled) session has it. ponytail: one session per sender; an older one, or a bot renamed since, is missed
-      const shown = [...liveHome, ...todayHome];
-      const ids = new Set(shown.map((s) => s.id));
-      const ask = unanswered(shown);
-      const newest = new Map();
-      for (const x of ask.size ? all : []) {
-        if (!x.bot || x.routine || ids.has(x.id) || !ask.has(x.botName) || (x.end ?? x.lastWrite) < ask.get(x.botName)) continue;
-        if (!(newest.get(x.botName)?.lastWrite >= x.lastWrite)) newest.set(x.botName, x);
-      }
-      const replySessions = new Map([...newest.values()].map(x => [x.id, openSession(x.id)]));
-      const more = [...replySessions.values()].map(o => o?.mail);
-      const body = withWaitingBots(withAnswers(liveHome, more), withAnswers(todayHome, more));
-      if (url.searchParams.get('team') === '1') {
-        // Team needs the whole roster for stable positions and idle peers, not just Work's eight lanes.
-        // Open only recent runs, capped by both Team's allowance and the space left after Work/reply lookups.
-        const roster = new Map();
-        for (const s of all) if (s.bot && !s.routine) {
-          const key = `${s.host ?? ''}\u0000${s.bot}`;
-          if (!roster.has(key) || roster.get(key).lastWrite < s.lastWrite) roster.set(key, s);
-        }
-        const known = new Map([...body.sessions, ...body.today].map(s => [s.id, s]));
-        const alreadyOpened = new Set([...ids, ...replySessions.keys()]);
-        let remaining = Math.min(TEAM_OPEN_MAX, Math.max(0, MAX_OPEN - alreadyOpened.size - OPEN_HEADROOM));
-        const cutoff = Date.now() - 24 * 60 * 60e3;
-        // Stable priority keeps an unchanged poll on the same cached sessions even if directory order changes.
-        const byPriority = (a, b) => b.lastWrite - a.lastWrite || a.id.localeCompare(b.id);
-        body.bots = [...roster.values()].sort(byPriority).map(s => {
-          if (known.has(s.id)) return known.get(s.id);
-          if (s.lastWrite < cutoff && s.status !== 'running') return s;
-          let o = replySessions.get(s.id);
-          if (!replySessions.has(s.id)) {
-            if (!remaining) return s; // retain roster metadata; this poll has no budget for its mail
-            remaining -= 1;
-            o = openSession(s.id);
-          }
-          return o ? { ...o.summary, agents: briefAgents(o.spans), mail: (o.mail ?? []).slice(-MAIL_MAX) } : s;
-        });
-      }
-      return send(res, 200, 'live', body);
-    }
+    if (pathname === '/api/live' && req.method === 'GET') return send(res, 200, 'live', await liveBody({ withToday: url.searchParams.get('today') === '1', withTeam: url.searchParams.get('team') === '1' }));
+    if (pathname === '/api/team' && req.method === 'GET') return send(res, 200, 'team', await teamBody());
     if (pathname !== '/api/roots' && pathname !== '/api/sessions' && !pathname.startsWith('/api/sessions/')) return false;
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.setHeader('Allow', 'GET, HEAD');
@@ -321,5 +342,5 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
     const { seq, spans } = live.track(id, opened);
     return send(res, 200, 'session', { summary, spans, markers, turns, ...(mail.length ? { mail } : {}), seq, totals: computeTotals(opened.spans, { reportedUsd: opened.reportedUsd }) });
   }
-  return Object.assign(handler, { live });
+  return Object.assign(handler, { live, onBatch, invalidateTeam: () => { teamDirty = true; } });
 }
