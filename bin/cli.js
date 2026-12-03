@@ -301,7 +301,7 @@ async function main(argv, env) {
     process.once('SIGINT', stop);
     process.once('SIGTERM', stop);
     // Print only after the handlers exist: a signal that arrives before then would kill the process with the default action.
-    if (svc) console.log(MSG.serviceStarted(`http://127.0.0.1:${svc.port}/`));
+    if (svc) console.log(`${new Date().toISOString()} ${MSG.serviceStarted(`http://127.0.0.1:${svc.port}/`)} · v${version} · pid ${process.pid}`); // the log has no other clock
     else {
       console.log(app.url);
       openAddress(app.url, { mode: values['no-open'] ? 'none' : values.open ?? 'auto', env }).catch(() => {});

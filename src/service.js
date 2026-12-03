@@ -17,6 +17,8 @@ const home = (env) => env.HOME || homedir();
 export const serviceFile = (env) => join(dirname(configPath(env)), 'service.json');
 export const plistFile = (env) => join(home(env), 'Library', 'LaunchAgents', `${LABEL}.plist`);
 export const logFile = (env) => join(home(env), 'Library', 'Logs', 'agent-run-inspector.log');
+/** Node's diagnostic report (JS stack, heap) when the service dies of a fatal error, e.g. out of memory. */
+export const reportDir = (env) => join(home(env), 'Library', 'Logs', 'ari-reports');
 export const appDir = (env) => join(home(env), 'Applications', 'Agent Run Inspector.app');
 const APP_SRC = fileURLToPath(new URL('./macos/app.js', import.meta.url));
 const APP_ICON = fileURLToPath(new URL('./macos/AppIcon.icns', import.meta.url));
@@ -100,6 +102,8 @@ export function buildPlist({ node, cli, env }) {
   <key>ProgramArguments</key>
   <array>
     <string>${xml(node)}</string>
+    <string>--report-on-fatalerror</string>
+    <string>--report-directory=${xml(reportDir(env))}</string>
     <string>${xml(cli)}</string>
     <string>--service</string>
   </array>
@@ -131,6 +135,7 @@ export async function installService({ env, port, node, cli, platform = process.
   const s = saveService(env, port);
   mkdirSync(dirname(plistFile(env)), { recursive: true });
   mkdirSync(dirname(logFile(env)), { recursive: true });
+  mkdirSync(reportDir(env), { recursive: true });
   writeFileSync(plistFile(env), buildPlist({ node, cli, env }));
   const target = `gui/${uid}/${LABEL}`;
   // bootout returns before the old instance is gone; bootstrap then fails with "5: Input/output error". Each try

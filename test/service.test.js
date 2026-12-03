@@ -51,6 +51,7 @@ test('buildPlist leaves out environment variables that are not set, and turns of
   const p = buildPlist({ node: 'n', cli: 'c', env: { HOME: '/h' } });
   assert.ok(!p.includes('CLAUDE_CONFIG_DIR') && !p.includes('CODEX_HOME'));
   assert.ok(p.includes('<key>MallocLargeCache</key><string>0</string>'));
+  assert.match(p, /<string>n<\/string>\s*<string>--report-on-fatalerror<\/string>\s*<string>--report-directory=\/h\/Library\/Logs\/ari-reports<\/string>\s*<string>c<\/string>/, 'node flags before the script');
 });
 
 test('a service token gives a lasting cookie; a normal start keeps a session cookie', async () => {
