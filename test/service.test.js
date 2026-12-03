@@ -13,7 +13,8 @@ import {
 const tmpEnv = () => ({ HOME: mkdtempSync(join(tmpdir(), 'ari-svc-')) });
 const recorder = () => {
   const calls = [];
-  return { calls, run: async (file, args) => { calls.push([file, ...args].join(' ')); } };
+  // launchctl print: the label is not loaded (exit 113)
+  return { calls, run: async (file, args) => { calls.push([file, ...args].join(' ')); if (args[0] === 'print') throw new Error('113'); } };
 };
 const opts = (env, run) => ({ env, port: 7317, node: '/usr/local/bin/node', cli: '/usr/local/lib/node_modules/agent-run-inspector/bin/cli.js', platform: 'darwin', uid: 501, run });
 
@@ -28,7 +29,7 @@ test('install writes a 0600 token file and a plist without the token, then (re)s
   assert.ok(plist.includes('<string>--service</string>'));
   assert.ok(plist.includes('<key>CODEX_HOME</key><string>/x/a&amp;b</string>'));
   assert.ok(plist.includes('<key>Crashed</key><true/>')); // no restart loop on a taken port (exit 2)
-  assert.deepEqual(r.calls, [`launchctl bootout gui/501/${LABEL}`, `launchctl bootstrap gui/501 ${plistFile(env)}`]);
+  assert.deepEqual(r.calls, [`launchctl bootout gui/501/${LABEL}`, `launchctl print gui/501/${LABEL}`, `launchctl bootstrap gui/501 ${plistFile(env)}`]);
 
   const again = await installService({ ...opts(env, r.run), port: 7400 });
   assert.equal(again.token, s.token); // installed apps stay signed in
@@ -66,18 +67,26 @@ test('a service token gives a lasting cookie; a normal start keeps a session coo
   }
 });
 
-test('install retries bootstrap while the old instance is still going away', async () => {
+test('install: a failed bootstrap ("5: Input/output error") boots out again, waits until the label is gone, retries', async () => {
   const env = tmpEnv();
   let fails = 2;
+  let lingering = 3; // launchctl still knows the old instance for 3 looks after a bootout
   const calls = [];
+  const waits = [];
   const run = async (file, args) => {
     calls.push(args[0]);
+    if (args[0] === 'bootout') lingering = 3;
+    if (args[0] === 'print' && lingering-- <= 0) throw new Error('113: not loaded');
     if (args[0] === 'bootstrap' && fails-- > 0) throw Object.assign(new Error('x'), { stderr: 'Bootstrap failed: 5: Input/output error' });
   };
-  await installService({ ...opts(env, run), wait: async () => {} });
-  assert.deepEqual(calls, ['bootout', 'bootstrap', 'bootstrap', 'bootstrap']);
-  const never = async (file, args) => { if (args[0] === 'bootstrap') throw new Error('down'); };
-  await assert.rejects(installService({ ...opts(env, never), wait: async () => {} }), /down/);
+  await installService({ ...opts(env, run), wait: async (ms) => { waits.push(ms); } });
+  const tryCalls = ['bootout', 'print', 'print', 'print', 'print', 'bootstrap'];
+  assert.deepEqual(calls, [...tryCalls, ...tryCalls, ...tryCalls]);
+  assert.ok(waits.includes(1000) && waits.includes(2000), 'longer pauses between tries');
+  const never = async (file, args) => { if (args[0] === 'print') throw new Error('113'); if (args[0] === 'bootstrap') throw new Error('down'); };
+  const seen = [];
+  await assert.rejects(installService({ ...opts(env, async (f, a) => { seen.push(a[0]); return never(f, a); }), wait: async () => {} }), /down/);
+  assert.equal(seen.filter((c) => c === 'bootstrap').length, 5, 'gives up after 5 tries: the update then rolls back');
 });
 
 test('buildApp: osacompile, the service-file key, bundle id, icon and an ad-hoc signature; uninstall removes it', async () => {
@@ -95,7 +104,7 @@ test('buildApp: osacompile, the service-file key, bundle id, icon and an ad-hoc 
   assert.equal(app, appDir(env));
   const plist = join(app, 'Contents', 'Info.plist');
   assert.equal(calls.shift()[0], 'osascript'); // quit a running copy first
-  assert.deepEqual(calls.shift(), ['pkill', '-f', `${app}/Contents/MacOS/applet`]); // ...or stop it
+  assert.deepEqual(calls.shift(), ['pkill', '-a', '-f', `${app}/Contents/MacOS/applet`]); // ...or stop it (-a: even when it is this process's ancestor)
   assert.deepEqual(calls.map((c) => c[0]), ['osacompile', 'plutil', 'plutil', 'plutil', 'plutil', 'plutil', 'plutil', 'codesign']);
   assert.deepEqual(calls.at(-2).slice(1, 3), ['-remove', 'CFBundleIconName']);
   assert.deepEqual(calls[3].slice(1, 3), ['-replace', 'ARINodeBin']);

@@ -5,8 +5,9 @@
 // Launched with --background (at login), it starts with only the menu bar item. A click on the item
 // opens a panel with the mini view (?view=mini: running sessions and their agents); a right click shows
 // a text menu (running runs, Open, Check for Updates, Quit). The window opens from either, or from the Dock.
-// Updates: the latest GitHub release is checked every 6 h; "Update" runs npm i -g and "ari service install"
-// in a login shell, then reopens the app.
+// Updates: the latest GitHub release is checked every hour; "Update" runs "ari service update <version>"
+// (src/update.js) in a login shell: it installs that exact version, restarts the service, goes back on failure,
+// and reopens the app on the screen it showed (relaunch.json) with a notice.
 // The panel is non-activating: showing it must not activate the app, because activation brings the
 // app's window in front of the user's other apps. It closes when it loses key (a click elsewhere).
 // Runs in the JXA engine, not Node (ObjC bridge: $.NSWindow, ...).
@@ -16,7 +17,7 @@ ObjC.import('WebKit');
 
 const REFRESH_S = 10;
 const RELEASES = 'https://api.github.com/repos/th-yong/agent-run-inspector/releases/latest';
-const INSTALL = "agent-run-inspector"; // what "Update" installs (npm i -g ...): the latest npm release, never unreleased main
+const INSTALL = 'agent-run-inspector'; // the npm package "Update" installs (an exact released version, never unreleased main)
 const CHECK_EVERY = 3600 / REFRESH_S; // ticks between update checks (1 h)
 const UPDATE_LOG = '~/Library/Logs/agent-run-inspector-update.log';
 let win = null;
@@ -32,6 +33,12 @@ let latest = null; // newest released version seen, e.g. "0.7.1"
 let ticks = 0;
 let updatingSince = 0;
 let rightMenu = null;
+let lastUrl = null; // the window's last requested page, loaded again when it fails
+let loadRetries = 0;
+let waiting = false; // signIn is waiting for the service to answer
+let waitTries = 0;
+let pendingRelaunch = null;
+let loadWatch = null; // navigation delegates are weak: keep a reference
 
 function readService() {
   const path = ObjC.unwrap($.NSBundle.mainBundle.objectForInfoDictionaryKey('ARIServiceFile')) || '';
@@ -44,16 +51,79 @@ function readService() {
 }
 
 const base = () => `http://127.0.0.1:${svc.port}/`;
-const go = (url) => web.loadRequest($.NSURLRequest.requestWithURL($.NSURL.URLWithString(url)));
+const go = (url) => {
+  lastUrl = url;
+  web.loadRequest($.NSURLRequest.requestWithURL($.NSURL.URLWithString(url)));
+};
+const later = (selector, s) => $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(s, handler, selector, null, false);
 
 function page(text) {
-  web.loadHTMLStringBaseURL(`<body style="font:14px -apple-system;padding:2em;color:#888;background:#111214">${text}</body>`, $.NSURL.URLWithString('about:blank'));
+  const css = ':root{color-scheme:light dark}body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 2em;box-sizing:border-box;font:14px -apple-system;color:#888;background:#111214}@media (prefers-color-scheme:light){body{background:#fafaf8;color:#6b6d72}}';
+  web.loadHTMLStringBaseURL(`<style>${css}</style><body><p style="max-width:32em">${text}</p></body>`, $.NSURL.URLWithString('about:blank'));
 }
 
-function signIn() {
+// Left by "ari service update" for the launch it does: the screen to come back to and how the update went.
+// Read once (then removed), and only when recent.
+function takeRelaunch() {
+  try { // runs at every launch: nothing here may stop the app from starting
+    const file = `${ObjC.unwrap($.NSString.stringWithString(plistValue('ARIServiceFile')).stringByDeletingLastPathComponent)}/relaunch.json`;
+    const text = $.NSString.stringWithContentsOfFileEncodingError(file, $.NSUTF8StringEncoding, null);
+    if (!text || text.isNil()) return null;
+    $.NSFileManager.defaultManager.removeItemAtPathError(file, null);
+    const r = JSON.parse(ObjC.unwrap(text));
+    return r && Date.now() - r.at < 10 * 60 * 1000 ? r : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+// The start address: the relaunch's screen (a path of this app, never another site) plus the sign-in token and the
+// update notice for the page (see web/app.js).
+function startUrl(r) {
+  const ver = /^\d+\.\d+\.\d+$/;
+  const path = r && typeof r.url === 'string' && r.url.startsWith('/') && !r.url.startsWith('//') ? r.url : '/';
+  const hash = path.includes('#') ? path.slice(path.indexOf('#')) : '';
+  const head = path.slice(0, path.length - hash.length);
+  let q = `t=${svc.token}`;
+  if (r && r.ok === true && ver.test(r.version)) q += `&notice=updated:${r.version}`;
+  if (r && r.ok === false && ver.test(r.version) && ver.test(r.wanted)) q += `&notice=update-failed:${r.wanted}:${r.version}`;
+  return `${base().slice(0, -1)}${head}${head.includes('?') ? '&' : '?'}${q}${hash}`;
+}
+
+// GET /api/meta (signed in): the service answers with its version once it is up. Blocks up to 2 s.
+function serviceUp() {
+  const req = $.NSMutableURLRequest.requestWithURL($.NSURL.URLWithString(`${base()}api/meta`));
+  req.setValueForHTTPHeaderField(`ari_${svc.port}=${svc.token}`, 'Cookie');
+  req.timeoutInterval = 2;
+  const data = $.NSURLConnection.sendSynchronousRequestReturningResponseError(req, Ref(), Ref());
+  if (!data || data.isNil()) return false;
+  try {
+    return typeof JSON.parse(ObjC.unwrap($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding))).version === 'string';
+  } catch (e) {
+    return false;
+  }
+}
+
+// Loads the pages once the service answers (right after an update or a login it may still be starting: a page
+// requested then stays blank). Tries every second for a minute.
+function signIn(relaunch) {
+  if (waiting) return; // a timer is already on it
   svc = readService();
   if (!svc) return page('The inspector service is not installed. Run <code>ari service install</code>.');
-  go(`${base()}?t=${svc.token}`);
+  if (!serviceUp()) {
+    if (waitTries++ >= 60) {
+      waitTries = 0;
+      return page('The inspector service is not answering. Its log: ~/Library/Logs/agent-run-inspector.log. Choose Open from the menu bar item to try again.');
+    }
+    if (waitTries === 1) page('Waiting for the inspector service…');
+    pendingRelaunch = relaunch;
+    waiting = true;
+    later('signInAgain:', 1);
+    return;
+  }
+  waitTries = 0;
+  loadRetries = 0;
+  go(startUrl(relaunch));
   if (popWeb) popWeb.loadRequest($.NSURLRequest.requestWithURL($.NSURL.URLWithString(`${base()}?t=${svc.token}&view=mini`)));
 }
 
@@ -174,19 +244,17 @@ function alert(title, text, buttons) {
 
 const sh = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
 
-function startUpdate() {
-  const app = ObjC.unwrap($.NSBundle.mainBundle.bundlePath);
-  const failed = `display alert "Agent Run Inspector could not update" message "Run this in Terminal: npm i -g ${INSTALL} && ari service install. Details: ${UPDATE_LOG}"`;
+function startUpdate(v) {
+  if (!/^\d+\.\d+\.\d+$/.test(v || '')) return;
+  // the screen to come back to: this page's path, query and hash (the updater keeps only those)
+  const shown = web && web.URL && !web.URL.isNil() ? ObjC.unwrap(web.URL.absoluteString).replace(/^https?:\/\/[^/]+/, '') : '';
+  // only when the updater itself cannot run; it reports its own failures after reopening the app
+  const failed = `display alert "Agent Run Inspector could not update" message "Run this in Terminal: npm i -g ${INSTALL}@${v} && ari service install. Details: ${UPDATE_LOG}"`;
   const script = [
     `export PATH=${sh(plistValue('ARINodeBin'))}:"$PATH"`,
     `LOG=${UPDATE_LOG.replace('~', '"$HOME"')}`,
-    `APP=${sh(app)}`,
-    ': > "$LOG"; ok=',
-    // up to 3 tries, 30 s apart: npm can lag a moment behind the release, or the network blips
-    `for n in 1 2 3; do if { npm i -g ${INSTALL} && ari service install --no-open; } >> "$LOG" 2>&1; then ok=1; break; fi; [ $n = 3 ] || sleep 30; done`,
-    'if [ -n "$ok" ]; then',
-    '  pkill -f "$APP/Contents/MacOS/applet"; sleep 1; open "$APP"', // the new app, with its window
-    `else /usr/bin/osascript -e ${sh(failed)}; fi`,
+    ': > "$LOG"',
+    `ari service update ${v} --from ${sh(current())}${shown ? ` --url ${sh(shown)}` : ''} >> "$LOG" 2>&1 || [ $? = 3 ] || /usr/bin/osascript -e ${sh(failed)}`, // 3: failed, rolled back, reported
   ].join('\n');
   const task = $.NSTask.alloc.init;
   task.launchPath = '/bin/zsh';
@@ -197,7 +265,7 @@ function startUpdate() {
 }
 
 function offerUpdate(v) {
-  if (alert(`Agent Run Inspector ${v} is available`, `You have ${current()}. Update now? It takes about a minute; the app reopens when it is done.`, ['Update', 'Later']) === 0) startUpdate();
+  if (alert(`Agent Run Inspector ${v} is available`, `You have ${current()}. Update now? It takes about a minute; the app reopens when it is done.`, ['Update', 'Later']) === 0) startUpdate(v);
 }
 
 function checkForUpdates(manual) {
@@ -251,6 +319,8 @@ ObjC.registerSubclass({
         try { refresh(); } catch (e) { /* next tick */ }
       },
     },
+    'signInAgain:': { types: ['void', ['id']], implementation: () => { waiting = false; signIn(pendingRelaunch); } },
+    'reloadWeb:': { types: ['void', ['id']], implementation: () => reloadIfBlank() },
     'checkUpdates:': { types: ['void', ['id']], implementation: () => (isNewer(latest, current()) ? offerUpdate(latest) : checkForUpdates(true)) },
     'openRun:': { types: ['void', ['id']], implementation: (sender) => showWindow(ObjC.unwrap(sender.representedObject)) },
     'openApp:': { types: ['void', ['id']], implementation: () => showWindow(null) },
@@ -264,6 +334,39 @@ ObjC.registerSubclass({
         else togglePanel();
       },
     },
+  },
+});
+
+// The window's page failed to load, or its web process died, or it finished loading: 2 s later, a page still without
+// its title (blank) is loaded again, 3 times at most; then the window says so. WebKit sets the title after
+// didFinishNavigation, so it is checked then. (A load replaced by another one is "cancelled", not failed.)
+function checkSoon(err) {
+  if (err && Number(err.code) === -999) return; // NSURLErrorCancelled
+  if (lastUrl) later('reloadWeb:', 2);
+}
+
+function reloadIfBlank() {
+  if (web.loading) return; // a newer load is under way; it reports back itself
+  if (ObjC.unwrap(web.title)) { loadRetries = 0; return; }
+  if (loadRetries >= 3) return page('The page did not load. Choose Open from the menu bar item to try again.');
+  loadRetries++;
+  go(lastUrl);
+}
+
+ObjC.registerSubclass({
+  name: 'ARILoadWatch',
+  protocols: ['WKNavigationDelegate'],
+  methods: {
+    'webView:didFinishNavigation:': {
+      types: ['void', ['id', 'id']],
+      implementation: (view) => {
+        const url = view.URL && !view.URL.isNil() ? ObjC.unwrap(view.URL.absoluteString) : '';
+        if (url.startsWith('http')) checkSoon(); // page() loads a message, not the app
+      },
+    },
+    'webView:didFailProvisionalNavigation:withError:': { types: ['void', ['id', 'id', 'id']], implementation: (view, nav, err) => checkSoon(err) },
+    'webView:didFailNavigation:withError:': { types: ['void', ['id', 'id', 'id']], implementation: (view, nav, err) => checkSoon(err) },
+    'webViewWebContentProcessDidTerminate:': { types: ['void', ['id']], implementation: () => checkSoon() },
   },
 });
 
@@ -331,13 +434,16 @@ function run() {
   const winConfig = $.WKWebViewConfiguration.alloc.init;
   winConfig.userContentController.addScriptMessageHandlerName($.ARIBridge.alloc.init, 'ari'); // the header's Update badge
   web = $.WKWebView.alloc.initWithFrameConfiguration(frame, winConfig);
+  loadWatch = $.ARILoadWatch.alloc.init;
+  web.navigationDelegate = loadWatch;
   win.contentView = web;
   win.center;
   win.setFrameAutosaveName('main');
-  signIn();
+  const relaunch = takeRelaunch(); // opened by "ari service update": its screen, and the window even at login
+  signIn(relaunch);
 
   const background = ObjC.deepUnwrap($.NSProcessInfo.processInfo.arguments).includes('--background');
-  if (!background) showWindow(null);
+  if (!background || relaunch) showWindow(null);
   try { refresh(); } catch (e) { /* the timer tries again */ }
   $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(REFRESH_S, handler, 'tick:', null, true);
 }
