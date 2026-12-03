@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-03
+
+### Fixed
+
+- Hidden pages stop the menu bar panel's four-second refresh and the app's host-status polling. Showing the page refreshes immediately, then resumes normal polling without overlapping requests. The mini panel also pauses elapsed-time updates while hidden.
+
 ## [0.21.0] - 2026-12-03
 
 ### Added
@@ -524,7 +530,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.21.1...HEAD
+[0.21.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.6...v0.21.0
 [0.20.6]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.5...v0.20.6
 [0.20.5]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.4...v0.20.5

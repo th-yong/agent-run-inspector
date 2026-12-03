@@ -1,7 +1,7 @@
 import { S } from './strings.js';
 import { parseState, toSearch } from './state.js';
 import { onAuthLost, fetchSession, fetchRoots, watchList, watchSession, mergeSpan, trimSpans, upsertSession, ApiError, fetchMeta, fetchLive, fetchSystem } from './api.js';
-import { liveState, createFlushGate } from './live-follow.js';
+import { liveState, createFlushGate, startVisiblePolling } from './live-follow.js';
 import { mount, emptyBlock } from './session-list.js';
 import { createRunHeader } from './run-header.js';
 import { createTimeline } from './timeline.js';
@@ -374,8 +374,7 @@ if (state.mini) {
   onGroups(() => list.repaint());
   loadGroups();
   onHosts(() => list.repaint());
-  loadHosts();
-  setInterval(loadHosts, 10_000); // sync state for the grey tags; new Orca targets for the banner
+  startVisiblePolling(loadHosts, 10_000); // sync state for the grey tags; new Orca targets for the banner
   setInterval(showMeta, 60 * 60 * 1000);
   setLive('connecting');
 

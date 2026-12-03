@@ -1,5 +1,5 @@
 // Small helpers for a screen that stays open for hours: following the newest calls, the connection dot,
-// and holding back redraws while the tab is hidden. Pure, so they can be tested without a browser.
+// and holding back redraws and polling while the tab is hidden. Testable without a browser.
 
 /** True when the scroller sits at (or within `slack` px of) its end. */
 export const nearBottom = ({ scrollTop, clientHeight, scrollHeight }, slack = 24) => scrollHeight - (scrollTop + clientHeight) <= slack;
@@ -29,4 +29,40 @@ export function createFlushGate(isHidden, flush) {
     request() { if (isHidden()) pending = true; else flush(); },
     resume() { if (pending && !isHidden()) { pending = false; flush(); } },
   };
+}
+
+/** Poll only while visible; returning to the page refreshes once before the next delay.
+ * A pending request finishes first. Return false from `poll` to stop (e.g. lost authentication).
+ */
+export function startVisiblePolling(poll, delay, page = document) {
+  let timer = null, busy = false, pending = false, stopped = false;
+  const hidden = () => page.visibilityState === 'hidden';
+  const clear = () => { clearTimeout(timer); timer = null; };
+  function stop() {
+    stopped = true; pending = false; clear();
+    page.removeEventListener('visibilitychange', visibility);
+  }
+  async function run() {
+    if (stopped || hidden()) return;
+    if (busy) { pending = true; return; }
+    clear(); busy = true; pending = false;
+    try {
+      if (await poll() === false) stop();
+    } catch { /* A failed refresh retries at the normal interval. */ }
+    finally {
+      busy = false;
+      if (!stopped && !hidden()) {
+        if (pending) run();
+        else timer = setTimeout(run, delay);
+      }
+    }
+  }
+  function visibility() {
+    clear();
+    if (hidden()) pending = false;
+    else run();
+  }
+  page.addEventListener('visibilitychange', visibility);
+  run();
+  return stop;
 }

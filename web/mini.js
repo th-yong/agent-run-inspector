@@ -3,6 +3,7 @@
 import { S } from './strings.js';
 import { fmtDuration, fmtTokens, fmtUsd } from './format.js';
 import { iconEl, providerSlugs } from './session-list.js';
+import { startVisiblePolling } from './live-follow.js';
 
 const POLL_MS = 4000;
 const CHIPS = 6; // agent chips per session; the rest are counted
@@ -150,11 +151,14 @@ export function startMini(body) {
       const res = await fetch('/api/live', { headers: { accept: 'application/json' } });
       if (res.status === 401) {
         box.replaceChildren(el('p', 'mini-empty', S.auth.restarted));
-        return fit();
+        fit();
+        return false;
       }
       if (!res.ok) throw new Error(String(res.status));
       const { sessions } = await res.json();
+      if (document.hidden) return;
       const groups = await fetch('/api/groups').then((r) => (r.ok ? r.json() : { groups: [] }), () => ({ groups: [] }));
+      if (document.hidden) return;
       const now = Date.now();
       latest = await fetch('/api/meta').then((r) => (r.ok ? r.json() : {}), () => ({})).then((m) => m.latest ?? null);
       box.replaceChildren(header(sessions), ...(sessions.length ? sections(sessions, groups.groups ?? [], now) : [el('p', 'mini-empty', S.mini.none)]), ...[footer()].flat());
@@ -162,11 +166,11 @@ export function startMini(body) {
       box.replaceChildren(el('p', 'mini-empty', S.mini.offline), ...[footer()].flat());
     }
     fit();
-    setTimeout(tick, POLL_MS);
   }
   // the time spent in the current call counts up between polls
   setInterval(() => {
+    if (document.hidden) return;
     for (const t of box.querySelectorAll('[data-since]')) t.textContent = fmtDuration(Date.now() - Number(t.dataset.since));
   }, 1000);
-  tick();
+  startVisiblePolling(tick, POLL_MS);
 }
