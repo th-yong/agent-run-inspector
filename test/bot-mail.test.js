@@ -219,3 +219,19 @@ test("the hover card's Last hour leaves out what Pending already shows", async (
   assert.deepEqual(a.lastHour, [told]);
   assert.equal(a.recent.length, 2); // "×2": the row still counts both
 });
+
+test('hover card subjects drop "Re: " and the card\'s most common [tag]; rows without it or with another keep theirs', async () => {
+  const { commonTag, shortSubject } = await import('../web/bot-calls.js');
+  const rows = [
+    { subject: '[agent-run-inspector] #131 re-check: CPU' },
+    { subject: 'Re: [agent-run-inspector] #132 merged' },
+    { subject: 'Re: Review notes' }, // no tag: as it is, without Re:
+    { subject: '[stt-arena] build' }, // another tag: kept
+  ];
+  const tag = commonTag(rows);
+  assert.equal(tag, 'agent-run-inspector');
+  assert.deepEqual(rows.map((m) => shortSubject(m.subject, tag)), ['#131 re-check: CPU', '#132 merged', 'Review notes', '[stt-arena] build']);
+  assert.equal(commonTag([{ subject: '[a] x' }, { subject: '[b] y' }, { subject: 'z' }]), undefined); // each tag once: none removed
+  assert.equal(shortSubject('Re: Re: [b] y', undefined), '[b] y');
+  assert.equal(shortSubject('[x]', 'x'), '[x]'); // nothing left: the whole subject
+});
