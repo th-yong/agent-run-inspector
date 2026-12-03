@@ -14,7 +14,7 @@ export const S = {
     memShort: 'Mem', agentsShort: 'Agents', // the sticky bar's labels (shown in capitals)
     rootMeta: (n, t) => `${n} ${n === 1 ? 'agent' : 'agents'} · ${t}`,
     running: (n) => `${n} running`, idleBot: 'Idle', active: (t) => (t === 'now' ? 'active now' : `active ${t} ago`), totalTip: (meta) => `${meta} total`,
-    remoteLoad: (name, l1, cores, l5, l15, mem) => `${name}  load ${l1} of ${cores} cores · 5m ${l5} · 15m ${l15}${mem === undefined ? '' : ` · memory ${Math.round(mem * 100)}%`}`,
+    remoteLoad: (name, l1, cores, l5, l15, mem) => `${name}  load ${l1} of ${cores} cores · 5m ${l5} · 15m ${l15}${mem === undefined ? '' : ` · memory ${mem === null ? '—' : `${Math.round(mem * 100)}%`}`}`,
     remoteWaiting: (name) => `${name}  connecting…`,
     remoteOff: (name) => `${name}  disconnected`,
     item: (status, n, prs) => `${status} · ${n} ${n === 1 ? 'worker' : 'workers'}${prs ? ` · ${prs} PR${prs === 1 ? '' : 's'}` : ''}`,

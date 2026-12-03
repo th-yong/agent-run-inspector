@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.5] - 2026-12-03
+
+### Fixed
+
+- Home: on a busy Mac, memory could read "100%" for a moment (the metrics bar showed "MEM 100%"). An empty answer from the system's memory check counted as "0% free"; it is now no reading, shown as "—". A missing CPU or memory value (the server's first sample) shows "—", not "—%". A remote host's line says "memory —" when its memory has no reading, not "memory 0%".
+
 ## [0.20.4] - 2026-12-03
 
 ### Fixed
@@ -504,7 +510,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.4...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.5...HEAD
+[0.20.5]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.4...v0.20.5
 [0.20.4]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.3...v0.20.4
 [0.20.3]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.2...v0.20.3
 [0.20.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.1...v0.20.2
