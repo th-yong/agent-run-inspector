@@ -144,6 +144,8 @@ export function providerTile(model) {
 
 // [mark, word]: a tight card (narrow grid cell) shows only the mark when there is one
 const BADGE = { done: ['✓', S.status.ok], failed: ['▲', S.status.error], cancelled: [null, S.status.cancelled], unknown: [null, S.status.unknown] };
+/** A card's status in words (its label, and its pill's title when the pill shows only the mark). */
+export const statusWord = (status) => (status === 'running' ? S.status.running : BADGE[status]?.[1] ?? S.status.unknown);
 
 /** Builds one card element; fill it with updateCard(). */
 export function createCard() {
@@ -259,7 +261,7 @@ export function updateCard(c, d) {
   root.classList.toggle('folded', folded);
   root.classList.toggle('sel', selected);
   root.setAttribute('aria-pressed', String(selected));
-  root.setAttribute('aria-label', `${info.name}, ${BADGE[info.status]}`);
+  root.setAttribute('aria-label', `${info.name}, ${statusWord(info.status)}`); // the only way a bot card's status is said: its pill shows the mark only
   root.title = info.external ? S.graph.externalTip : S.graph.cardTip;
 
   const usd = info.usd == null ? '—' : fmtUsd(info.usd);
