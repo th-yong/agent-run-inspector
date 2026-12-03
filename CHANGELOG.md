@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-03
+
+### Added
+
+- Home's Work view shows every bot's own Orca work items, not only the ones its workers did. A bot without workers (a planner, a designer, a reviewer) lists its open items and the ones it finished in the last day, marked "in chat". A bot with workers keeps its item → worker tree. Items are ordered Needs you, In progress, Planned (newest activity first), then recently finished ("Done 3h ago", dimmed). A card lists 4 (and every Needs you item); the rest fold into "+4 more · 3 planned · 1 done", which unfolds in place.
+- A bot card's line under its name says what the bot is on when none of its agents is at work: a handoff it got and hasn't answered ("Working: …"), a request it is waiting on ("Waiting on Designer: …"), its last reply or status ("✓ … · 9m"), else its first open item, else Idle. "Waiting on N work items" is gone: the items show it.
+- Home reads Orca's work items with one sqlite3 call per refresh for all bots together (it was up to three per run with workers), and reuses the answer for 5 s.
+
 ## [0.21.2] - 2026-12-03
 
 ### Fixed
@@ -537,7 +545,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.21.2...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.21.2...v0.22.0
 [0.21.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.21.1...v0.21.2
 [0.21.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.6...v0.21.0

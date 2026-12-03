@@ -99,3 +99,78 @@ export async function itemsForDispatches(ids, env = process.env) {
     };
   }).sort((a, b) => a.createdAt - b.createdAt);
 }
+
+const BOT_ID = /^[0-9A-Za-z-]{1,64}$/;
+export const OPEN_ITEM = ['needs_you', 'working', 'planned'];
+export const DONE_SHOWN_MS = 24 * 60 * 60e3; // a bot's finished item stays on Home this long
+const HOME_ITEMS_MS = 5000;
+let homeCache = { key: '', at: 0, value: null };
+
+/** Orca bot folder name -> bot id, from ~/.orca/bots/<folder>/bot.json. */
+function botIdsOf(folders, env) {
+  const dir = join(env.HOME || homedir(), '.orca', 'bots');
+  const out = new Map();
+  for (const f of new Set(folders)) {
+    if (!f || f.includes('/') || f.startsWith('.')) continue;
+    try {
+      const id = JSON.parse(readFileSync(join(dir, f, 'bot.json'), 'utf8'))?.id;
+      if (typeof id === 'string' && BOT_ID.test(id)) out.set(f, id);
+    } catch { /* not a bot here */ }
+  }
+  return out;
+}
+
+/**
+ * Home's work items in one sqlite3 call: each bot's own (open, or finished in the last DONE_SHOWN_MS) and the ones
+ * these Orca dispatch ids link to (any age, as before). Brief: no events. Reused for HOME_ITEMS_MS.
+ * @param {{ bots: string[], dispatches: string[], now?: number, env?: object }} o bots: bot folder names
+ * @returns {Promise<{ owned: Map<string, object[]>, linked: object[] }>} owned: bot folder -> its items; linked: the
+ *   dispatch-linked ones. Each item: { uid, number, title, status, activityAt, closedAt, dispatches, prs }.
+ */
+export async function homeItems({ bots, dispatches, now = Date.now(), env = process.env }) {
+  const empty = { owned: new Map(), linked: [] };
+  const file = join(orcaDir(env), 'bot-items.sqlite');
+  try { if (!statSync(file).isFile()) return empty; } catch { return empty; }
+  const ids = botIdsOf(bots, env);
+  const want = [...new Set(dispatches)].filter((id) => DISPATCH.test(id)).sort();
+  if (!ids.size && !want.length) return empty;
+  const owners = [...new Set(ids.values())].sort();
+  const cut = Math.floor((now - DONE_SHOWN_MS) / 60e3) * 60e3; // per minute: the cache key holds still
+  const key = JSON.stringify([file, owners, want, cut]);
+  if (homeCache.key === key && now - homeCache.at < HOME_ITEMS_MS) return shape(homeCache.value, ids, want, cut);
+  const q = (list) => list.map((x) => `'${x}'`).join(','); // checked against BOT_ID / DISPATCH above
+  const where = [
+    ...(owners.length ? [`(i.owner_bot_id in (${q(owners)}) and (i.status in (${q(OPEN_ITEM)}) or i.closed_at >= ${cut}))`] : []),
+    ...(want.length ? [`i.uid in (select item_uid from item_links where kind = 'dispatch' and ref in (${q(want)}))`] : []),
+  ].join(' or ');
+  const rows = await query(file, `select i.uid, i.number, i.title, i.status, i.owner_bot_id as owner, i.last_activity_at as activity, i.closed_at,
+    (select json_group_array(json_object('k', l.kind, 'r', l.ref)) from item_links l where l.item_uid = i.uid and l.kind in ('dispatch', 'pr')) as links
+    from items i where ${where}`, env);
+  if (!rows) return empty;
+  homeCache = { key, at: now, value: rows };
+  return shape(rows, ids, want, cut);
+}
+
+function shape(rows, ids, want, cut) {
+  const wanted = new Set(want);
+  const owned = new Map();
+  const linked = [];
+  const folderOf = new Map([...ids].map(([f, id]) => [id, f]));
+  for (const r of rows) {
+    const links = (json(r.links) ?? []).filter((l) => l && typeof l.r === 'string');
+    const item = {
+      uid: String(r.uid),
+      number: Number.isFinite(Number(r.number)) ? Number(r.number) : null,
+      title: str(r.title, 300) ?? '',
+      status: str(r.status, 40) ?? '',
+      activityAt: Number(r.activity) || 0,
+      closedAt: Number(r.closed_at) || null,
+      dispatches: links.filter((l) => l.k === 'dispatch').map((l) => l.r),
+      prs: links.filter((l) => l.k === 'pr').length,
+    };
+    const f = folderOf.get(r.owner);
+    if (f && (OPEN_ITEM.includes(item.status) || item.closedAt >= cut)) owned.set(f, [...(owned.get(f) ?? []), item]);
+    if (item.dispatches.some((d) => wanted.has(d))) linked.push(item);
+  }
+  return { owned, linked };
+}

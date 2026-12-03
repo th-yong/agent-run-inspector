@@ -121,10 +121,10 @@ test('GET /api/live?today=1 adds finished sessions of today; GET /api/system rep
 });
 
 test('withWaitingBots: a done bot run with work items in progress joins the live flow, newest run per bot', () => {
-  const w = { status: 'working' }; const d = { status: 'done' };
+  const w = { status: 'working', agents: ['x'] }; const d = { status: 'done', agents: ['x'] };
   const live = [{ id: 'r', bot: 'b2' }];
   const past = [{ id: 'new', bot: 'b1', items: [w, w, d] }, { id: 'old', bot: 'b1', items: [w] }, { id: 'b2old', bot: 'b2', items: [w] },
-    { id: 'idle', bot: 'b3', items: [d] }, { id: 'cli', items: [w] }];
+    { id: 'idle', bot: 'b3', items: [d, { status: 'working', agents: [] }] }, { id: 'cli', items: [w] }]; // b3's own item, in chat: waits on no worker
   const r = withWaitingBots(live, past);
   assert.deepEqual(r.sessions.map((s) => [s.id, s.waiting]), [['r', undefined], ['new', 2]]);
   assert.deepEqual(r.today.map((s) => s.id), ['old', 'b2old', 'idle', 'cli']);

@@ -23,14 +23,25 @@ test('laneOf: working agents first (capped), then the latest finished ones; a su
   assert.deepEqual([l.more, l.done], [1, 1]);
 });
 
-test('laneOf: a worker that did an Orca work item hangs from it; items in the order their workers show', () => {
+test('laneOf: a worker that did an Orca work item hangs from it; a bot\'s own items list too, in the card\'s order', () => {
+  const now = 100 * 3600e3;
   const session = {
     agents: [ag('root', 0, 'running'), ag('w1', 1, 'running', { nowStart: 5 }), ag('w2', 1, 'running', { nowStart: 9 }), ag('w3', 1, 'running', { nowStart: 1 })],
-    items: [{ uid: 'a', title: 'A', status: 'working', prs: 0, agents: ['w1', 'w3'] }, { uid: 'b', title: 'B', status: 'done', prs: 1, agents: ['gone'] }],
+    items: [
+      { uid: 'a', title: 'A', status: 'working', prs: 0, agents: ['w1', 'w3'], activityAt: 1 },
+      { uid: 'b', title: 'B', status: 'done', prs: 1, agents: ['gone'], closedAt: now },
+      { uid: 'c', title: 'C', status: 'needs_you', prs: 0, agents: [], activityAt: 2 },
+      { uid: 'd', title: 'D', status: 'planned', prs: 0, agents: [], activityAt: 9 },
+      { uid: 'e', title: 'E', status: 'planned', prs: 0, agents: [], activityAt: 8 },
+      { uid: 'f', title: 'F', status: 'done', prs: 0, agents: [], closedAt: now - 3600e3 },
+      { uid: 'g', title: 'G', status: 'done', prs: 0, agents: [], closedAt: now - 30 * 3600e3 },
+    ],
   };
-  const l = laneOf(session);
+  const l = laneOf(session, undefined, undefined, { now });
   assert.deepEqual(l.nodes.map((n) => [n.id, n.from]), [['w2', 'root'], ['w1', 'item:a'], ['w3', 'item:a']]);
-  assert.deepEqual(l.items.map((i) => i.id), ['item:a'], 'an item none of whose workers show is left out');
+  assert.deepEqual(l.items.map((i) => i.id), ['item:c', 'item:a', 'item:d', 'item:e'], 'needs you, in progress, planned; a worker\'s item none of whose workers show is left out');
+  assert.deepEqual(l.itemsRest.map((i) => i.uid), ['f'], 'folded; a day-old done item is gone');
+  assert.deepEqual(laneOf(session, undefined, undefined, { now, open: true }).items.map((i) => i.uid), ['c', 'a', 'd', 'e', 'f']);
   assert.deepEqual(laneOf({ agents: session.agents }).items, []);
 });
 

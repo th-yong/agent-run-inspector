@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { itemsForDispatches } from '../src/orca-items.js';
-import { runActivity, briefItems } from '../src/server/api.js';
+import { runActivity, itemsForHome } from '../src/server/api.js';
 import { createRedactor } from '../src/model/redact.js';
 
 let hasSqlite = true;
@@ -64,12 +64,75 @@ test('runActivity: worker start and finish from the run\'s cards join their item
   assert.notEqual(createRedactor({ mode: 'strict' }).apply('activity', { items: [i] }).items[0].title, 'QA before release');
 });
 
-test('briefItems: Home gets each item without its events; strict live hides titles', { skip: !hasSqlite }, async () => {
-  const env = orcaHome();
-  const spans = [{ id: 'ext:task_1', kind: 'agent', name: 'qa-worker', status: 'ok', start: 2000, end: 4500, orcaIds: ['ctx_abc'] }];
-  const items = await briefItems(spans, env);
-  assert.deepEqual(items, [{ uid: 'u1', number: 7, title: 'QA before release', status: 'done', prs: 1, agents: ['ext:task_1'] }]);
-  assert.deepEqual(await briefItems([{ id: 'a', kind: 'agent' }], env), [], 'no Orca workers, no lookup');
+// Orca's real columns for items (the brief Home list reads owner, activity and closed times)
+function boardHome() {
+  const base = mkdtempSync(join(tmpdir(), 'ari-board-'));
+  const orca = join(base, 'orca');
+  mkdirSync(orca, { recursive: true });
+  for (const [dir, id] of [['shop', 'b-1'], ['desk', 'b-2']]) {
+    mkdirSync(join(base, '.orca', 'bots', dir), { recursive: true });
+    writeFileSync(join(base, '.orca', 'bots', dir, 'bot.json'), JSON.stringify({ id, name: dir }));
+  }
+  const H = 3600e3; const now = 100 * H;
+  execFileSync('sqlite3', [join(orca, 'bot-items.sqlite'), `
+    create table items (uid text primary key, number int, owner_bot_id text, title text, status text, last_activity_at int, created_at int, closed_at int);
+    create table item_links (item_uid text, kind text, ref text);
+    insert into items values
+      ('u1', 1, 'b-1', 'Old release QA', 'done', ${now - 90 * H}, 0, ${now - 90 * H}),
+      ('u2', 2, 'b-1', 'Worker job', 'working', ${now - H}, 0, null),
+      ('u3', 3, 'b-1', 'Plan it', 'planned', ${now - 2 * H}, 0, null),
+      ('u4', 4, 'b-1', 'Ask the owner', 'needs_you', ${now - 3 * H}, 0, null),
+      ('u5', 5, 'b-1', 'Done today', 'done', ${now - 3 * H}, 0, ${now - 3 * H}),
+      ('u6', 6, 'b-1', 'Canceled long ago', 'canceled', ${now - 30 * H}, 0, ${now - 30 * H}),
+      ('u7', 7, 'b-2', 'Another bot', 'working', ${now - H}, 0, null);
+    insert into item_links values ('u1', 'dispatch', 'ctx_abc'), ('u1', 'pr', 'o/r#12'), ('u2', 'dispatch', 'ctx_zzz');
+  `]);
+  return { env: { HOME: base, ARI_ORCA_DIR: orca }, now };
+}
+
+test('itemsForHome: a bot\'s own items (open, or finished within a day) plus its workers\' items, once each', { skip: !hasSqlite }, async () => {
+  const { env, now } = boardHome();
+  const w = { id: 'ext:task_1', kind: 'agent', name: 'qa-worker', orcaIds: ['task_1', 'ctx_abc'] };
+  const runs = [
+    { s: { id: 'new', bot: 'shop', lastWrite: 9 }, spans: [w] },
+    { s: { id: 'old', bot: 'shop', lastWrite: 1 }, spans: [] }, // the bot's older run: its items are on the newest
+    { s: { id: 'cli', lastWrite: 5 }, spans: [] },
+    { s: { id: 'far', bot: 'shop', host: 'mini', lastWrite: 20 }, spans: [] }, // another computer's bot
+  ];
+  const [mine, older, cli, far] = await itemsForHome(runs, env, now);
+  assert.deepEqual(mine.map((i) => [i.number, i.status, i.agents]).sort(), [
+    [1, 'done', ['ext:task_1']], // a worker's item: any age, as before
+    [2, 'working', []], [3, 'planned', []], [4, 'needs_you', []], [5, 'done', []], // in chat (its worker is not in this run)
+  ]);
+  assert.equal(mine.find((i) => i.number === 1).prs, 1);
+  assert.equal(mine.find((i) => i.number === 5).closedAt, now - 3 * 3600e3);
+  assert.deepEqual([older, cli, far], [[], [], []]);
+  assert.deepEqual(await itemsForHome([{ s: { id: 'cli' }, spans: [] }], env, now), [[]]);
+});
+
+test('itemsForHome: one sqlite3 call per Home refresh for every bot, reused for 5 s', { skip: !hasSqlite }, async () => {
+  const { env, now } = boardHome();
+  const log = join(env.HOME, 'calls');
+  const bin = join(env.HOME, 'sqlite3-count');
+  writeFileSync(bin, `#!/bin/sh\necho x >> '${log}'\nexec sqlite3 "$@"\n`, { mode: 0o755 });
+  const e = { ...env, ARI_SQLITE_BIN: bin };
+  const calls = () => readFileSync(log, 'utf8').split('\n').filter(Boolean).length;
+  const runs = [
+    { s: { id: 'a', bot: 'shop', lastWrite: 1 }, spans: [{ id: 'w', kind: 'agent', orcaIds: ['ctx_abc'] }] },
+    { s: { id: 'b', bot: 'desk', lastWrite: 1 }, spans: [{ id: 'v', kind: 'agent', orcaIds: ['ctx_zzz'] }] },
+  ];
+  const [a, b] = await itemsForHome(runs, e, now);
+  assert.equal(calls(), 1);
+  assert.deepEqual(b.map((i) => i.number).sort(), [2, 7]);
+  assert.ok(a.some((i) => i.number === 1));
+  await itemsForHome(runs, e, now + 4000);
+  assert.equal(calls(), 1, 'within 5 s: the last answer');
+  await itemsForHome(runs, e, now + 6000);
+  assert.equal(calls(), 2);
+});
+
+test('Home items: strict live hides titles, basic keeps them', () => {
+  const items = [{ uid: 'u1', number: 7, title: 'QA before release', status: 'done', prs: 1, agents: ['ext:task_1'] }];
   const live = { sessions: [{ id: 's', title: 't', items, agents: [{ id: 'a', name: 'w', task: 'secret task' }] }] };
   assert.ok(!JSON.stringify(createRedactor({ mode: 'basic' }).apply('live', live)).includes('secret task'), 'a task is a message body');
   assert.equal(createRedactor({ mode: 'basic' }).apply('live', live).sessions[0].items[0].title, 'QA before release');

@@ -5,8 +5,9 @@ import { S } from './strings.js';
 import { fmtDuration, fmtTokens, fmtUsd } from './format.js';
 import { providerTile, iconNode, callIcon, toolLabel } from './card.js';
 import { nowOf } from './mini.js';
+import { botLine, cardItems, itemText, moreText } from './bot-work.js';
 import { eventRow, when } from './activity.js';
-import { createBotCalls, botDot, botColor, ago } from './bot-calls.js';
+import { createBotCalls, botDot, botColor, ago, callGraph } from './bot-calls.js';
 import { createTeamView } from './team-view.js';
 import { readTeamView, saveTeamView } from './team-model.js';
 
@@ -41,8 +42,10 @@ const svgEl = (tag, attrs = {}) => {
 /** One session's flow: its main agent, then its agents in two columns (depth 1, deeper), each with the
  *  node it hangs from: the working ones (up to `max`), then the latest finished ones (up to `maxDone`), dimmed.
  *  `done` / `more` count the finished and working ones that did not fit. A worker that did an Orca work item
- *  hangs from that item (`items`, a column of their own between the main agent and its agents). */
-export function laneOf(session, max = SHOWN, maxDone = SHOWN_DONE) {
+ *  hangs from that item (`items`, a column of their own between the main agent and its agents). A bot's own items
+ *  (done in its chat, no worker) are in that column too, in the card's order (web/bot-work.js); `itemsRest`: the
+ *  folded ones, unless `open`. */
+export function laneOf(session, max = SHOWN, maxDone = SHOWN_DONE, { now = Date.now(), open = false } = {}) {
   const agents = session.agents ?? [];
   const root = agents.find((a) => a.depth === 0) ?? null;
   const kids = agents.filter((a) => a.depth > 0);
@@ -53,17 +56,20 @@ export function laneOf(session, max = SHOWN, maxDone = SHOWN_DONE) {
   const hangs = (a) => a.depth > 1 && a.parentId && ids.has(a.parentId);
   const itemOf = new Map(); // ponytail: a worker in two items hangs from the first
   for (const i of session.items ?? []) for (const id of i.agents ?? []) if (!itemOf.has(id)) itemOf.set(id, i);
-  const items = [];
+  const keep = new Set();
   const nodes = shown.map((a) => {
     if (hangs(a)) return { ...a, from: a.parentId, col: 2 };
     const it = itemOf.get(a.id);
     if (!it) return { ...a, from: root?.id ?? null, col: 1 };
-    const id = `item:${it.uid}`;
-    if (!items.some((i) => i.id === id)) items.push({ ...it, id });
-    return { ...a, from: id, col: 1 };
+    keep.add(it.uid);
+    return { ...a, from: `item:${it.uid}`, col: 1 };
   });
+  // a worker's item none of whose workers show is left out, as before; a bot's own item (no worker) is listed
+  const mine = (session.items ?? []).filter((i) => keep.has(i.uid) || !i.agents?.length);
+  const { shown: listed, rest } = cardItems(mine, { now, keep, open });
+  const items = listed.map((it) => ({ ...it, id: `item:${it.uid}` }));
   const doneRest = finished.slice(maxDone); const moreRest = running.slice(max); // named on the "+N more" chips' hover cards
-  return { root, items, nodes, done: doneRest.length, more: moreRest.length, doneRest, moreRest };
+  return { root, items, itemsRest: rest, nodes, done: doneRest.length, more: moreRest.length, doneRest, moreRest };
 }
 
 /** Calls per minute: the calls each agent made since the last look (`seen`: agent id -> calls then), over `dt` ms.
@@ -616,11 +622,20 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
 
   root.addEventListener('click', (e) => {
     hideTip();
+    const more = e.target.closest('.h-items-more');
+    if (more) { // unfold the card's items in place, until the page reloads
+      const l = lanes.get(more.dataset.lane);
+      opened.add(more.dataset.lane);
+      if (l) { paintLane(l.session, Date.now(), l.past); drawWires(); }
+      return;
+    }
     const n = e.target.closest('[data-sid]');
     if (n) onOpen(n.dataset.sid, n.dataset.aid || null, n.dataset.tab || 'graph');
   });
 
   const lanes = new Map(); // session id -> { el, svg, rootBtn, cols, chips: Map, lane }
+  const opened = new Set(); // lanes whose folded items were unfolded
+  let mail = []; // every bot message on the page, paired: the bot cards' lines
   const lastCalls = new Map(); // agent id -> calls seen
   let sparks = 0;
   let prevT = 0;
@@ -670,8 +685,14 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
     c.el.dataset.uid = it.uid;
     c.dot.className = `h-st st-${it.status}`;
     c.el.classList.toggle('run', it.status === 'working'); // in progress: lit like a running worker
+    c.el.classList.toggle('ask', it.status === 'needs_you');
+    c.el.classList.toggle('planned', it.status === 'planned');
+    c.el.classList.toggle('closed', it.status === 'done' || it.status === 'canceled');
     c.nm.textContent = `${it.number != null ? `#${it.number} ` : ''}${it.title}`;
-    c.now.textContent = S.home.item(S.activity.status[it.status] ?? it.status, it.agents.length, it.prs);
+    const text = itemText(it, Date.now());
+    const st = S.activity.status[it.status] ?? it.status;
+    if (it.status === 'needs_you' && text.startsWith(st)) c.now.replaceChildren(el('span', 'h-ask', st), text.slice(st.length)); // the status word in the question colour
+    else c.now.textContent = text;
     return c;
   }
 
@@ -710,6 +731,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
 
   function paintLive(sessions, today = []) {
     const now = Date.now();
+    mail = callGraph([...sessions, ...today]).mail;
     const order = sessions.map((s) => paintLane(s, now, false));
     const past = today.map((s) => paintLane(s, now, true));
     let agents = 0;
@@ -725,10 +747,11 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
   }
 
   function paintLane(s, now, past) {
-    const model = laneOf(s);
+    const model = laneOf(s, SHOWN, SHOWN_DONE, { now, open: opened.has(s.id) });
     const l = laneFor(s);
     l.model = model;
     l.session = s;
+    l.past = past;
     l.el.classList.toggle('bot', Boolean(s.bot));
     if (s.bot) l.el.style.setProperty('--bc', botColor(botLabel(s)));
     l.el.classList.toggle('routine', Boolean(s.routine));
@@ -738,10 +761,12 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
     }
     l.nm.replaceChildren(...(s.bot ? [el('span', 'badge bot', S.list.bot), botDot(botLabel(s)), el('span', 'h-nm-t', s.routine ? s.title ?? botLabel(s) : botLabel(s))] : [document.createTextNode(rootTitle(s))]));
     l.el.classList.toggle('past', past);
-    const n = past ? null : nowOf(s.agents ?? []);
-    l.now.textContent = past ? S.home.endedAt(S.home.ended[s.status] ?? S.home.ended.ok, clockOf(s.end ?? s.lastWrite))
-      : s.waiting ? S.home.waitingItems(s.waiting) // its turn ended: an agent still marked running is stale
-      : n ? `${n.agent.depth > 0 ? `${n.agent.name} · ` : ''}${n.tool ?? S.home.thinking}${n.since ? ` · ${fmtDuration(now - n.since)}` : ''}` : s.background ? S.status.background : S.home.idle;
+    const n = past || s.waiting ? null : nowOf(s.agents ?? []); // its turn ended: an agent still marked running is stale
+    l.now.textContent = n ? `${n.agent.depth > 0 ? `${n.agent.name} · ` : ''}${n.tool ?? S.home.thinking}${n.since ? ` · ${fmtDuration(now - n.since)}` : ''}`
+      : s.bot ? botLine(botLabel(s), mail, s.items, now) // what it does between turns: its messages, else its items
+      : past ? S.home.endedAt(S.home.ended[s.status] ?? S.home.ended.ok, clockOf(s.end ?? s.lastWrite))
+      : s.background ? S.status.background : S.home.idle;
+    l.now.title = l.now.textContent; // cut short in one line
     const meta = S.home.rootMeta((s.agents?.length ?? 1), fmtDuration((past ? s.end ?? s.lastWrite : now) - (s.start || now))) + (s.hostName ? ` · ${s.hostName}` : '');
     if (s.bot) { // a bot session never closes: what it does now ("2 running · active 5m ago"); its totals on hover
       // the same reading as the line above: a run that is done, or whose turn ended, has no agent running (a stale mark)
@@ -771,6 +796,12 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
     }
     const itemEls = model.items.map((it) => itemFor(l, it, s.id, model.nodes.filter((a) => a.from === it.id).map((a) => a.id)).el);
     for (const [id, c] of l.items) if (!model.items.some((it) => it.id === id)) { c.el.remove(); l.items.delete(id); }
+    if (model.itemsRest.length) {
+      l.itemsMore ??= Object.assign(el('button', 'h-items-more num'), { type: 'button' });
+      l.itemsMore.dataset.lane = s.id;
+      l.itemsMore.textContent = moreText(model.itemsRest);
+      itemEls.push(l.itemsMore);
+    }
     place(l.itemCol, itemEls);
     l.el.classList.toggle('with-items', itemEls.length > 0);
     place(l.cols[0], [...cols[0], ...tail]);
