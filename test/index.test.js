@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, realpathSync, symlinkSync, utime
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createIndex } from '../src/index/index.js';
+import { createIndex, REPARSE_MS, reparseWait } from '../src/index/index.js';
 import { parseSince } from '../src/index/scan.js';
 
 const FIX = fileURLToPath(new URL('./fixtures/', import.meta.url));
@@ -236,4 +236,10 @@ test('codex list: a closed last turn is not running even when just written; an o
   const by = Object.fromEntries(createIndex({ roots: { codex: [{ path: root }] }, source: 'codex', now: () => now }).list().map((s) => [s.id.slice(-4), s.status]));
   assert.equal(by.d0e1, 'ok');
   assert.equal(by.b0e2, 'running');
+});
+
+test('a running session is parsed again after 3 s, or after 4 times its last parse when that is longer', () => {
+  assert.equal(reparseWait(REPARSE_MS, 20), 3000, 'a normal session: the Home poll interval');
+  assert.equal(reparseWait(REPARSE_MS, 2000), 8000, 'a 2 s parse (a 100 MB bot session): every 8 s');
+  assert.equal(reparseWait(0, 2000), 0, 'off: parse on every change');
 });

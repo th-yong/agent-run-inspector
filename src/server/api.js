@@ -202,14 +202,15 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
     }
     if (pathname === '/api/system' && req.method === 'GET') return send(res, 200, 'system', await system(Number(url.searchParams.get('since')) || 0)); // Home: this machine's load
     if (pathname === '/api/live' && req.method === 'GET') { // running sessions with their agents (menu bar)
-      const sessions = index.list().filter((x) => x.status === 'running')
+      const all = index.list(); // one scan per request: the list re-reads every log folder
+      const sessions = all.filter((x) => x.status === 'running')
         .map((x) => { const o = openSession(x.id); return o && { ...o.summary, agents: briefAgents(o.spans), recent: recentCalls(o.spans) }; })
         .filter(Boolean)
         .sort((a, b) => b.lastWrite - a.lastWrite);
       if (url.searchParams.get('today') !== '1') return send(res, 200, 'live', { sessions });
       // Home also shows what ran earlier today (finished; Orca's scheduled runs left out), newest first
       const midnight = new Date().setHours(0, 0, 0, 0);
-      const today = index.list().filter((x) => x.status !== 'running' && !x.routine && (x.end ?? x.lastWrite) >= midnight)
+      const today = all.filter((x) => x.status !== 'running' && !x.routine && (x.end ?? x.lastWrite) >= midnight)
         .sort((a, b) => (b.end ?? b.lastWrite) - (a.end ?? a.lastWrite)).slice(0, TODAY_MAX)
         .map((x) => { const o = openSession(x.id); return o && { ...o.summary, agents: briefAgents(o.spans), recent: recentCalls(o.spans) }; })
         .filter(Boolean);
@@ -230,7 +231,7 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
       const ids = new Set(shown.map((s) => s.id));
       const ask = unanswered(shown);
       const newest = new Map();
-      for (const x of ask.size ? index.list() : []) {
+      for (const x of ask.size ? all : []) {
         if (!x.bot || x.routine || ids.has(x.id) || !ask.has(x.botName) || (x.end ?? x.lastWrite) < ask.get(x.botName)) continue;
         if (!(newest.get(x.botName)?.lastWrite >= x.lastWrite)) newest.set(x.botName, x);
       }

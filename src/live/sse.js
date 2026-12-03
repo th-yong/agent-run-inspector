@@ -97,6 +97,7 @@ export function createLiveHub({ index, redactor, pingMs = PING_MS, sweepMs = SWE
   /** Current seq of a session after syncing it, and its spans stamped with the seq of their last change. */
   function track(id, opened) {
     const st = sync(id, opened);
+    catchUp(id);
     return {
       seq,
       spans: opened.spans.map((s) => ({ ...s, seq: st.spans.get(s.id)?.seq ?? 0 })),
@@ -132,6 +133,28 @@ export function createLiveHub({ index, redactor, pingMs = PING_MS, sweepMs = SWE
     return summaries;
   }
 
+  // index.open() may hand back a parse up to REPARSE_MS old: the newer lines are sent once it parses again.
+  const later = new Map(); // session id -> timer
+  function syncOpened(id) {
+    try {
+      sync(id, index.open(id));
+    } catch {
+      return; // the session vanished or cannot be parsed right now; the next batch tries again
+    }
+    catchUp(id);
+  }
+  // also for a session first loaded or streamed inside the window, with no later write to wake it
+  function catchUp(id) {
+    const wait = index.pending?.(id) ?? 0;
+    if (!wait || later.has(id)) return;
+    const t = setTimeout(() => {
+      later.delete(id);
+      if (!closed && states.has(id)) syncOpened(id);
+    }, wait);
+    t.unref?.();
+    later.set(id, t);
+  }
+
   /** Feed this to createWatcher({ onBatch }). Works from what the index sees, not from the batch lines. */
   function onBatch() {
     if (closed) return;
@@ -139,11 +162,7 @@ export function createLiveHub({ index, redactor, pingMs = PING_MS, sweepMs = SWE
     const summaries = diffList();
     for (const summary of summaries) {
       if (!states.has(summary.id) || before.get(summary.id) === listSeen.get(summary.id)) continue;
-      try {
-        sync(summary.id, index.open(summary.id));
-      } catch {
-        // the session vanished or cannot be parsed right now; the next batch tries again
-      }
+      syncOpened(summary.id);
     }
   }
 
@@ -188,12 +207,15 @@ export function createLiveHub({ index, redactor, pingMs = PING_MS, sweepMs = SWE
 
   /** GET /api/sessions/:id/stream; `opened` is the result of index.open(id). */
   function streamSession(req, res, id, opened) {
-    return startStream(req, res, sync(id, opened).feed);
+    const { feed } = sync(id, opened);
+    catchUp(id);
+    return startStream(req, res, feed);
   }
 
   function close() {
     closed = true;
     clearInterval(sweep);
+    for (const t of later.values()) clearTimeout(t);
     for (const feed of [listFeed, ...[...states.values()].map((s) => s.feed)]) {
       for (const res of feed.clients) res.end();
       feed.clients.clear();

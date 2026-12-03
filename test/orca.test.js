@@ -6,8 +6,10 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { createIndex } from '../src/index/index.js';
-import { botNameOf, botOf, workerOf, OrcaDispatches } from '../src/adapters/claude-code/orca.js';
+import { botNameOf, botOf, workerOf, workerIdsIn, OrcaDispatches } from '../src/adapters/claude-code/orca.js';
 
 const T0 = Date.now() - 120e3;
 const at = (s) => new Date(T0 + s * 1000).toISOString();
@@ -290,4 +292,15 @@ test("a worker is found from Orca's report or a send when the bot printed no ids
   idx2.list();
   assert.deepEqual(idx2.open(BOT).spans.filter((s) => s.id.startsWith('ext:')).map((s) => s.id), ['ext:ctx_0f1']);
   assert.deepEqual(idx2.open(RIVAL).spans.filter((s) => s.id.startsWith('ext:')), [], 'the sender gets no card');
+});
+
+test('worker ids found in a file text do not keep the text alive', () => {
+  setFlagsFromString('--expose-gc');
+  const gc = runInNewContext('gc');
+  const used = () => { /a/.exec('a'); gc(); return process.memoryUsage().heapUsed; };
+  const before = used();
+  const ids = [];
+  for (let i = 0; i < 3; i++) ids.push(...workerIdsIn(`${'x'.repeat(16 << 20)} --dispatch-id ctx_abcdef00000${i} Your task ID is: task_abcdef00000${i}\n`));
+  assert.equal(ids.length, 6);
+  assert.ok(used() - before < 8 << 20, 'the 48 MB of text is freed');
 });

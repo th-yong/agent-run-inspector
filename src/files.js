@@ -9,9 +9,10 @@ function fail(code, message) {
   return err;
 }
 
+// .native: one realpath(3) call; the JS version lstats every path segment, and the list re-adds every file on each scan
 function realOrNull(p) {
   try {
-    return realpathSync(p);
+    return realpathSync.native(p);
   } catch {
     return null;
   }

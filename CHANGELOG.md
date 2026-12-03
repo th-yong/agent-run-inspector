@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.2] - 2026-12-03
+
+### Fixed
+
+- The server uses far less memory and CPU. A worker id found in a transcript kept that whole transcript (up to 100 MB) in memory for as long as the session stayed opened; 153 MB of a 173 MB heap was such text. A running session is now parsed again at most every 3 seconds (Home polls every 3), or every 4 times its last parse when that is longer, not on every poll and every written line: a bot session of 100 MB with 79 agents takes about 2 s per parse, so it is now parsed every ~8 s. Listing sessions no longer resolves every file path segment by segment, looks for a sub-agent folder only where one exists, and happens once per Home poll instead of twice. An opened session's live view can now trail its file by up to 3 seconds, and a very large running session's by up to ~8 seconds.
+
 ## [0.20.1] - 2026-12-03
 
 ### Fixed
@@ -480,7 +486,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.1...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.2...HEAD
+[0.20.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.1...v0.20.2
 [0.20.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.18.2...v0.19.0
