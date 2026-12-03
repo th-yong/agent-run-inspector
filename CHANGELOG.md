@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.3] - 2026-12-03
+
+### Fixed
+
+- With the Orca plugin's panel open, the service used about a third of a CPU core. Bots write to their logs all the time, so `GET /api/team` was computed again (a Home-sized read) on nearly every 5-second request. It is now computed at most every 15 s, and the plugin asks every 15 s while its panel is open (still every 2 min when closed). The panel's relative times keep ticking on their own.
+
 ## [0.23.2] - 2026-12-03
 
 ### Added
@@ -575,7 +581,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.23.2...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.23.3...HEAD
+[0.23.3]: https://github.com/th-yong/agent-run-inspector/compare/v0.23.2...v0.23.3
 [0.23.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.23.1...v0.23.2
 [0.23.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.23.0...v0.23.1
 [0.23.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.22.1...v0.23.0

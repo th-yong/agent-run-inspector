@@ -9,7 +9,7 @@ import type { OrcaWorkerApi } from 'orca/worker'
 import type { Status, Team, TeamState } from './protocol'
 import { statusBarText } from './text'
 
-export const PANEL_MS = 5_000 // while a panel shows
+export const PANEL_MS = 15_000 // while a panel shows: the server recomputes at most every 15 s anyway
 export const BACKGROUND_MS = 120_000 // for the status bar alone: /api/team parses sessions, so not more often
 // ponytail: a counts-only route can't skip that parsing (pending needs each bot's mail); add one if 2 min feels slow
 export const OFF_MS = [10_000, 30_000, 60_000] // ARI not answering: try again after these

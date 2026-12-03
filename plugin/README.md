@@ -23,7 +23,7 @@ No other files, no other network.
 | Token refused twice | "Can't sign in to Agent Run Inspector" | `ARI sign-in` |
 | Older than 0.23.0 | "Update Agent Run Inspector to 0.23.0+" | `ARI update` |
 
-It asks every 5 s while the panel is open and every 2 min otherwise (for the status bar); while ARI does not answer, after 10 s, 30 s, then every 60 s. Pressing the status bar item shows or hides the right sidebar (Orca has no command that opens one plugin's panel).
+It asks every 15 s while the panel is open and every 2 min otherwise (for the status bar); while ARI does not answer, after 10 s, 30 s, then every 60 s. Pressing the status bar item shows or hides the right sidebar (Orca has no command that opens one plugin's panel).
 
 ## Develop
 

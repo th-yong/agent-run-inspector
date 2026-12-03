@@ -43,7 +43,7 @@ async function openAri(bot?: string): Promise<void> {
 export function setup(ctx: PanelContext): void {
   ctx.subscriptions.push(plugin.on('team.changed', (s) => set(state, s)))
   void plugin.request('team.get').then((s) => set(state, s), () => {})
-  // While this panel is open the worker asks ARI every 5 s: keep one watch request open
+  // While this panel is open the worker asks ARI every 15 s: keep one watch request open
   void (async () => {
     while (!ctx.signal.aborted) {
       let pause = 1_000

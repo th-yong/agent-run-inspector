@@ -82,7 +82,7 @@ test('/api/team is computed again only after a log change (or when it is 30 s ol
   assert.equal(index.lists, lists, 'unchanged logs: the cached answer');
   handler.invalidateTeam();
   const realNow = Date.now;
-  Date.now = () => realNow() + 5e3; // past the 2 s floor
+  Date.now = () => realNow() + 16e3; // past the 15 s floor
   try { await get(handler, '/api/team'); } finally { Date.now = realNow; }
   assert.ok(index.lists > lists, 'a watcher batch makes the next request compute again');
   handler.live.close();

@@ -64,7 +64,7 @@ const TODAY_MAX = 8; // finished sessions Home shows from earlier today
 const MAIL_MAX = 300; // bot-to-bot messages per bot session Home gets (the newest)
 const TEAM_OPEN_MAX = 8;
 const TEAM_MAX_AGE_MS = 30e3; // GET /api/team: at most this old
-const TEAM_MIN_AGE_MS = 2e3; // ...and not computed again sooner, however often a log file changes
+const TEAM_MIN_AGE_MS = 15e3; // ...and not computed again sooner, however often a log file changes (each is a Home-sized read)
 const OPEN_HEADROOM = 2; // leave room for session detail requests between Home polls
 
 /** A session's newest calls for Home's event stream: what each was, who made it, when. */
