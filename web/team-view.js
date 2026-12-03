@@ -7,8 +7,8 @@ const SVG = 'http://www.w3.org/2000/svg';
 const el = (tag, cls, text) => { const n = document.createElement(tag); n.className = cls; if (text !== undefined) n.textContent = text; return n; };
 const svgEl = (tag, attrs = {}) => { const n = document.createElementNS(SVG, tag); for (const [k,v] of Object.entries(attrs)) n.setAttribute(k,String(v)); return n; };
 const reduced = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-const clock = (t) => new Date(t).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
-const since = (t) => new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+const clock = (t) => new Date(t).toLocaleTimeString("en-GB", {hour:'2-digit',minute:'2-digit'});
+const since = (t) => new Date(t).toLocaleString("en-US", {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
 
 export function teamState(s, now) {
   const running = s.status === 'running' && !s.waiting && (s.agents ?? []).some(a => a.status === 'running');
@@ -167,7 +167,7 @@ export function createTeamView({ onWork, onOpen }) {
       for(const p of [edge.hit,edge.line])p.setAttribute('d',route.d);
       edge.line.style.strokeWidth=recent>=3?'2.4':'1.5';
       edge.line.setAttribute('marker-start',`url(#team-dot-${e.kind})`);edge.line.setAttribute('marker-end',`url(#team-${only?'ring':'tip'}-${e.kind})`);
-      edge.label.setAttribute('x',route.label.x);edge.label.setAttribute('y',route.label.y-8);
+      edge.label.setAttribute('x',route.label.x);edge.label.setAttribute('y',route.label.y+4);
       edge.label.textContent=only?'':`×${recent}${pending?` ○${pending}`:''}`;
       const fresh=e.activity.recent.some(m=>now-m.at<120e3 && !seen.has(m.id ?? `${m.from}:${m.to}:${m.at}`));
       if(initialized && fresh && !reduced()) {
