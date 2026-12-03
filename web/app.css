@@ -852,7 +852,7 @@ body.mini { height: auto; background: var(--bg); }
 .tl-line.done { color: var(--call-reply); font-weight: 600; animation: tl-fadeout 3s ease-in forwards; }
 .tl-line:hover, .tl-line:focus-visible { background: var(--panel-2); }
 .tl-line:focus-visible { outline: 2px solid var(--text); }
-.tl-txt { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
+.tl-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tl-age { flex: none; font: 12px var(--mono); color: var(--team-muted); }
 .tl-more { align-self: flex-end; font-size: 11px; color: var(--team-muted); padding-right: 4px; }
 .tl-svg { display: block; overflow: visible; }
