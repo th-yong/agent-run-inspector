@@ -424,8 +424,9 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
       const a = activityOf(gotBy(bot), now);
       if (showsRow(a)) { rowFor(sid, bot, a); keepRow.add(sid); } // nothing recent or waited on: no row
     }
-    // the open popover's row went (its last hour ran out): close it with the row; closePop draws again
-    if (chosen && !keepRow.has(chosen.sid)) { closePop(); if (!chosen) return; }
+    // the open popover's row went (its last hour ran out): close it with the row, focus back on the card
+    // (the row is gone); closePop draws again
+    if (chosen && !keepRow.has(chosen.sid)) { popFrom = cardOf(chosen.sid) ?? popFrom; closePop(); if (!chosen) return; }
     for (const [sid, r] of rows) if (!keepRow.has(sid)) { dropRow(r); rows.delete(sid); }
     // lines: the chosen (else hovered) card's two busiest of the last W, else still waited on, to cards on screen
     const f = chosen ?? hover;
