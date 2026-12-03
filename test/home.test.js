@@ -119,6 +119,7 @@ test('a remote host with no memory reading says "memory —", not "memory 0%"', 
 });
 
 test('newestRuns: a bot\'s line goes on its newest card only; older cards keep their own end', () => {
-  const runs = [{ id: 'a', bot: 'dev', botName: 'Dev', lastWrite: 5 }, { id: 'b', bot: 'dev', botName: 'Dev', lastWrite: 9 }, { id: 'c', bot: 'qa', lastWrite: 1 }, { id: 'cli', lastWrite: 99 }];
+  const runs = [{ id: 'a', bot: 'dev', botName: 'Dev', lastWrite: 5 }, { id: 'b', bot: 'dev', botName: 'Dev', lastWrite: 9 }, { id: 'c', bot: 'qa', lastWrite: 1 }, { id: 'cli', lastWrite: 99 },
+    { id: 'r', bot: 'dev', botName: 'Dev', routine: true, lastWrite: 50 }, { id: 'far', bot: 'dev', botName: 'Dev', host: 'mini', lastWrite: 60 }];
   assert.deepEqual([...newestRuns(runs)], [['Dev', 'b'], ['qa', 'c']]);
 });

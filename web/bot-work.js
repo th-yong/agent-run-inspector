@@ -2,8 +2,6 @@
 // order a card lists them, and the card's line under the bot's name. Pure: no DOM.
 import { S } from './strings.js';
 import { ago, isPending, shortSubject } from './bot-calls.js';
-import { nowOf } from './mini.js';
-import { fmtDuration } from './format.js';
 
 export const ITEMS_SHOWN = 4; // items a card lists before "+N more" (a Needs you item is never folded)
 export const DONE_SHOWN_MS = 24 * 60 * 60e3; // a finished item no worker on the card did stays this long
@@ -64,10 +62,3 @@ export function botState(bot, mail, items = [], now = Date.now()) {
 }
 export const botLine = (...a) => botState(...a).text;
 
-/** Line 2 of a bot's Work card and of its Team row (one function, so the two read the same): its agent at work
- *  first (`past`: its turn ended, so an agent still marked running is stale), else botState. */
-export function botNow(s, mail, now = Date.now(), past = false) {
-  const n = past || s.waiting ? null : nowOf(s.agents ?? []);
-  if (n) return { kind: 'running', text: `${n.agent.depth > 0 ? `${n.agent.name} · ` : ''}${n.tool ?? S.home.thinking}${n.since ? ` · ${fmtDuration(now - n.since)}` : ''}` };
-  return s.bot ? botState(s.botName ?? s.bot, mail, s.items, now) : null;
-}

@@ -1,7 +1,9 @@
 // Team view swimlanes, the model (pure: no DOM). Pairing, "pending" and the time window come from bot-calls.js;
-// a bot's line 2 is the Work card's (bot-work.js botNow).
+// a bot's line 2 is the Work card's (botNow, here: bot-work.js is loaded by the service too and stays DOM-free).
 import { callGraph, isPending, shortSubject, W_MS } from './bot-calls.js';
-import { botNow } from './bot-work.js';
+import { botState } from './bot-work.js';
+import { nowOf } from './mini.js';
+import { fmtDuration } from './format.js';
 import { S } from './strings.js';
 
 const ORDER = ['lead', 'planner', 'designer', 'reviewer', 'dev', 'qa'];
@@ -21,6 +23,14 @@ export function teamOf(s) {
 const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 const roleOrder = (name) => { const i = ORDER.indexOf(name.toLowerCase().split(/\s+/).at(-1)); return i < 0 ? ORDER.length : i; };
 const keyOf = (m) => m.id ?? `${m.from}\u0000${m.to}\u0000${m.at}`;
+/** Line 2 of a bot's Work card and of its Team row (one function, so the two read the same): its agent at work
+ *  first (`past`: its turn ended, so an agent still marked running is stale), else botState. */
+export function botNow(s, mail, now = Date.now(), past = false) {
+  const n = past || s.waiting ? null : nowOf(s.agents ?? []);
+  if (n) return { kind: 'running', text: `${n.agent.depth > 0 ? `${n.agent.name} · ` : ''}${n.tool ?? S.home.thinking}${n.since ? ` · ${fmtDuration(now - n.since)}` : ''}` };
+  return s.bot ? botState(s.botName ?? s.bot, mail, s.items, now) : null;
+}
+
 export const cut = (t, n = OPEN_CUT) => t.length > n ? `${t.slice(0, n - 1)}…` : t;
 
 /**

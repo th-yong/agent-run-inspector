@@ -4,11 +4,11 @@
 import { S } from './strings.js';
 import { fmtDuration, fmtTokens, fmtUsd } from './format.js';
 import { providerTile, iconNode, callIcon, toolLabel } from './card.js';
-import { botNow, cardItems, itemText, moreText } from './bot-work.js';
+import { cardItems, itemText, moreText } from './bot-work.js';
 import { eventRow, when } from './activity.js';
 import { createBotCalls, botDot, botColor, ago, callGraph } from './bot-calls.js';
 import { createTeamView } from './team-view.js';
-import { readTeamView, saveTeamView } from './team-model.js';
+import { readTeamView, saveTeamView, botNow } from './team-model.js';
 
 const LIVE_MS = 3000;
 const SYS_MS = 2000;
@@ -402,10 +402,10 @@ function createStream() {
 
 /** A bot's name from its bot.json, else its folder. */
 const botLabel = (s) => s.botName ?? s.bot;
-/** Bot name -> the id of its newest run among these (by last write). */
+/** Bot name -> the id of its newest run among these (by last write; a scheduled run or another computer's is not it). */
 export function newestRuns(sessions) {
   const best = new Map();
-  for (const s of sessions) if (s.bot && !((best.get(botLabel(s))?.lastWrite ?? -1) >= (s.lastWrite ?? 0))) best.set(botLabel(s), s);
+  for (const s of sessions) if (s.bot && !s.routine && !s.host && !((best.get(botLabel(s))?.lastWrite ?? -1) >= (s.lastWrite ?? 0))) best.set(botLabel(s), s);
   return new Map([...best].map(([k, s]) => [k, s.id]));
 }
 
@@ -773,8 +773,8 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
     }
     l.nm.replaceChildren(...(s.bot ? [el('span', 'badge bot', S.list.bot), botDot(botLabel(s)), el('span', 'h-nm-t', s.routine ? s.title ?? botLabel(s) : botLabel(s))] : [document.createTextNode(rootTitle(s))]));
     l.el.classList.toggle('past', past);
-    const own = !s.bot || newestRun.get(botLabel(s)) === s.id; // a bot's older card keeps its own end; the bot's line is on its newest
-    const line = own ? botNow(s, mail, now, past) : null; // its agent at work; a bot between turns: its messages, else its items
+    let line = botNow(s, mail, now, past); // its agent at work; a bot between turns: its messages, else its items
+    if (line && line.kind !== 'running' && newestRun.get(botLabel(s)) !== s.id) line = null; // a bot's older card keeps its own end
     const between = line?.kind === 'running' ? null : line;
     l.now.textContent = line ? line.text
       : past ? S.home.endedAt(S.home.ended[s.status] ?? S.home.ended.ok, clockOf(s.end ?? s.lastWrite))
