@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The service log says why Orca's work items couldn't be read live, cause first and without the database path: "Orca work items: DB busy or closed, read the file on disk without its WAL (sqlite: unable to open database file)", or "DB unreadable, kept the last answer (sqlite: …; on disk: …)".
+- The service log says why Orca's work items couldn't be read live, cause first and without the database path: "Orca work items: DB busy or closed, read the file on disk without its WAL (sqlite: unable to open database file)", or "DB unreadable, kept the last answer (sqlite: …; on disk: …)". A timeout reads "timed out" and a silent failure its exit code: the line never carries the command, the path or the SQL.
 
 ## [0.23.1] - 2026-12-03
 

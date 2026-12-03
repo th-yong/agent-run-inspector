@@ -160,6 +160,12 @@ test('itemsForHome: when the read-only WAL read fails, the file on disk is read;
   const [b] = await itemsForHome(runs, { ...env, ARI_SQLITE_BIN: dead }, now + 6000);
   assert.deepEqual(b.map((i) => i.number).sort(), [1, 2, 3, 4, 5], 'unreadable: not an empty card');
   assert.ok(logged.some((l) => l.includes('DB unreadable, kept the last answer (sqlite: database is locked; on disk: database is locked)')));
+  const mute = join(env.HOME, 'sqlite3-mute'); // fails with nothing on stderr: the log must not fall back to the command line
+  writeFileSync(mute, '#!/bin/sh\nexit 3\n', { mode: 0o755 });
+  logged.length = 0;
+  await itemsForHome(runs, { ...env, ARI_SQLITE_BIN: mute }, now + 12000);
+  assert.ok(logged.some((l) => l.includes('DB unreadable, kept the last answer (sqlite: exit 3; on disk: exit 3)')), logged.join(''));
+  assert.ok(!logged.join('').includes(env.HOME) && !/select/i.test(logged.join('')), 'no path or SQL in the log');
 });
 
 test('Home items: strict live hides titles, basic keeps them', () => {

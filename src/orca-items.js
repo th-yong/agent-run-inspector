@@ -17,8 +17,10 @@ const ATTACHED = /@"([^"\n]{1,1000})"/g;
 function sqlite(args, env) {
   return new Promise((done) => {
     execFile(env.ARI_SQLITE_BIN || 'sqlite3', args, { maxBuffer: 16 << 20, timeout: 10_000 }, (err, out, errOut) => {
-      // 'Error: unable to open database "file:…": x', 'Error: in prepare, x', 'Parse error in …: x' -> 'x': the cause, no path
-      if (err) return done({ error: String(errOut || err.message).trim().split('\n')[0].replace(/^(?:Error: (?:in prepare, |unable to open database "[^"]*": )?|Parse error[^:]*: )/, '').slice(0, 200) || 'failed' });
+      // 'Error: unable to open database "file:…": x', 'Error: in prepare, x', 'Parse error in …: x' -> 'x': the cause, no path.
+      // Never err.message: it is "Command failed: sqlite3 <the file's path> <the SQL>".
+      const said = String(errOut ?? '').trim().split('\n')[0].replace(/^(?:Error: (?:in prepare, |unable to open database "[^"]*": )?|Parse error[^:]*: )/, '');
+      if (err) return done({ error: err.killed ? 'timed out' : said.slice(0, 200) || (err.signal ?? `exit ${err.code}`) });
       try { done({ rows: out.trim() ? JSON.parse(out) : [] }); } catch { done({ error: 'not JSON' }); }
     });
   });
