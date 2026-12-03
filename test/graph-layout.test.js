@@ -284,3 +284,18 @@ test('narrow width: running siblings come before finished ones, start order kept
   const m = byId(wide);
   assert.ok(m.get('c0').x < m.get('c1').x);
 });
+
+
+test("bot cards reserve 264px in normal and dense layouts without overlapping workers", () => {
+  for (const count of [2, 9]) {
+    const spans = [root({role: "bot"}), ...kids(count, {status: "running"})];
+    for (const width of [800, 1300]) {
+      const result = layoutGraph(spans, {width});
+      assert.equal(byId(result).get("r").w, 264);
+      assert.equal(byId(result).get("c0").w, count > 8 ? CARD_W_DENSE : CARD_W);
+      assertNoOverlap(result);
+      assertInside(result, width);
+      assertEdgesClear(result);
+    }
+  }
+});

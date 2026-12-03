@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { prepareGraph, hiddenAgents, foldedAgents, ownTotals } from '../web/graph.js';
-import { cardInfo, callRows, barPct, toolLabel, statusKey } from '../web/card.js';
+import { cardInfo, callRows, barPct, toolLabel, statusKey, statusWord, headTexts } from '../web/card.js';
+import { S } from '../web/strings.js';
 
 // Synthetic spans only.
 const agent = (id, parentId, extra = {}) => ({ id, parentId, kind: 'agent', name: id, status: 'ok', start: 0, end: 10, ...extra });
@@ -126,4 +127,20 @@ test("cardInfo: a bot's card keeps its plain name for the dot and the text, and 
   const info = cardInfo({ id: 'a', role: 'bot', bot: 'th-yong-pr', botName: 'Reviewer', status: 'running', start: 0 }, [], 1000);
   assert.deepEqual([info.bot, info.botName, info.name], [true, 'Reviewer', 'Bot · Reviewer']);
   assert.equal(cardInfo({ id: 'b', role: 'orchestrator', name: 'x', status: 'ok' }, [], 0).botName, undefined);
+});
+
+test("statusWord: a card's status in words for its label (running too, never the mark or 'undefined')", () => {
+  assert.equal(statusWord('running'), S.status.running);
+  assert.equal(statusWord('done'), S.status.ok);
+  assert.equal(statusWord('failed'), S.status.error);
+  assert.equal(statusWord('cancelled'), S.status.cancelled);
+  assert.equal(statusWord('whatever'), S.status.unknown);
+});
+
+test("headTexts: a bot's card leaves the model out of its head (title and label keep it); other cards keep it beside the name", () => {
+  const bot = headTexts({ name: 'Bot · stt-arena 개발봇', bot: true, model: 'claude-opus-5-5', status: 'running' });
+  assert.deepEqual(bot, { model: '', title: 'Bot · stt-arena 개발봇 · claude-opus-5-5', label: `Bot · stt-arena 개발봇, ${S.status.running}, claude-opus-5-5` });
+  const agent = headTexts({ name: 'worker', bot: false, model: 'claude-opus-5-5', status: 'done' });
+  assert.deepEqual(agent, { model: 'claude-opus-5-5', title: 'worker', label: `worker, ${S.status.ok}` });
+  assert.equal(headTexts({ name: 'Bot · Dev', bot: true, model: null, status: 'done' }).title, 'Bot · Dev');
 });
