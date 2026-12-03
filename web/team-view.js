@@ -27,12 +27,18 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false }) {
   const names = el('div', 'tl-names');
   const time = el('div', 'tl-time');
   const openCol = el('div', 'tl-open');
+  // Two layers: the axis stays; what slides is an HTML box around its own SVG, so the compositor moves it each
+  // second without repainting, and the pulsing tips and highlight runs are HTML boxes too (an animated SVG
+  // element repaints its whole SVG every frame)
   const svg = svgEl('svg', { class: 'tl-svg', 'aria-hidden': 'true' });
-  const clipId = `tl-clip-${Math.random().toString(36).slice(2, 8)}`;
-  const clip = svgEl('rect', { x: 0, y: 0 }, svgEl('clipPath', { id: clipId }, svgEl('defs', {}, svg)));
   const gAxis = svgEl('g', {}, svg);
-  const gSlide = svgEl('g', {}, svgEl('g', { 'clip-path': `url(#${clipId})` }, svg));
-  time.append(svg);
+  const clip = el('div', 'tl-clip');
+  const slide = el('div', 'tl-slide');
+  const move = svgEl('svg', { class: 'tl-svg', 'aria-hidden': 'true' });
+  const gSlide = svgEl('g', {}, move);
+  const glow = el('div', 'tl-glow'); // the tips and runs
+  slide.append(move, glow); clip.append(slide);
+  time.append(svg, clip);
   const other = el('div', 'team-other');
   const empty = el('div', 'team-empty', S.team.empty);
   root.append(names, time, openCol, other, empty);
@@ -54,8 +60,8 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false }) {
 
   function setHl(id) { hl = id; paintHl(); }
   function paintHl() {
-    svg.classList.toggle('hl', Boolean(hl));
-    for (const n of svg.querySelectorAll('[data-l]')) n.classList.toggle('on', n.dataset.l === hl);
+    time.classList.toggle('hl', Boolean(hl));
+    for (const n of move.querySelectorAll('[data-l]')) n.classList.toggle('on', n.dataset.l === hl);
   }
   openCol.addEventListener('pointerover', (e) => { const l = e.target.closest?.('.tl-line[data-l]'); if (l) setHl(l.dataset.l); });
   openCol.addEventListener('pointerleave', () => { if (!openCol.contains(document.activeElement)) setHl(null); });
@@ -139,7 +145,8 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false }) {
     const L = 4; const R = w - 10; const X = (t) => R - ((now - t) / W_MS) * (R - L);
     const y = new Map(model.rows.map((r, i) => [r.name, ys[i]]));
     svg.setAttribute('width', w); svg.setAttribute('height', height); svg.setAttribute('viewBox', `0 0 ${w} ${height}`);
-    clip.setAttribute('width', R + 8); clip.setAttribute('height', height);
+    move.setAttribute('width', R + 8); move.setAttribute('height', height); move.setAttribute('viewBox', `0 0 ${R + 8} ${height}`);
+    clip.style.width = `${R + 8}px`; clip.style.height = `${height}px`;
     gAxis.replaceChildren();
     for (let m = 0; m <= 60; m += 15) {
       const x = R - (m / 60) * (R - L);
@@ -149,6 +156,8 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false }) {
     for (const c of ys) svgEl('line', { x1: L, x2: R, y1: c, y2: c, class: 'tl-hair' }, gAxis);
     if (!model.arrows.length) svgEl('text', { x: (L + R) / 2, y: (HEAD + height) / 2, class: 'tl-none', 'text-anchor': 'middle' }, gAxis).textContent = S.team.empty;
     gSlide.replaceChildren();
+    const glows = [];
+    const box = (cls, x, top, w, color) => { const b = el('span', cls); b.style.cssText = `left:${x}px;top:${top}px;width:${w}px${color ? `;background:${color}` : ''}`; glows.push(b); };
     const edge = now - W_MS - 60e3;
     for (const q of model.requests) {
       const open = q.end == null; const x0 = X(Math.max(q.at, edge)); const x1 = X(q.end ?? now);
@@ -156,8 +165,8 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false }) {
         const by = y.get(q.to) - 4;
         svgEl('rect', { x: x0, y: by, width: Math.max(2, x1 - x0), height: 8, rx: 4, class: `tl-bar${open ? ' open' : ''}`, style: `fill:${botColor(q.to)}`, 'data-l': q.id }, gSlide);
         if (open && !rm) {
-          svgEl('rect', { x: x1 - 3, y: by, width: 3, height: 8, rx: 1.5, class: 'tl-cap', style: `fill:${botColor(q.to)}` }, gSlide);
-          if (x1 - x0 > 40) svgEl('rect', { x: x1 - 40, y: by, width: 14, height: 8, rx: 4, class: 'tl-shimmer' }, gSlide);
+          box('tl-cap', x1 - 3, by, 3, botColor(q.to));
+          if (x1 - x0 > 40) box('tl-shimmer', x1 - 40, by, 14);
         }
       }
       svgEl('line', { x1: x0, x2: x1, y1: y.get(q.from), y2: y.get(q.from), class: `tl-rail k-${q.kind}${open ? ' open' : ''}`, 'data-l': q.id }, gSlide);
@@ -174,8 +183,9 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false }) {
     }
     for (const a of model.arrows) seen.add(a.id);
     painted = true;
-    gSlide.style.transition = 'none'; gSlide.style.transform = 'translateX(0)';
-    if (!rm) { gSlide.getBoundingClientRect(); gSlide.style.transition = 'transform 1s linear'; gSlide.style.transform = `translateX(${-(R - L) / 3600}px)`; }
+    glow.replaceChildren(...glows);
+    slide.style.transition = 'none'; slide.style.transform = 'translateX(0)';
+    if (!rm) { slide.getBoundingClientRect(); slide.style.transition = 'transform 1s linear'; slide.style.transform = `translateX(${-(R - L) / 3600}px)`; }
     paintHl();
   }
 
@@ -205,7 +215,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false }) {
     other.replaceChildren(); other.hidden = !model.external.length;
     if (model.external.length) other.append(el('span', '', S.team.other), ...model.external.map((name) => el('span', 'team-external', name)));
     shown = true;
-    if (has) paint(now);
+    if (has && !document.hidden) paint(now); // a poll on a hidden tab paints nothing
     run();
   }
   return {

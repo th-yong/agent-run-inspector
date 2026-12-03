@@ -834,7 +834,11 @@ body.mini { height: auto; background: var(--bg); }
 .team-legend > span { display: inline-flex; align-items: center; gap: 4px; }
 .team-window { color: var(--muted); }
 .tl-names, .tl-open { position: relative; min-width: 0; }
-.tl-time { min-width: 0; }
+.tl-time { min-width: 0; position: relative; }
+.tl-clip { position: absolute; left: 0; top: 0; overflow: hidden; pointer-events: none; }
+.tl-clip .tl-svg { pointer-events: auto; }
+.tl-slide { position: absolute; inset: 0; will-change: transform; }
+.tl-glow > span { position: absolute; height: 8px; }
 .tl-team { position: absolute; left: 0; right: 0; height: 22px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--team-muted); font-size: 11px; font-variant: small-caps; letter-spacing: .04em; }
 .tl-name { position: absolute; left: 0; right: 0; height: 60px; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 0 6px; border: 0; border-radius: 8px; background: transparent; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
 .tl-name:hover { background: var(--panel-2); }
@@ -866,11 +870,12 @@ body.mini { height: auto; background: var(--bg); }
 .tl-arrow line, .tl-arrow .tip { stroke: var(--k); stroke-width: 1.7; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .tl-arrow circle { fill: var(--k); }
 .tl-ping { fill: none; stroke: var(--k); stroke-width: 1.5; transform-box: fill-box; transform-origin: center; animation: tl-ping 1s ease-out forwards; }
-.tl-cap { animation: tl-cap 2.4s ease-in-out infinite; }
-.tl-shimmer { fill: var(--text); opacity: 0; animation: tl-shimmer 1.8s ease-in-out infinite; }
+.tl-cap { border-radius: 1.5px; will-change: opacity; animation: tl-cap 2.4s ease-in-out infinite; }
+.tl-shimmer { border-radius: 4px; background: var(--text); opacity: 0; will-change: transform, opacity; animation: tl-shimmer 1.8s ease-in-out infinite; }
 .drawin { transform-box: fill-box; animation: tl-drawin .45s cubic-bezier(.3, .7, .2, 1) both; }
 .drawin.down { transform-origin: 50% 0; } .drawin.up { transform-origin: 50% 100%; }
-.tl-svg.hl [data-l] { opacity: .15; } .tl-svg.hl [data-l].on { opacity: 1; }
+.tl-time.hl [data-l] { opacity: .15; } .tl-time.hl [data-l].on { opacity: 1; }
+.tl-time.hl .tl-glow { opacity: .15; }
 .team-view.paused * { animation-play-state: paused !important; }
 @keyframes tl-drawin { from { transform: scaleY(0); opacity: .2; } to { transform: scaleY(1); opacity: 1; } }
 @keyframes tl-ping { from { transform: scale(1); opacity: .9; } to { transform: scale(3); opacity: 0; } }
