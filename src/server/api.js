@@ -231,7 +231,7 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
       const ids = new Set(shown.map((s) => s.id));
       const ask = unanswered(shown);
       const newest = new Map();
-      for (const x of ask.size ? index.list() : []) {
+      for (const x of ask.size ? all : []) {
         if (!x.bot || x.routine || ids.has(x.id) || !ask.has(x.botName) || (x.end ?? x.lastWrite) < ask.get(x.botName)) continue;
         if (!(newest.get(x.botName)?.lastWrite >= x.lastWrite)) newest.set(x.botName, x);
       }

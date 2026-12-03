@@ -7,7 +7,9 @@ import { applyRoles } from '../model/roles.js';
 import { botNameFor, openEntry, quickSummary, RUNNING_MS } from './summary.js';
 import { threadNames } from '../adapters/codex/names.js';
 
-const MAX_OPEN = 16;
+// Home opens every running session, up to 8 from earlier today and one per bot awaiting a reply on each poll:
+// past this many the cache would evict them all every poll and parse them all again.
+const MAX_OPEN = 32;
 // A running session changes with every line it writes, and a big one (100 MB, dozens of agents) takes
 // seconds to parse: it is parsed again at most this often (Home polls every 3 s). pending() says when.
 export const REPARSE_MS = 3000;
