@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-03
+
+### Changed
+
+- Home: bot cards say what is happening now, not totals that only grow (a bot's session never closes). A card's received row counts the last hour: the senders of that hour (busiest first, by avatar and name) and "×4 · 1h". A request it received and has not answered yet (a handoff or question with no reply, at most 24 hours old; a status needs none) shows as a hollow ring and "1 pending"; with nothing in the last hour but something pending the row stays, faded (no ×N). With neither, the row is gone. A card's lines follow the same: the two busiest of the last hour, else a pending-only pair, faint with a ring at the receiving end.
+- Hover the received row or a line for the details: Pending (oldest first, "waiting 42m"), Last hour ("12m ago") and "157 total · since Nov 24 14:47"; the total is only here.
+- A bot card's second line is "2 running · active 5m ago" (or "Idle · active 3h ago"); its agents and total time ("76 agents · 211h 45m") are in its tooltip.
+
 ## [0.18.2] - 2026-12-03
 
 ### Changed
@@ -458,7 +466,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.18.2...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.18.2...v0.19.0
 [0.18.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.18.1...v0.18.2
 [0.18.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.17.0...v0.18.0

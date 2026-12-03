@@ -1,7 +1,7 @@
 // Bot-to-bot calls on Home's live flow: which Orca bot sent which a handoff, question or status. Read from
-// each bot session's received mail (`mail` in GET /api/live). Nothing is drawn by default: a bot card with mail
-// gets a "Received" row inside it, and only while a card is hovered, focused or chosen (its row's popover open)
-// are its busiest two lines drawn, in the flow's left padding (lanes 6px and 13px from the cards).
+// each bot session's received mail (`mail` in GET /api/live). Nothing is drawn by default: a bot card that received
+// mail in the last hour, or still has a request to answer, gets a "Received" row inside it (recent counts, never
+// totals), and only while a card is hovered, focused or chosen (its row's popover open) are its busiest two lines drawn, in the flow's left padding (lanes 6px and 13px from the cards).
 // With no bot mail nothing is added at all.
 import { S } from './strings.js';
 
@@ -24,6 +24,7 @@ const svgEl = (tag, attrs = {}) => {
 };
 const two = (n) => String(n).padStart(2, '0');
 const hm = (t) => { const d = new Date(t); return `${two(d.getHours())}:${two(d.getMinutes())}`; };
+const since = (t) => `${new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} ${hm(t)}`; // Nov 24 14:47
 
 // ---- a bot's own colour (six: the team's bots by name, any other by a hash of its name) and initials ----
 const NAMED = ['lead', 'planner', 'dev', 'reviewer', 'qa', 'designer'];
@@ -105,6 +106,33 @@ export function edgeTitle(e) {
   return [`${e.from} → ${e.to}`, ...['handoff', 'question', 'status'].filter((k) => e.counts[k]).map((k) => `${S.calls.kind[k]} ${e.counts[k]}`), reply].filter(Boolean).join(' · ');
 }
 
+// ---- recent activity: a bot session never closes, so the card says what is happening now, not totals ----
+export const W_MS = 60 * 60e3; // recent: the last hour (S.calls.w and S.calls.lastW say it)
+export const PENDING_MS = 24 * 60 * 60e3; // a request unanswered for longer is no longer waited on
+/** Within the last W at `now` (W old at most: 59 minutes yes, 61 no). */
+export const isRecent = (m, now) => now - m.at <= W_MS;
+/** A request still waited on: a handoff or question with no reply yet, 24 hours old at most (a status needs none). */
+export const isPending = (m, now) => (m.type === 'handoff' || m.type === 'question') && !m.answer && now - m.at <= PENDING_MS;
+/** "now", then 5m, 3h, 2d. */
+export function ago(ms) {
+  const m = Math.floor(ms / 60e3);
+  return m < 1 ? 'now' : m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h` : `${Math.floor(m / 1440)}d`;
+}
+/**
+ * What `got` (messages, e.g. a bot's received mail) says at `now` (pure): the recent ones newest first, the pending
+ * ones oldest first, the senders by count (of the recent ones, else of the pending ones), the total and the first time.
+ */
+export function activityOf(got, now) {
+  const recent = got.filter((m) => isRecent(m, now)).sort((a, b) => b.at - a.at);
+  const pending = got.filter((m) => isPending(m, now)).sort((a, b) => a.at - b.at);
+  const count = new Map();
+  for (const m of recent.length ? recent : pending) count.set(m.from, (count.get(m.from) ?? 0) + 1);
+  const senders = [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([from, n]) => ({ from, n }));
+  return { recent, pending, senders, total: got.length, since: got.length ? Math.min(...got.map((m) => m.at)) : null };
+}
+/** A bot gets a Received row (and may keep its popover open) only while something is recent or waited on. */
+export const showsRow = (a) => a.recent.length > 0 || a.pending.length > 0;
+
 export const LANES = [6, 13]; // px left of the cards (the outer one off the panel's edge)
 const R = 8; // corner
 const SLOT = 10; // two ends on one card, this far apart
@@ -154,11 +182,13 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
     end.append(svgEl('path', { class: 'bc-tip', d: 'M1 0.5 L5 4 L1 7.5' }));
     const dot = svgEl('marker', { id: `bc-dot-${k}`, markerWidth: 4, markerHeight: 4, refX: 2, refY: 2, markerUnits: 'userSpaceOnUse', class: `k-${k}` });
     dot.append(svgEl('circle', { class: 'bc-dot', cx: 2, cy: 2, r: 2 }));
-    defs.append(end, dot);
+    const ring = svgEl('marker', { id: `bc-ring-${k}`, markerWidth: 8, markerHeight: 8, refX: 4, refY: 4, markerUnits: 'userSpaceOnUse', class: `k-${k}` });
+    ring.append(svgEl('circle', { class: 'bc-ring', cx: 4, cy: 4, r: 2.25 })); // 6px across, hollow: still waited on
+    defs.append(end, dot, ring);
   }
   svg.append(defs);
   const layer = el('div', 'bc-layer'); // the line tooltip and the popover
-  const tip = el('div', 'bc-tipline');
+  const tip = el('div', 'bc-tipline bc-card');
   tip.setAttribute('role', 'tooltip');
   tip.hidden = true;
   const legend = el('span', 'bc-legend');
@@ -212,6 +242,7 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
   }
 
   const received = (bot) => graph.edges.filter((e) => e.to === bot);
+  const gotBy = (bot) => graph.mail.filter((m) => m.to === bot && m.from !== bot);
 
   // the popover of one card: what it received, by sender (busiest first), each sender's messages oldest first
   function openPop(f, opener) {
@@ -253,18 +284,43 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
 
   // the line tooltip: 12px right of and below the pointer (never above it); over a card's name row it moves
   // down to that card's Received row, so it never covers a bot's name or Bot tag
-  function showTip(e, ev) {
-    tip.textContent = edgeTitle(e);
+  // the hover card: Pending (oldest first), the last W (newest first), the total; a section with no rows is left out
+  const MAX_ROWS = 6; // ponytail: the popover lists them all
+  function cardRows(list, right) {
+    return list.slice(0, MAX_ROWS).map((m) => {
+      const r = el('div', `bc-card-r k-${m.type}`);
+      const what = el('span', 'bc-card-w');
+      if (isPending(m, Date.now())) what.append(el('i', 'bc-ring-i'));
+      what.append(`${S.calls.kind[m.type]} · ${m.from} → ${m.to}`);
+      r.append(what, el('span', 'bc-card-t', right(m)));
+      return r;
+    });
+  }
+  function fillCard(got) {
+    const now = Date.now();
+    const a = activityOf(got, now);
+    const parts = [];
+    if (a.pending.length) parts.push(el('div', 'bc-card-h', S.calls.pendingH), ...cardRows(a.pending, (m) => S.calls.waiting(ago(now - m.at))));
+    if (a.recent.length) parts.push(el('div', `bc-card-h${parts.length ? ' bc-card-sep' : ''}`, S.calls.lastW), ...cardRows(a.recent, (m) => S.calls.ago(ago(now - m.at))));
+    if (a.total) parts.push(el('div', `bc-card-f${parts.length ? ' bc-card-sep' : ''}`, S.calls.total(a.total, since(a.since))));
+    tip.replaceChildren(...parts);
+  }
+  // 12px right of and below the pointer (never above it); over a card's name row it moves down to that card's
+  // Received row, so it never covers a bot's name or Bot tag
+  function showTip(got, ev) {
+    fillCard(got);
     tip.hidden = false;
     const fr = flow.getBoundingClientRect();
     const w = tip.offsetWidth; const h = tip.offsetHeight + 2; // and a 2px margin
-    const left = Math.max(4, Math.min(ev.clientX + 12, fr.left + flow.clientWidth - w - 4));
+    const maxLeft = fr.left + flow.clientWidth - w - 4;
+    let left = Math.max(4, Math.min(ev.clientX + 12, maxLeft));
     let top = ev.clientY + 12;
     for (const b of boxes) for (const nm of b.querySelectorAll('.h-node.root .h-nm')) {
       const r = nm.getBoundingClientRect();
       if (left < r.right + 2 && left + w > r.left && top < r.bottom + 2 && top + h > r.top) {
-        const row = nm.closest('.h-root-cell')?.querySelector('.bc-got');
-        top = Math.max(top, row ? row.getBoundingClientRect().top : r.bottom + 4);
+        // past the name to its right while there is room (a tall card never slides down the column); else below the name
+        if (r.right + 8 <= maxLeft) left = r.right + 8;
+        else { const row = nm.closest('.h-root-cell')?.querySelector('.bc-got'); top = Math.max(top, row ? row.getBoundingClientRect().top : r.bottom + 4); }
       }
     }
     tip.style.left = `${left - fr.left}px`;
@@ -279,7 +335,7 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
       const line = svgEl('path', { class: 'bc-line' });
       g.append(hit, line);
       a = { g, hit, line, e };
-      g.addEventListener('pointermove', (ev) => showTip(a.e, ev));
+      g.addEventListener('pointermove', (ev) => showTip(graph.mail.filter((m) => m.from === a.e.from && m.to === a.e.to), ev));
       g.addEventListener('pointerleave', () => { tip.hidden = true; });
       svg.append(g);
       lines.set(e.key, a);
@@ -289,7 +345,9 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
   }
 
   // the card's Received row: avatars of the busiest senders, the busiest by name, "+N" the rest
-  function rowFor(sid, bot) {
+  // the card's Received row: the senders of the last W (busiest first; else of what is still pending), the busiest by
+  // name, "N pending" and "×N · 1h"; with nothing recent it is dim (avatars faded, no ×N)
+  function rowFor(sid, bot, a) {
     let r = rows.get(sid);
     if (!r) {
       r = el('button', 'bc-got');
@@ -299,35 +357,40 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
         closePop();
         if (!mine) openPop({ bot: r.bot, sid }, r);
       });
+      r.addEventListener('pointermove', (ev) => { if (pop.hidden) showTip(gotBy(r.bot), ev); });
+      r.addEventListener('pointerleave', () => { tip.hidden = true; });
       rows.set(sid, r);
     }
     r.bot = bot;
-    const got = received(bot);
     const used = new Set();
     const stack = el('span', 'bc-stack');
-    for (const e of got.slice(0, STACK)) {
-      let ini = initialsOf(e.from);
-      if (used.has(ini)) ini = `${e.from[0]}${e.from.at(-1)}`; // ponytail: a clash in one stack takes the last letter
+    for (const { from } of a.senders.slice(0, STACK)) {
+      let ini = initialsOf(from);
+      if (used.has(ini)) ini = `${from[0]}${from.at(-1)}`; // ponytail: a clash in one stack takes the last letter
       used.add(ini);
-      const a = el('span', 'bc-av', ini);
-      a.style.setProperty('--bc', botColor(e.from));
-      stack.append(a);
+      const av = el('span', 'bc-av', ini);
+      av.style.setProperty('--bc', botColor(from));
+      stack.append(av);
     }
-    const top = got[0];
-    const list = got.map((e) => `${e.from} ${e.msgs.length}`);
-    const n = el('span', 'bc-got-n');
-    n.append(el('b', 'num', String(top.msgs.length)), ...(got.length > 1 ? [el('span', 'bc-got-more', ` · +${got.length - 1}`)] : []));
     const k = el('span', 'bc-got-k', '↙'); // received (the row's label says it)
     k.setAttribute('aria-hidden', 'true');
-    r.replaceChildren(k, stack, el('span', 'bc-got-who', top.from), n);
-    r.title = list.join(' · ');
-    r.setAttribute('aria-label', S.calls.gotAria(list.join(', ')));
+    const right = el('span', 'bc-got-n');
+    if (a.pending.length) { const p = el('span', 'bc-pend'); p.append(el('i', 'bc-ring-i'), S.calls.pending(a.pending.length)); right.append(p); }
+    if (a.recent.length) { const n = el('span', 'bc-got-c'); n.append(el('b', 'num', `×${a.recent.length}`), el('span', 'bc-got-w', ` · ${S.calls.w}`)); right.append(n); }
+    r.replaceChildren(k, stack, el('span', 'bc-got-who', a.senders[0]?.from ?? ''), right);
+    r.classList.toggle('bc-dim', !a.recent.length);
+    r.removeAttribute('title');
+    r.setAttribute('aria-label', S.calls.gotAria([
+      ...(a.recent.length ? [S.calls.recentAria(a.recent.length, a.senders.map((x) => x.from).join(', '))] : []),
+      ...(a.pending.length ? [S.calls.pending(a.pending.length)] : [])].join('; ')));
     r.setAttribute('aria-expanded', String(chosen?.sid === sid));
     const card = cardOf(sid);
     if (card && r.previousElementSibling !== card) { r.previousElementSibling?.classList.remove('bc-has'); card.after(r); card.classList.add('bc-has'); }
-    // no room for the name (5rem at least): avatars and numbers only, never a cut name
-    r.classList.remove('bc-tight');
-    r.classList.toggle('bc-tight', r.scrollWidth > r.clientWidth + 1);
+    // no room for the name (5rem at least): first the "· 1h" goes (the hover card says it), then the name; never a cut name
+    const over = () => r.scrollWidth > r.clientWidth + 1;
+    r.classList.remove('bc-tight', 'bc-now');
+    if (over()) r.classList.add('bc-now');
+    if (over()) r.classList.add('bc-tight');
   }
   function dropRow(r) { r.previousElementSibling?.classList.remove('bc-has'); r.remove(); }
 
@@ -348,7 +411,6 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
     sessionsById = new Map(sessions.map((s) => [s.id, s]));
     graph = callGraph(sessions);
     setOn(graph.edges.length > 0);
-    if (chosen && !received(chosen.bot).length) closePop();
   }
 
   function draw() {
@@ -356,13 +418,23 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
     const at = cards();
     // Received rows: on each bot's first card, when it received any
     const keepRow = new Set();
-    for (const [bot, sid] of at) if (received(bot).length && cardOf(sid)) { rowFor(sid, bot); keepRow.add(sid); }
+    const now = Date.now();
+    for (const [bot, sid] of at) {
+      if (!cardOf(sid)) continue;
+      const a = activityOf(gotBy(bot), now);
+      if (showsRow(a)) { rowFor(sid, bot, a); keepRow.add(sid); } // nothing recent or waited on: no row
+    }
+    // the open popover's row went (its last hour ran out): close it with the row, focus back on the card
+    // (the row is gone); closePop draws again
+    if (chosen && !keepRow.has(chosen.sid)) { popFrom = cardOf(chosen.sid) ?? popFrom; closePop(); if (!chosen) return; }
     for (const [sid, r] of rows) if (!keepRow.has(sid)) { dropRow(r); rows.delete(sid); }
-    // lines: the chosen (else hovered) card's two busiest, to cards on screen
+    // lines: the chosen (else hovered) card's two busiest of the last W, else still waited on, to cards on screen
     const f = chosen ?? hover;
     const sel = f && cardOf(f.sid);
     const otherOf = (e) => (e.from === f.bot ? e.to : e.from);
-    const shown = sel ? graph.edges.filter((e) => (e.from === f.bot || e.to === f.bot) && at.has(otherOf(e)) && cardOf(at.get(otherOf(e)))).slice(0, MAX_LINES) : [];
+    const act = new Map(graph.edges.map((e) => [e.key, { recent: e.msgs.filter((m) => isRecent(m, now)).length, pending: e.msgs.filter((m) => isPending(m, now)).length }]));
+    const shown = sel ? graph.edges.filter((e) => (e.from === f.bot || e.to === f.bot) && (act.get(e.key).recent || act.get(e.key).pending) && at.has(otherOf(e)) && cardOf(at.get(otherOf(e))))
+      .sort((x, y) => act.get(y.key).recent - act.get(x.key).recent || act.get(y.key).pending - act.get(x.key).pending).slice(0, MAX_LINES) : [];
     const fr = flow.getBoundingClientRect();
     const mid = (n) => { const r = n.getBoundingClientRect(); return { x: Math.round(r.left - fr.left), y: Math.round(r.top - fr.top + r.height / 2) }; };
     svg.setAttribute('width', String(flow.clientWidth));
@@ -375,11 +447,12 @@ export function createBotCalls({ flow, boxes, head, cardOf, onOpen }) {
       for (const p of routes(s.x, s.y, ends)) {
         const e = shown.find((x) => x.key === p.key);
         const a = lineFor(e);
-        a.g.setAttribute('class', `bc-edge k-${e.kind}`);
+        const only = !act.get(e.key).recent; // only waited on: faint, a ring at the receiving end
+        a.g.setAttribute('class', `bc-edge k-${e.kind}${only ? ' bc-pend-only' : ''}`);
         a.hit.setAttribute('d', p.d);
         a.line.setAttribute('d', p.d);
         a.line.setAttribute('marker-start', `url(#bc-dot-${e.kind})`);
-        a.line.setAttribute('marker-end', `url(#bc-end-${e.kind})`);
+        a.line.setAttribute('marker-end', `url(#bc-${only ? 'ring' : 'end'}-${e.kind})`);
         keep.add(e.key);
       }
     }

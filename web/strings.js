@@ -12,6 +12,7 @@ export const S = {
     flow: 'Live flow', flowCount: (n) => (n ? `${n} running` : ''),
     thinking: 'Thinking', idle: 'Waiting for its agents', waitingItems: (n) => `Waiting on ${n} work ${n === 1 ? 'item' : 'items'}`,
     rootMeta: (n, t) => `${n} ${n === 1 ? 'agent' : 'agents'} · ${t}`,
+    running: (n) => `${n} running`, idleBot: 'Idle', active: (t) => (t === 'now' ? 'active now' : `active ${t} ago`), totalTip: (meta) => `${meta} total`,
     remoteLoad: (name, l1, cores, l5, l15, mem) => `${name}  load ${l1} of ${cores} cores · 5m ${l5} · 15m ${l15}${mem === undefined ? '' : ` · memory ${Math.round(mem * 100)}%`}`,
     remoteWaiting: (name) => `${name}  connecting…`,
     remoteOff: (name) => `${name}  disconnected`,
@@ -27,7 +28,11 @@ export const S = {
   },
   calls: { // bot-to-bot messages (Orca) on Home's live flow and event stream, and on a run's timeline
     kind: { handoff: 'handoff', question: 'question', status: 'status', reply: 'reply' },
-    got: (bot) => `Messages ${bot} received`, gotAria: (list) => `Received: ${list}. Opens the messages`,
+    got: (bot) => `Messages ${bot} received`, gotAria: (what) => `Received: ${what}. Opens the messages`,
+    recentAria: (n, from) => `${n} in the last hour from ${from}`,
+    w: '1h', lastW: 'Last hour', // the recent window, W_MS in web/bot-calls.js
+    pending: (n) => `${n} pending`, pendingH: 'Pending', waiting: (t) => `waiting ${t}`, ago: (t) => (t === 'now' ? 'now' : `${t} ago`),
+    total: (n, since) => `${n} total · since ${since}`,
     answered: (who, t) => `↩ ${who} replied ${t}`, noAnswer: 'No reply',
     re: (subject) => `re: ${subject}`, toRequest: '↑ request', noRequest: 'No request',
     mark: (from, kind, subject) => `← ${from} · ${kind} · ${subject}`,

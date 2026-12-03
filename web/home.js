@@ -6,7 +6,7 @@ import { fmtDuration, fmtTokens, fmtUsd } from './format.js';
 import { providerTile, iconNode, callIcon, toolLabel } from './card.js';
 import { nowOf } from './mini.js';
 import { eventRow, when } from './activity.js';
-import { createBotCalls, botDot, botColor } from './bot-calls.js';
+import { createBotCalls, botDot, botColor, ago } from './bot-calls.js';
 
 const LIVE_MS = 3000;
 const SYS_MS = 2000;
@@ -667,7 +667,12 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
     l.now.textContent = past ? S.home.endedAt(S.home.ended[s.status] ?? S.home.ended.ok, clockOf(s.end ?? s.lastWrite))
       : s.waiting ? S.home.waitingItems(s.waiting) // its turn ended: an agent still marked running is stale
       : n ? `${n.agent.depth > 0 ? `${n.agent.name} · ` : ''}${n.tool ?? S.home.thinking}${n.since ? ` · ${fmtDuration(now - n.since)}` : ''}` : s.background ? S.status.background : S.home.idle;
-    l.meta.textContent = S.home.rootMeta((s.agents?.length ?? 1), fmtDuration((past ? s.end ?? s.lastWrite : now) - (s.start || now))) + (s.hostName ? ` · ${s.hostName}` : '');
+    const meta = S.home.rootMeta((s.agents?.length ?? 1), fmtDuration((past ? s.end ?? s.lastWrite : now) - (s.start || now))) + (s.hostName ? ` · ${s.hostName}` : '');
+    if (s.bot) { // a bot session never closes: what it does now ("2 running · active 5m ago"); its totals on hover
+      const running = (s.agents ?? []).filter((a) => a.status === 'running').length;
+      l.meta.replaceChildren(...(running ? [el('span', 'h-run-n', S.home.running(running))] : [S.home.idleBot]), ` · ${S.home.active(ago(Math.max(0, now - (s.lastWrite ?? now))))}${s.hostName ? ` · ${s.hostName}` : ''}`);
+      l.meta.title = `${l.meta.textContent} — ${S.home.totalTip(meta)}`;
+    } else { l.meta.textContent = meta; l.meta.removeAttribute('title'); }
     const cols = [[], []];
     const keep = new Set();
     for (const a of model.nodes) {
