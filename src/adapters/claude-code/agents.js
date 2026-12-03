@@ -246,7 +246,7 @@ function orcaIdsOf(p) {
 export function buildSessionTree({ main, subagents = [], now }) {
   const clock = now ?? Date.now();
   const mainSession = new ClaudeCodeSession({ fileId: main.fileId, now: clock });
-  mainSession.push(main.text);
+  for (const c of main.chunks ?? [main.text]) mainSession.push(c);
   const sid = mainSession.sessionId ?? '';
   const rootId = `${sid}:main`;
 
@@ -261,9 +261,13 @@ export function buildSessionTree({ main, subagents = [], now }) {
       : str(meta.toolUseId) ? agentSpanId(meta.toolUseId) : orphanSpanId(f.agentId);
     const depth = Number.isFinite(meta.spawnDepth) ? meta.spawnDepth : 1;
     const s = new ClaudeCodeSession({ fileId: f.fileId, sessionId: sid, parentId: spanId, depth, now: clock });
-    s.push(f.text);
+    const ids = new Set(f.aliases);
+    for (const c of f.chunks ?? [f.text]) { // read as it is parsed: one piece of one file in memory at a time
+      s.push(c);
+      if (f.aliases) for (const id of workerIdsIn(c)) ids.add(id);
+    }
     const lastLlm = s.llm.lastModel();
-    const aliases = f.aliases ? [...new Set([...f.aliases, ...workerIdsIn(f.text)])] : undefined; // an Orca worker's other ids
+    const aliases = f.aliases ? [...ids] : undefined; // an Orca worker's other ids
     const entry = { agentId: f.agentId, ...(aliases ? { aliases } : {}), meta, title: s.title, lastTs: s.lastTs, firstTs: s.firstTs, mtime: f.mtime, model: lastLlm, fileId: f.fileId, ...(f.mate ? { mate: true, turnEnded: s.turnEnded, shutDown: s.shutDown } : {}) };
     lookup.add(entry);
     parsed.push({ f, s, entry, spanId, depth });

@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.2] - 2026-12-03
+
+### Fixed
+
+- The service needs far less memory while a large session is running. It read every file of a session into memory before parsing it. A bot's session can be hundreds of MB over dozens of worker files (twice that as text), and a running one is parsed again every few seconds, so the service stayed at about 2 GB. Files are now read and parsed 8 MB at a time. The parsed result is the same.
+- The service (`ari service install`) starts with macOS's large-block malloc cache turned off (`MallocLargeCache=0` in its LaunchAgent). macOS kept the freed file-read buffers resident for reuse, a few hundred MB after a big session was parsed. Run `ari service install` again (an update does it) to get this.
+
 ## [0.21.1] - 2026-12-03
 
 ### Fixed
@@ -530,7 +537,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.21.1...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.21.2...HEAD
+[0.21.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.21.1...v0.21.2
 [0.21.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.6...v0.21.0
 [0.20.6]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.5...v0.20.6

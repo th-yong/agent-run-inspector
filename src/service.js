@@ -89,6 +89,9 @@ const xml = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 
 export function buildPlist({ node, cli, env }) {
   const vars = PASS_ENV.filter((k) => env[k]).map((k) => `    <key>${k}</key><string>${xml(env[k])}</string>`);
+  // macOS's allocator keeps freed large blocks (file reads) resident for reuse, hundreds of MB after a big
+  // session is parsed; with this it returns them to the system
+  vars.push('    <key>MallocLargeCache</key><string>0</string>');
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -104,7 +107,11 @@ export function buildPlist({ node, cli, env }) {
   <key>KeepAlive</key><dict><key>Crashed</key><true/></dict>
   <key>StandardOutPath</key><string>${xml(logFile(env))}</string>
   <key>StandardErrorPath</key><string>${xml(logFile(env))}</string>
-${vars.length ? `  <key>EnvironmentVariables</key>\n  <dict>\n${vars.join('\n')}\n  </dict>\n` : ''}</dict>
+  <key>EnvironmentVariables</key>
+  <dict>
+${vars.join('\n')}
+  </dict>
+</dict>
 </plist>
 `;
 }
