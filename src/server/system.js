@@ -12,11 +12,11 @@ const cpuTimes = (cpus) => cpus.reduce((a, c) => {
 
 // macOS counts cached files as used memory (os.freemem() is near zero on a busy Mac); the kernel's own
 // "free" level is what Activity Monitor's memory pressure reflects.
+// Empty or cut output (a slow sysctl on a loaded machine) is no reading, not 0% free: Number('') is 0, which read as
+// "MEM 100%".
+export const memFromLevel = (out) => (/^\s*\d+\s*$/.test(String(out ?? '')) ? Math.min(1, Math.max(0, 1 - Number(out) / 100)) : null);
 const darwinUsed = () => new Promise((resolve) => {
-  execFile('sysctl', ['-n', 'kern.memorystatus_level'], { timeout: 1000 }, (err, out) => {
-    const free = Number(String(out).trim());
-    resolve(err || !Number.isFinite(free) ? null : Math.min(1, Math.max(0, 1 - free / 100)));
-  });
+  execFile('sysctl', ['-n', 'kern.memorystatus_level'], { timeout: 1000 }, (err, out) => resolve(err ? null : memFromLevel(out)));
 });
 
 export const HISTORY_MS = 15 * 60 * 1000;

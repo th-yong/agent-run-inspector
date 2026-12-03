@@ -80,6 +80,7 @@ export function callsPerMin(sessions, seen, dt) {
 }
 
 const pct = (v) => (v == null ? '—' : String(Math.round(v * 100)));
+const pctUnit = (v) => (v == null ? '' : '%'); // no reading: "—", not "—%"
 const WINDOW = 15 * 60 * 1000; // the charts show the last 15 minutes
 const clockOf = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 
@@ -201,9 +202,9 @@ function createHud() {
     bar,
     system(s) {
       const now = Date.now();
-      cpu.v.replaceChildren(pct(s.cpu), el('span', 'h-tile-u', '%'));
+      cpu.v.replaceChildren(pct(s.cpu), el('span', 'h-tile-u', pctUnit(s.cpu)));
       cpu.setSub(S.home.cores(s.cores));
-      mem.v.replaceChildren(pct(s.mem.used), el('span', 'h-tile-u', '%'));
+      mem.v.replaceChildren(pct(s.mem.used), el('span', 'h-tile-u', pctUnit(s.mem.used)));
       mem.setSub(S.home.memOf(Math.round(s.mem.total / 2 ** 30)));
       const [l1, l5, l15] = s.load;
       load.v.replaceChildren(l1.toFixed(1));
@@ -213,8 +214,8 @@ function createHud() {
       charts.mem.update(sysHist.map((h) => ({ t: h.t, v: h.mem })), now, 1);
       const peak = Math.max(...sysHist.map((h) => h.load), 0);
       charts.load.update(sysHist.map((h) => ({ t: h.t, v: h.load })), now, Math.max(s.cores, Math.ceil(peak)));
-      val(bars.cpu, pct(s.cpu), '%');
-      val(bars.mem, pct(s.mem.used), '%');
+      val(bars.cpu, pct(s.cpu), pctUnit(s.cpu));
+      val(bars.mem, pct(s.mem.used), pctUnit(s.mem.used));
       val(bars.load, l1.toFixed(1));
       bars.cpu.line.setAttribute('d', sparkPath(sysHist.map((h) => ({ t: h.t, v: h.cpu })), now, 1));
       bars.mem.line.setAttribute('d', sparkPath(sysHist.map((h) => ({ t: h.t, v: h.mem })), now, 1));
