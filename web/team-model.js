@@ -47,7 +47,7 @@ function merge(list, gap, bucket) {
     const key = `${t.from}\u0000${t.to}${bucket ? `\u0000${Math.floor(t.at / bucket)}` : ''}`;
     const g = last.get(key);
     if (g && (bucket || t.at - g.at <= gap)) {
-      g.n += t.n; g.at = t.at; g.titles.push(...t.titles);
+      g.n += t.n; g.asks += t.asks; g.at = t.at; g.titles.push(...t.titles);
     } else { const n = { ...t, titles: [...t.titles] }; out.push(n); last.set(key, n); }
   }
   for (const g of out) g.titles = g.titles.slice(-TITLES_SHOWN);
@@ -63,7 +63,7 @@ function merge(list, gap, bucket) {
  *   on the sender's row, merged per sender → receiver within BURST_MS (`n`, `titles`: the newest TITLES_SHOWN);
  *   a reply or status that closes a request is neither: its request's `end` is the ✓. requests: handoffs and questions
  *   open now (≤ 24 h, `end` null) or answered within the window (`end` = the answer's time); an expired one is gone.
- *   reports (per row): messages its ticks brought it, when REPORTS_MIN or more, else 0.
+ *   reports (per row): reports (not requests) its ticks brought it, when REPORTS_MIN or more, else 0.
  *   open (per row): the receiver's "Doing for / Asked by" lines first, then the sender's "Waiting on", newest first.
  */
 export function laneModel(sessions, now = Date.now()) {
@@ -98,12 +98,12 @@ export function laneModel(sessions, now = Date.now()) {
     if (i < 0) break;
     ticks.push(arrows.splice(i, 1)[0]);
   }
-  ticks = merge(ticks.sort((a, b) => a.at - b.at).map((t) => ({ id: t.id, from: t.from, to: t.to, kind: t.kind, at: t.at, n: 1,
+  ticks = merge(ticks.sort((a, b) => a.at - b.at).map((t) => ({ id: t.id, from: t.from, to: t.to, kind: t.kind, at: t.at, n: 1, asks: Number(t.kind === 'handoff' || t.kind === 'question'),
     titles: [S.team.arrow(t.from, t.to, S.calls.kind[t.kind], t.subject)] })), BURST_MS);
   if (ticks.length > MAX_TICKS) ticks = merge(ticks, null, BUCKET_MS);
   ticks.sort((a, b) => a.at - b.at); // a merged tick sits at its newest message
   const got = new Map();
-  for (const t of ticks) got.set(t.to, (got.get(t.to) ?? 0) + t.n);
+  for (const t of ticks) got.set(t.to, (got.get(t.to) ?? 0) + t.n - t.asks); // reports only: not requests past MAX_ARROWS
   const requests = [];
   const open = new Map(rows.map((r) => [r.name, []]));
   for (const m of mail) {

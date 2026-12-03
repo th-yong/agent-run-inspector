@@ -113,6 +113,8 @@ test('density: "↙ N reports" from 10 received; arrows capped (oldest closed be
   assert.equal(m.arrows.length, MAX_ARROWS);
   assert.ok(m.arrows.some((a) => a.id === 'h0'), 'the oldest, open, stays an arrow');
   assert.deepEqual(m.ticks.filter((t) => t.kind === 'handoff').map((t) => t.n).reduce((a, b) => a + b), 3, 'the 3 oldest closed ones');
+  const dev = laneModel([bot('Lead', answers), bot('Dev', [...asks, ...Array.from({ length: REPORTS_MIN - 1 }, (_, i) => msg(`st${i}`, 'Lead', 'status', `s${i}`, now - (50 - 3 * i) * 60e3))])], now);
+  assert.equal(dev.rows.find((r) => r.name === 'Dev').reports, 0, 'requests turned ticks are not reports: 9 reports + 3 requests is under 10');
   // 4 senders × 2 receivers, one message every 3.5 min each: 8 × 15 = 120+ ticks no burst merges
   const who = ['Dev', 'QA', 'Planner', 'Designer'];
   const flood = (to) => who.flatMap((f) => Array.from({ length: 16 }, (_, i) => msg(`${f}${to}${i}`, f, 'status', `${i}`, now - (58 - 3.5 * i) * 60e3)));
