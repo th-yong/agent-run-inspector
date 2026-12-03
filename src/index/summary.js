@@ -327,7 +327,7 @@ export function fullSummary(entry, spans, meta) {
     ...(title && promptTitle ? { promptTitle } : {}),
     ...(bot ? { bot } : {}),
     ...(botName ? { botName } : {}),
-    project: meta.project || bot || '',
+    project: (bot ? lastSeg(startCwd) : meta.project) || bot || '', // a bot's folder, wherever it worked later (as the list)
     ...(meta.cwd ? { cwd: meta.cwd } : {}),
     ...(meta.branch ? { branch: meta.branch } : {}),
     start: session?.start ?? 0,

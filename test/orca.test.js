@@ -235,7 +235,8 @@ test("a bot whose session later works in another folder (Orca's chat scratch) st
   const idx = createIndex({ roots: { claude: [{ path: root }] }, source: 'claude', now: () => Date.now() });
   assert.deepEqual([idx.list()[0].bot, idx.list()[0].botName], ['review', 'Reviewer']);
   const run = idx.open(sid);
-  assert.deepEqual([run.summary.bot, run.summary.botName], ['review', 'Reviewer']);
+  assert.deepEqual([run.summary.bot, run.summary.botName, run.summary.project], ['review', 'Reviewer', 'review']);
+  assert.equal(idx.list()[0].project, 'review');
   assert.equal(run.spans.find((s) => s.bot)?.botName, 'Reviewer');
 });
 
