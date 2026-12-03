@@ -9,6 +9,7 @@ import { createGroupStore } from '../groups.js';
 import { addHost, candidates as hostCandidates, dismiss as dismissHost } from '../hosts/add.js';
 import { orcaTargets, parseDest, sshAliases } from '../hosts/target.js';
 import { itemsForDispatches } from '../orca-items.js';
+import { MAX_OPEN } from '../index/index.js';
 
 const MAX_GROUPS_BODY = 256 * 1024;
 const MAX_HOSTS_BODY = 1024;
@@ -60,6 +61,8 @@ export function briefAgents(spans) {
 
 const TODAY_MAX = 8; // finished sessions Home shows from earlier today
 const MAIL_MAX = 300; // bot-to-bot messages per bot session Home gets (the newest)
+const TEAM_OPEN_MAX = 8;
+const OPEN_HEADROOM = 2; // leave room for session detail requests between Home polls
 
 /** A session's newest calls for Home's event stream: what each was, who made it, when. */
 export function recentCalls(spans, max = 12) {
@@ -235,8 +238,36 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
         if (!x.bot || x.routine || ids.has(x.id) || !ask.has(x.botName) || (x.end ?? x.lastWrite) < ask.get(x.botName)) continue;
         if (!(newest.get(x.botName)?.lastWrite >= x.lastWrite)) newest.set(x.botName, x);
       }
-      const more = [...newest.values()].map((x) => openSession(x.id)?.mail);
-      return send(res, 200, 'live', withWaitingBots(withAnswers(liveHome, more), withAnswers(todayHome, more)));
+      const replySessions = new Map([...newest.values()].map(x => [x.id, openSession(x.id)]));
+      const more = [...replySessions.values()].map(o => o?.mail);
+      const body = withWaitingBots(withAnswers(liveHome, more), withAnswers(todayHome, more));
+      if (url.searchParams.get('team') === '1') {
+        // Team needs the whole roster for stable positions and idle peers, not just Work's eight lanes.
+        // Open only recent runs, capped by both Team's allowance and the space left after Work/reply lookups.
+        const roster = new Map();
+        for (const s of all) if (s.bot && !s.routine) {
+          const key = `${s.host ?? ''}\u0000${s.bot}`;
+          if (!roster.has(key) || roster.get(key).lastWrite < s.lastWrite) roster.set(key, s);
+        }
+        const known = new Map([...body.sessions, ...body.today].map(s => [s.id, s]));
+        const alreadyOpened = new Set([...ids, ...replySessions.keys()]);
+        let remaining = Math.min(TEAM_OPEN_MAX, Math.max(0, MAX_OPEN - alreadyOpened.size - OPEN_HEADROOM));
+        const cutoff = Date.now() - 24 * 60 * 60e3;
+        // Stable priority keeps an unchanged poll on the same cached sessions even if directory order changes.
+        const byPriority = (a, b) => b.lastWrite - a.lastWrite || a.id.localeCompare(b.id);
+        body.bots = [...roster.values()].sort(byPriority).map(s => {
+          if (known.has(s.id)) return known.get(s.id);
+          if (s.lastWrite < cutoff && s.status !== 'running') return s;
+          let o = replySessions.get(s.id);
+          if (!replySessions.has(s.id)) {
+            if (!remaining) return s; // retain roster metadata; this poll has no budget for its mail
+            remaining -= 1;
+            o = openSession(s.id);
+          }
+          return o ? { ...o.summary, agents: briefAgents(o.spans), mail: (o.mail ?? []).slice(-MAIL_MAX) } : s;
+        });
+      }
+      return send(res, 200, 'live', body);
     }
     if (pathname !== '/api/roots' && pathname !== '/api/sessions' && !pathname.startsWith('/api/sessions/')) return false;
     if (req.method !== 'GET' && req.method !== 'HEAD') {

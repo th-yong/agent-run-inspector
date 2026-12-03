@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-03
+
+### Added
+
+- Home's Work | Team switch opens a fixed bot communication graph, grouped by team, with last-hour directional counts, unanswered-request rings and a message panel. Keyboard navigation, local view preference, reduced-motion support and "Open in Work view" are included. Team reuses the existing reply pairing and recent/pending rules; old sender names remain separate.
+- Team requests include the bot roster beyond Work's eight finished sessions, with mail from the latest recently written session per bot. Work requests retain their existing read scope, and the additional data follows the same redaction rules.
+
 ## [0.20.6] - 2026-12-03
 
 ### Fixed
@@ -517,7 +524,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.6...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.6...v0.21.0
 [0.20.6]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.5...v0.20.6
 [0.20.5]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.4...v0.20.5
 [0.20.4]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.3...v0.20.4

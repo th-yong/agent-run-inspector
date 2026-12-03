@@ -1,0 +1,19 @@
+<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><title>Run Inspector · Demo team</title><link rel="stylesheet" href="/app.css"></head><body style="display:block;height:auto;overflow:auto"><main style="max-width:1400px;margin:auto;padding:24px"><h1 style="font-size:20px;margin-bottom:20px">Run Inspector · Demo workspace</h1><div id="fixture"></div></main><script type="module">
+import { createHome } from '/home.js';
+const now=Date.now();let seq=0;
+const mail=(from,type,subject,age=5,extra={})=>({id:'demo-'+(++seq),from,type,subject,at:now-age*60000,...extra});
+const names=['Lead','Planner','Designer','Reviewer','Dev','QA','demo-arena Builder','demo-arena QA'];
+const sessions=names.map((name,i)=>({id:'demo-'+name,bot:i<6?'sample-team-'+i:'demo-arena-'+i,botName:name,title:'Demo workflow',source:'claude-code',project:'demo',status:[1,2,4].includes(i)?'running':'ok',lastWrite:now-240000,start:now-3600000,end:now-240000,models:['claude-opus-5-5'],agents:[{id:'root'+i,name,depth:0,status:[1,2,4].includes(i)?'running':'ok',start:now-3600000,end:now-240000,calls:5,now:['Review scope','Writing team-view spec','Team view mockup','Review notes','Implementing Team view','Checking keyboard'][i]??'Review changes',nowStart:now-60000}],mail:[]}));
+sessions[1].mail=[mail('Lead','handoff','Outline the new dashboard'),mail('Lead','handoff','Check the reporting requirements')];
+sessions[2].mail=[mail('Planner','handoff','Draw the Team view'),mail('Planner','question','Which edge label position?')];
+sessions[3].mail=[mail('Designer','status','Visual specification ready'),mail('Designer','status','Dark and light complete')];
+sessions[4].mail=[mail('Reviewer','question','Check keyboard focus'),mail('Planner','handoff','Build the approved Team view')];
+sessions[5].mail=[mail('Dev','handoff','Test the new Team view',72),mail('Former tester','status','Old sender record')];
+sessions[0].mail=[mail('QA','status','The release checks passed'),mail('QA','status','No accessibility regressions')];
+sessions[1].mail.push(mail('Designer','reply','Re: Which edge label position?',3,{requestId:sessions[2].mail[1].id}));
+sessions[6].mail=[mail('demo-arena QA','question','Review the local release')];
+sessions[7].mail=[mail('demo-arena Builder','status','The build is ready')];
+window.fixture={sessions,empty:false,calls:[],opened:[],reply(){sessions[4].mail.push(mail('QA','reply','Re: Test the new Team view',0,{requestId:sessions[5].mail[0].id}));}};
+const home=createHome({onOpen:(...args)=>window.fixture.opened.push(args),fetchLive:async team=>{window.fixture.calls.push(team);const s=window.fixture.empty?[]:sessions;return {sessions:s.filter(s=>s.status==='running'),today:s.filter(s=>s.status!=='running').slice(0,2),...(team?{bots:s}:{})};},fetchSystem:async()=>({t:Date.now(),history:[],cpu:.12,cores:8,mem:{used:.32,total:16*2**30},load:[1.2,1.1,1.0]})});
+document.querySelector('#fixture').append(home.el);home.start();window.home=home;
+</script></body></html>

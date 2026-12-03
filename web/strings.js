@@ -27,6 +27,14 @@ export const S = {
     model: 'Model', at: (t, v) => `${t} · ${v}`, ago: (m) => (m ? `-${m}m` : 'now'),
     nothing: 'Nothing is running right now.', nothingHint: 'Start Claude Code or Codex: its agents show up here as they work.',
   },
+  team: {
+    view: 'Live flow view', work: 'Work', team: 'Team',
+    empty: 'No bot-to-bot messages in the last hour', other: 'Other senders',
+    received: 'Received · last hour', sent: 'Sent · last hour', openWork: 'Open in Work view →', openTimeline: 'Open timeline →',
+    close: 'Close messages', pending: 'pending', lastHour: 'last 1h',
+    nodeLabel: (name, state) => `${name}, ${state}. Open messages`,
+    edgeLabel: (from, to, counts, pending) => `${from} to ${to}, ${counts || 'no messages in the last hour'}, pending ${pending}`,
+  },
   calls: { // bot-to-bot messages (Orca) on Home's live flow and event stream, and on a run's timeline
     kind: { handoff: 'handoff', question: 'question', status: 'status', reply: 'reply' },
     got: (bot) => `Messages ${bot} received`, gotAria: (what) => `Received: ${what}. Opens the messages`,
