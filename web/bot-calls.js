@@ -60,8 +60,8 @@ export function initialsOf(name = '') {
  * A reply sits in the requester's session and names the request (`requestId` = the request's own id), which
  * sits in the answerer's session: a pair is found only when both sessions are given.
  * @returns {{ mail: object[], edges: { key, from, to, kind, msgs, counts }[], replies: number, paired: number }}
- *   mail: each message with `sid` and `to` (the receiving bot); a request has `answer` (its reply) once paired,
- *   a reply has `request`. edges: one per sender → receiver, oldest message first, most messages first; a paired
+ *   mail: each message with `sid` and `to` (the receiving bot); a request has `answer` (its reply, or a status that
+ *   answers it: see below) once paired, a reply has `request`, such a status `closes`. edges: one per sender → receiver, oldest message first, most messages first; a paired
  *   reply is no edge (it shows under its request), a reply whose request is not here is.
  */
 export function callGraph(sessions) {
@@ -83,6 +83,14 @@ export function callGraph(sessions) {
     replies += 1;
     const q = r.requestId ? byId.get(r.requestId) : undefined;
     if (q) { q.answer ??= r; r.request = q; paired += 1; } // a second reply to one request: the first shows under it
+  }
+  // A status has no requestId: one from the receiver back to the sender, after the request, whose subject is exactly
+  // "Re: <the request's subject>", answers it too (the oldest open one). Never a guess from a similar subject.
+  const asks = mail.filter((m) => (m.type === 'handoff' || m.type === 'question') && !m.answer).sort((a, b) => a.at - b.at);
+  for (const st of [...mail].sort((a, b) => a.at - b.at)) {
+    if (st.type !== 'status' || !st.subject?.startsWith('Re: ')) continue;
+    const q = asks.find((m) => !m.answer && m.from === st.to && m.to === st.from && m.at < st.at && `Re: ${m.subject}` === st.subject);
+    if (q) { q.answer = st; st.closes = q; }
   }
   const groups = new Map();
   for (const m of mail) {

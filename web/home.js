@@ -5,7 +5,7 @@ import { S } from './strings.js';
 import { fmtDuration, fmtTokens, fmtUsd } from './format.js';
 import { providerTile, iconNode, callIcon, toolLabel } from './card.js';
 import { nowOf } from './mini.js';
-import { botState, cardItems, itemText, moreText } from './bot-work.js';
+import { botNow, cardItems, itemText, moreText } from './bot-work.js';
 import { eventRow, when } from './activity.js';
 import { createBotCalls, botDot, botColor, ago, callGraph } from './bot-calls.js';
 import { createTeamView } from './team-view.js';
@@ -765,10 +765,9 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
     }
     l.nm.replaceChildren(...(s.bot ? [el('span', 'badge bot', S.list.bot), botDot(botLabel(s)), el('span', 'h-nm-t', s.routine ? s.title ?? botLabel(s) : botLabel(s))] : [document.createTextNode(rootTitle(s))]));
     l.el.classList.toggle('past', past);
-    const n = past || s.waiting ? null : nowOf(s.agents ?? []); // its turn ended: an agent still marked running is stale
-    const between = !n && s.bot ? botState(botLabel(s), mail, s.items, now) : null; // what a bot does between turns: its messages, else its items
-    l.now.textContent = n ? `${n.agent.depth > 0 ? `${n.agent.name} · ` : ''}${n.tool ?? S.home.thinking}${n.since ? ` · ${fmtDuration(now - n.since)}` : ''}`
-      : between ? between.text
+    const line = botNow(s, mail, now, past); // its agent at work; a bot between turns: its messages, else its items
+    const between = line?.kind === 'running' ? null : line;
+    l.now.textContent = line ? line.text
       : past ? S.home.endedAt(S.home.ended[s.status] ?? S.home.ended.ok, clockOf(s.end ?? s.lastWrite))
       : s.background ? S.status.background : S.home.idle;
     l.now.title = l.now.textContent; // cut short in one line
