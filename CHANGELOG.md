@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Home: on a busy Mac, memory could read "100%" for a moment (the metrics bar showed "MEM 100%"). An empty answer from the system's memory check counted as "0% free"; it is now no reading, shown as "—". A missing CPU or memory value (the server's first sample) shows "—", not "—%".
+- Home: on a busy Mac, memory could read "100%" for a moment (the metrics bar showed "MEM 100%"). An empty answer from the system's memory check counted as "0% free"; it is now no reading, shown as "—". A missing CPU or memory value (the server's first sample) shows "—", not "—%". A remote host's line says "memory —" when its memory has no reading, not "memory 0%".
 
 ## [0.20.4] - 2026-12-03
 

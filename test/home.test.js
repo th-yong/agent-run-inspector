@@ -98,3 +98,11 @@ test('memory level: empty or cut sysctl output is no reading (—), not 100% use
   assert.equal(memFromLevel('0'), 1);
   for (const out of ['', ' \n', undefined, 'sysctl: x', '8.5']) assert.equal(memFromLevel(out), null);
 });
+
+test('a remote host with no memory reading says "memory —", not "memory 0%"', async () => {
+  const { S } = await import('../web/strings.js');
+  const at = (mem) => S.home.remoteLoad('box', '1.0', 8, '0.5', '0.4', mem);
+  assert.match(at(0.42), / · memory 42%$/);
+  assert.match(at(null), / · memory —$/);
+  assert.doesNotMatch(at(undefined), /memory/); // an older host that sends no memory
+});
