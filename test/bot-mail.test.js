@@ -155,6 +155,17 @@ test("a reply in the requester's session pairs with its request on Home, also wh
   assert.equal(edgeTitle(callGraph([withA]).edges[0]), 'Reviewer → QA · question 2 · reply 2/2');
 });
 
+test("a status \"Re: <subject>\" back to the sender answers the request when the sender's session is not on Home; a similar one does not", async () => {
+  const { withAnswers } = await import('../src/server/api.js');
+  const dev = { id: 'd', bot: 'dev', botName: 'Dev', mail: [
+    { from: 'Lead', type: 'handoff', id: 'h1', subject: 'Build it', at: 1 }, { from: 'Lead', type: 'handoff', id: 'h2', subject: 'Build it', at: 2 },
+    { from: 'Lead', type: 'question', id: 'q', subject: 'ETA?', at: 3 }] };
+  const lead = [{ from: 'Dev', to: 'Lead', type: 'status', subject: 'Re: Build it', at: 5 }, { from: 'Dev', to: 'Lead', type: 'status', subject: 're: ETA?', at: 6 },
+    { from: 'Dev', to: 'QA', type: 'status', subject: 'Re: ETA?', at: 7 }];
+  const [d] = withAnswers([dev], [lead]);
+  assert.deepEqual(d.mail.map((m) => m.answer), [{ from: 'Dev', at: 5 }, undefined, undefined], 'the oldest one; not "re:", not to another bot');
+});
+
 test('recent: within the last hour (59 minutes yes, 61 no)', async () => {
   const { isRecent, W_MS } = await import('../web/bot-calls.js');
   const now = 10 * 3600e3;

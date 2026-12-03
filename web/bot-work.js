@@ -61,3 +61,4 @@ export function botState(bot, mail, items = [], now = Date.now()) {
   return open ? { kind: 'item', text: open.title } : { kind: 'idle', text: S.home.idleBot };
 }
 export const botLine = (...a) => botState(...a).text;
+

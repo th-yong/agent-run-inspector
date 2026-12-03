@@ -166,6 +166,12 @@ test('itemsForHome: when the read-only WAL read fails, the file on disk is read;
   await itemsForHome(runs, { ...env, ARI_SQLITE_BIN: mute }, now + 12000);
   assert.ok(logged.some((l) => l.includes('DB unreadable, kept the last answer (sqlite: exit 3; on disk: exit 3)')), logged.join(''));
   assert.ok(!logged.join('').includes(env.HOME) && !/select/i.test(logged.join('')), 'no path or SQL in the log');
+  // a new worker's dispatch and the next minute change what is asked: the last rows still stand in, refiltered
+  const more = [{ s: runs[0].s, spans: [...runs[0].spans, { id: 'v', kind: 'agent', orcaIds: ['ctx_new'] }] }];
+  const [c] = await itemsForHome(more, { ...env, ARI_SQLITE_BIN: dead }, now + 59e3);
+  assert.deepEqual(c.map((i) => i.number).sort(), [1, 2, 3, 4, 5], 'not one empty poll');
+  const [d] = await itemsForHome(more, { ...env, ARI_SQLITE_BIN: dead }, now + 61e3);
+  assert.deepEqual(d, [], 'a minute after the last good read: no stale items');
 });
 
 test('Home items: strict live hides titles, basic keeps them', () => {

@@ -127,6 +127,7 @@ export async function itemsForDispatches(ids, env = process.env) {
 const BOT_ID = /^[0-9A-Za-z-]{1,64}$/;
 export const OPEN_ITEM = ['needs_you', 'working', 'planned'];
 const HOME_ITEMS_MS = 5000;
+const STALE_OK_MS = 60e3; // an unreadable board: the last rows stand in this long (any bots, refiltered)
 let homeCache = { key: '', at: 0, value: null };
 
 /** Orca bot folder name -> bot id, from ~/.orca/bots/<folder>/bot.json. */
@@ -169,7 +170,9 @@ export async function homeItems({ bots, dispatches, now = Date.now(), env = proc
   const rows = await query(file, `select i.uid, i.number, i.title, i.status, i.owner_bot_id as owner, i.last_activity_at as activity, i.closed_at,
     (select json_group_array(json_object('k', l.kind, 'r', l.ref)) from item_links l where l.item_uid = i.uid and l.kind in ('dispatch', 'pr')) as links
     from items i where ${where}`, env);
-  if (!rows) return homeCache.key === key ? shape(homeCache.value, ids, want, cut) : empty; // unreadable: the last answer stays
+  // unreadable: the last rows stay, even if a new dispatch or the minute changed the key; shape() keeps only what
+  // this page asks for
+  if (!rows) return homeCache.value && now - homeCache.at < STALE_OK_MS ? shape(homeCache.value, ids, want, cut) : empty;
   homeCache = { key, at: now, value: rows };
   return shape(rows, ids, want, cut);
 }
