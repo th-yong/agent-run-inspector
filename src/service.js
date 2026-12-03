@@ -110,6 +110,7 @@ ${vars.length ? `  <key>EnvironmentVariables</key>\n  <dict>\n${vars.join('\n')}
 }
 
 export class ServiceError extends Error {}
+const BOOTSTRAP_TRIES = 5;
 
 /**
  * Writes the token file and the LaunchAgent, then (re)starts it. Running it again restarts the
@@ -124,15 +125,19 @@ export async function installService({ env, port, node, cli, platform = process.
   mkdirSync(dirname(plistFile(env)), { recursive: true });
   mkdirSync(dirname(logFile(env)), { recursive: true });
   writeFileSync(plistFile(env), buildPlist({ node, cli, env }));
-  await run('launchctl', ['bootout', `gui/${uid}/${LABEL}`]).catch(() => {}); // not loaded yet is fine
-  // bootout returns before the old instance is gone; bootstrap then fails with "5: Input/output error"
-  for (let i = 0; ; i++) {
+  const target = `gui/${uid}/${LABEL}`;
+  // bootout returns before the old instance is gone; bootstrap then fails with "5: Input/output error". Each try
+  // boots out again (not loaded yet is fine), waits until launchctl no longer knows the label, then bootstraps.
+  const loaded = () => run('launchctl', ['print', target]).then(() => true, () => false);
+  for (let i = 1; ; i++) {
+    await run('launchctl', ['bootout', target]).catch(() => {});
+    for (let j = 0; j < 20 && (await loaded()); j++) await wait(500);
     try {
       await run('launchctl', ['bootstrap', `gui/${uid}`, plistFile(env)]);
       return s;
     } catch (e) {
-      if (i >= 9) throw e;
-      await wait(500);
+      if (i >= BOOTSTRAP_TRIES) throw e; // "ari service update" then goes back to the old version
+      await wait(i * 1000);
     }
   }
 }
@@ -147,7 +152,8 @@ export async function buildApp({ env, run, version }) {
   const plist = join(app, 'Contents', 'Info.plist');
   // a running copy keeps the old code and version until it is quit; "is running" does not launch it
   await run('osascript', ['-e', `if application id "${APP_ID}" is running then tell application id "${APP_ID}" to quit`]).catch(() => {});
-  await run('pkill', ['-f', `${app}/Contents/MacOS/applet`]).catch(() => {}); // a busy applet can ignore quit
+  // a busy applet can ignore quit; -a: the app is an ancestor when its own Update runs this
+  await run('pkill', ['-a', '-f', `${app}/Contents/MacOS/applet`]).catch(() => {});
   rmSync(app, { recursive: true, force: true });
   mkdirSync(dirname(app), { recursive: true });
   await run('osacompile', ['-l', 'JavaScript', '-s', '-x', '-o', app, APP_SRC]); // -s stay open, -x run-only

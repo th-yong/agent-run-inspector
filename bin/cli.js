@@ -12,7 +12,7 @@ import { startApp } from '../src/app.js';
 import { OPEN_MODES, openAddress } from '../src/open.js';
 import { checkForUpdate } from '../src/update-check.js';
 import {
-  COOKIE_MAX_AGE, DEFAULT_PORT, ServiceError, appDir, buildApp, installLoginItem, installService, loadService, logFile, serviceUrl, stableNode, uninstallService,
+  COOKIE_MAX_AGE, DEFAULT_PORT, ServiceError, appDir, buildApp, installLoginItem, installService, loadService, logFile, serviceFile, serviceUrl, stableNode, uninstallService,
 } from '../src/service.js';
 import { pinToDock, unpinFromDock } from '../src/dock.js';
 import { rmSync } from 'node:fs';
@@ -20,6 +20,7 @@ import { join } from 'node:path';
 import { cacheRoot, findHost, loadHosts, saveHosts } from '../src/hosts/store.js';
 import { orcaTargets, parseDest, targetText } from '../src/hosts/target.js';
 import { addHost } from '../src/hosts/add.js';
+import { EXIT_ROLLED_BACK, VERSION_RE, relaunchFile, runUpdate, serviceVersion, writeRelaunchFile } from '../src/update.js';
 
 const pkgUrl = new URL('../package.json', import.meta.url);
 const { version } = JSON.parse(readFileSync(pkgUrl, 'utf8'));
@@ -31,6 +32,8 @@ const OPTIONS = {
   'no-update-check': { type: 'boolean' },
   'no-dock': { type: 'boolean' },
   service: { type: 'boolean' }, // set by the LaunchAgent (ari service install), not meant to be typed
+  from: { type: 'string' }, // ari service update: the version to go back to (set by the app)
+  url: { type: 'string' }, // ari service update: the screen to reopen (set by the app)
   root: { type: 'string', multiple: true },
   'codex-root': { type: 'string', multiple: true },
   source: { type: 'string' },
@@ -125,8 +128,9 @@ function rootsCommand(positionals, values, env) {
 
 async function serviceCommand(positionals, values, env) {
   const [, action, ...extra] = positionals;
-  if ((action !== 'install' && action !== 'uninstall') || extra.length) throw new UsageError(MSG.serviceUsage);
   const run = promisify(execFile);
+  if (action === 'update') return updateCommand(extra, values, env, run);
+  if ((action !== 'install' && action !== 'uninstall') || extra.length) throw new UsageError(MSG.serviceUsage);
   try {
     if (action === 'uninstall') {
       if (process.platform === 'darwin' && (await unpinFromDock(appDir(env), run).catch(() => false))) console.log(MSG.dockRemoved);
@@ -152,6 +156,22 @@ async function serviceCommand(positionals, values, env) {
     if (e.code === 'ENOENT' || e.stderr !== undefined) throw new UsageError(MSG.serviceFailed(String(e.stderr || e.message).trim()));
     throw e;
   }
+}
+
+// Run by the Mac app's Update (src/macos/app.js); its output goes to the update log.
+async function updateCommand([target, ...extra], values, env, run) {
+  if (extra.length || !VERSION_RE.test(target ?? '') || !VERSION_RE.test(values.from ?? '')) throw new UsageError(MSG.serviceUsage);
+  const svc = loadService(env);
+  if (!svc) throw new UsageError(MSG.serviceNone);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const r = await runUpdate({
+    version: target, from: values.from, url: values.url, app: appDir(env),
+    run: (file, args) => run(file, args, { env }).then((o) => o.stdout),
+    fetchVersion: () => serviceVersion(loadService(env) ?? svc),
+    writeRelaunch: (data) => writeRelaunchFile(relaunchFile(serviceFile(env)), data),
+    sleep, log: (m) => console.log(`${new Date().toISOString()} ${m}`),
+  });
+  return r.ok ? 0 : EXIT_ROLLED_BACK; // 1 and 2 stay for crashes and usage errors: the app alerts on those
 }
 
 async function hostsCommand(positionals, env) {

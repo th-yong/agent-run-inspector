@@ -6,6 +6,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.4] - 2026-12-03
+
+### Fixed
+
+- The Mac app's Update reopens the app on the new version, and checks that it did. Update now runs `ari service update <version>`, which closes the app, waits until it is gone, opens it and checks that it started (up to 3 tries). It closes the app with `pkill -a`: run from the app's own Update, the app is an ancestor of the command, and macOS pkill skips ancestors by default, so the old "pkill the app, then open it" could not close it.
+- Update installs exactly the offered version (`npm i -g agent-run-inspector@<version> --prefer-online`) and checks what npm installed: right after a release, a bare `npm i -g` could install the previous version from cached registry data and report success.
+- After restarting the service, Update waits up to 30 s for it to answer with the new version. If the install, the version check or the restart fails, it goes back to the version it came from, and the reopened app says so ("Update didn't finish. Still on Y, the version you had.", with the log's path; it stays until OK). On success the reopened app says "Updated to X" for 10 s.
+- The app reopens on the screen it showed (the page's path, query and hash; never the sign-in token), and an open page in the app or a browser reloads once when the server comes back on another version.
+- `ari service install` gets the service started even when launchd is slow to let the old one go. A failed `launchctl bootstrap` ("5: Input/output error") now boots the service out again, waits until launchd no longer lists it, and tries again, 5 times with longer pauses. Before, it retried for 5 s only; on the 0.20.1 update that was not enough. If all 5 tries fail, Update goes back to the old version.
+- The app loads its window once the service answers (`/api/meta`): right after an update or a login the service may still be starting, and a page asked for then stayed blank. It shows "Waiting for the inspector service…" for up to a minute. A page that failed to load, or loaded blank, is loaded again after 2 s, up to 3 times.
+- Note: this ships in the app, which is built from the installed version, so the update that installs this version still runs the old Update and may not reopen the app. Updates after it do.
+
 ## [0.20.3] - 2026-12-03
 
 ### Fixed
@@ -492,7 +504,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.3...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.4...HEAD
+[0.20.4]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.3...v0.20.4
 [0.20.3]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.2...v0.20.3
 [0.20.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.1...v0.20.2
 [0.20.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.0...v0.20.1

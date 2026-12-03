@@ -64,6 +64,9 @@ export const S = {
   meta: {
     popTitle: (v) => `Version ${v} is out`, popApp: 'Update now and the app reopens on the new version.',
     popCli: 'Run this, then "ari service install" if you use the app or the service:', popNow: 'Update now', popLater: 'Later',
+    updated: (v) => `Updated to ${v}`, ok: 'OK',
+    updateFailed: "Update didn't finish", stillOn: (v) => `Still on ${v}, the version you had.`,
+    updateLog: '~/Library/Logs/agent-run-inspector-update.log',
     update: (v) => `Update ${v}`, click: (v) => `Click to update to ${v}. The app reopens when it is done.`, how: (v) => `Version ${v} is out. In the Mac app: right-click the menu bar item, then "Update to ${v}". Or run "npm i -g agent-run-inspector", then "ari service install" if you use the app or the service.`,
   },
   hosts: {

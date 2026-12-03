@@ -18,6 +18,17 @@ const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
 const dark = window.matchMedia('(prefers-color-scheme: dark)');
 
+// "ari service update" reopens the Mac app with ?notice=updated:<v> or update-failed:<wanted>:<kept>: shown once
+const notice = (() => {
+  const q = new URLSearchParams(location.search);
+  if (!q.has('notice')) return null;
+  const m = /^(?:updated:(\d+\.\d+\.\d+)|update-failed:(\d+\.\d+\.\d+):(\d+\.\d+\.\d+))$/.exec(q.get('notice'));
+  q.delete('notice');
+  const rest = q.toString();
+  history.replaceState(history.state, '', `${location.pathname}${rest ? `?${rest}` : ''}${location.hash}`);
+  return m && (m[1] ? { ok: true, version: m[1] } : { ok: false, kept: m[3] });
+})();
+
 let state = parseState(location.search);
 let sessions = null; // null = not loaded yet
 let listError = false;
@@ -289,7 +300,19 @@ if (state.mini) {
   startMini(document.body);
 } else {
   // Version, and a newer one when the server's hourly check found it (app users never see the terminal).
+  // A server that comes back on another version (updated) gets this page reloaded once, so it runs the new code.
+  let pageVersion = null;
   const showMeta = () => fetchMeta().then((m) => {
+    if (pageVersion && m.version && m.version !== pageVersion) {
+      let done = null;
+      try { done = sessionStorage.getItem('ari.reloadedFor'); } catch { /* storage blocked */ }
+      if (done !== m.version) {
+        try { sessionStorage.setItem('ari.reloadedFor', m.version); } catch { /* storage blocked: reload anyway, once per page */ }
+        location.reload();
+        return;
+      }
+    }
+    pageVersion ??= m.version ?? null;
     $('ver').textContent = m.version ? `v${m.version}` : '';
     const upd = $('upd');
     upd.hidden = !m.latest;
@@ -326,6 +349,27 @@ if (state.mini) {
     $('upd').addEventListener('click', () => bridge.postMessage({ update: true }));
   }
   showMeta();
+  if (notice) {
+    const pop = document.createElement('div');
+    pop.className = 'upd-pop note';
+    pop.setAttribute('role', 'status');
+    const b = document.createElement('b');
+    const ok = document.createElement('button'); ok.textContent = S.meta.ok;
+    ok.addEventListener('click', () => pop.remove());
+    const row = document.createElement('div'); row.append(ok);
+    if (notice.ok) {
+      b.textContent = S.meta.updated(notice.version);
+      pop.append(b, row);
+      setTimeout(() => pop.remove(), 10_000); // a failure stays until OK: it carries the log's path
+    } else {
+      const mark = document.createElement('span'); mark.className = 'warn'; mark.textContent = '▲ ';
+      b.append(mark, S.meta.updateFailed);
+      const p = document.createElement('p'); p.textContent = S.meta.stillOn(notice.kept);
+      const code = document.createElement('code'); code.textContent = S.meta.updateLog;
+      pop.append(b, p, code, row);
+    }
+    document.body.append(pop);
+  }
   mountListResize(document.querySelector('.app'), S.list.resize);
   onGroups(() => list.repaint());
   loadGroups();
@@ -361,6 +405,7 @@ if (state.mini) {
 
   watchList({
     onList: (all) => {
+      if (sessions !== null) showMeta(); // a reconnect: the server may have restarted on a new version
       sessions = all;
       listError = false;
       renderList();
