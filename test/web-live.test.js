@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nearBottom, freshCalls, liveState, createFlushGate } from '../web/live-follow.js';
+import { nearBottom, freshCalls, liveState, createFlushGate, startVisiblePolling } from '../web/live-follow.js';
 import { trimSpans, MAX_CALLS } from '../web/api.js';
 
 test('nearBottom is true within the slack of the end', () => {
@@ -38,6 +38,44 @@ test('flush gate runs now while visible and once on return when hidden', () => {
   assert.equal(n, 3);
   gate.resume();
   assert.equal(n, 3);
+});
+
+test('visible polling pauses hidden pages, refreshes once on return and never overlaps requests', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const settle = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
+  for (const delay of [4000, 10000]) {
+    const page = new EventTarget();
+    page.visibilityState = 'hidden';
+    const show = value => { page.visibilityState = value; page.dispatchEvent(new Event('visibilitychange')); };
+    let calls = 0, finish;
+    const stop = startVisiblePolling(() => { calls++; return new Promise(resolve => { finish = resolve; }); }, delay, page);
+    t.mock.timers.tick(delay * 3);
+    assert.equal(calls, 0, 'an initially hidden page does not poll');
+    show('visible');
+    assert.equal(calls, 1, 'showing the page fetches immediately');
+    finish(); await settle();
+    t.mock.timers.tick(delay - 1); assert.equal(calls, 1);
+    t.mock.timers.tick(1); assert.equal(calls, 2, 'normal cadence resumes');
+    show('hidden'); show('visible'); show('hidden'); show('visible');
+    assert.equal(calls, 2, 'a pending request is never duplicated');
+    finish(); await settle();
+    assert.equal(calls, 3, 'visibility changes coalesce into one fresh request');
+    show('hidden'); finish(); await settle();
+    t.mock.timers.tick(delay * 3);
+    assert.equal(calls, 3, 'completion while hidden cannot restart the timer');
+    show('visible'); assert.equal(calls, 4);
+    finish(); await settle(); show('hidden');
+    t.mock.timers.tick(delay * 3); assert.equal(calls, 4, 'hiding clears a scheduled poll');
+    show('visible'); assert.equal(calls, 5);
+    stop(); finish(); await settle();
+    show('hidden'); show('visible'); t.mock.timers.tick(delay * 3);
+    assert.equal(calls, 5, 'cleanup removes both timers and visibility listener');
+    const stopAuth = startVisiblePolling(() => { calls++; return false; }, delay, page);
+    await settle();
+    show('hidden'); show('visible'); t.mock.timers.tick(delay * 3);
+    assert.equal(calls, 6, 'authentication loss stays stopped after visibility changes');
+    stopAuth();
+  }
 });
 
 test('trimSpans drops the oldest finished calls over the cap and keeps agents and running calls', () => {
