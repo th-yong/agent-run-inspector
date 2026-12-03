@@ -11,6 +11,7 @@ export const S = {
     agentsUnit: ' working', liveSub: (n, r) => `${n} ${n === 1 ? 'session' : 'sessions'} · ${r} calls/min`,
     flow: 'Live flow', flowCount: (n) => (n ? `${n} running` : ''),
     thinking: 'Thinking', idle: 'Waiting for its agents', waitingItems: (n) => `Waiting on ${n} work ${n === 1 ? 'item' : 'items'}`,
+    memShort: 'Mem', agentsShort: 'Agents', // the sticky bar's labels (shown in capitals)
     rootMeta: (n, t) => `${n} ${n === 1 ? 'agent' : 'agents'} · ${t}`,
     running: (n) => `${n} running`, idleBot: 'Idle', active: (t) => (t === 'now' ? 'active now' : `active ${t} ago`), totalTip: (meta) => `${meta} total`,
     remoteLoad: (name, l1, cores, l5, l15, mem) => `${name}  load ${l1} of ${cores} cores · 5m ${l5} · 15m ${l15}${mem === undefined ? '' : ` · memory ${Math.round(mem * 100)}%`}`,

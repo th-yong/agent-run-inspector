@@ -2,7 +2,7 @@
 // history, and a session's recent calls for the event stream.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { laneOf, callsPerMin, mergeHistory } from '../web/home.js';
+import { laneOf, callsPerMin, mergeHistory, sparkPath } from '../web/home.js';
 import { createSystemSampler, HISTORY_MS } from '../src/server/system.js';
 import { recentCalls, briefAgents } from '../src/server/api.js';
 
@@ -84,4 +84,11 @@ test('mergeHistory keeps time moving forward when two answers overlap', () => {
   const h = mergeHistory([], [{ t: 1 }, { t: 2 }, { t: 3 }]);
   mergeHistory(h, [{ t: 2 }, { t: 3 }, { t: 4 }]);
   assert.deepEqual(h.map((x) => x.t), [1, 2, 3, 4]);
+});
+
+test('sticky bar sparkline: the last 5 minutes only, scaled to 48x14', () => {
+  const now = 1e6;
+  const d = sparkPath([{ t: now - 6 * 60e3, v: 1 }, { t: now - 5 * 60e3, v: 0 }, { t: now, v: 1 }, { t: now - 60e3, v: null }], now, 1);
+  assert.equal(d, 'M0.0 13.0 L48.0 1.0'); // the 6-minute-old sample and the empty one are left out
+  assert.equal(sparkPath([], now, 1), '');
 });

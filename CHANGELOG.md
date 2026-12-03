@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-03
+
+### Added
+
+- Home: CPU, memory, load and agents stay in sight while you scroll. Once their cards go under the top, a 40px line takes their place at the top of the pane: "CPU 56% ▁▃▅ | MEM 13% | LOAD 8.2 | AGENTS 4 working" with the last 5 minutes as small lines, updating as the cards do; scrolling back up brings the cards and the line goes. It takes no room, so nothing below moves when it comes or goes. In a narrow window the small lines go first (under 1100px), then words like "working" (under 900px; "%" stays); it is never two lines. Screen readers keep the cards.
+
 ## [0.19.0] - 2026-12-03
 
 ### Changed
@@ -466,7 +472,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.18.2...v0.19.0
 [0.18.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.18.1...v0.18.2
 [0.18.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.18.0...v0.18.1
