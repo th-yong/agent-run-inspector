@@ -114,7 +114,7 @@ export class ClaudeCodeSession {
       this.llm.ctx.sessionId = rec.sessionId;
       if (this.parentIdOverride === undefined) this.llm.ctx.parentId = rootAgentId(rec.sessionId);
     }
-    if (typeof rec.cwd === 'string' && rec.cwd) this.cwd = rec.cwd;
+    if (typeof rec.cwd === 'string' && rec.cwd) { this.cwd = rec.cwd; this.startCwd ??= rec.cwd; }
     if (typeof rec.gitBranch === 'string' && rec.gitBranch) this.branch = rec.gitBranch;
 
     this.shutDown = shutdownSignal(rec) ?? this.shutDown;
@@ -242,7 +242,7 @@ export class ClaudeCodeSession {
   /**
    * @param {{ children?: import('../../model/types.js').RunSpan[] }} [opts]
    *   children: precomputed spans for the whole tree (see buildSessionTree); default = this file only
-   * @returns {{ session: { id: string|null, title?: string, project: string, cwd?: string, branch?: string },
+   * @returns {{ session: { id: string|null, title?: string, project: string, cwd?: string, startCwd?: string, branch?: string },
    *   spans: import('../../model/types.js').RunSpan[] }}
    */
   snapshot({ children } = {}) {
@@ -254,6 +254,7 @@ export class ClaudeCodeSession {
         ...(this.title !== undefined ? { title: this.title } : {}),
         project: this.cwd ? lastSegment(this.cwd) : '',
         ...(this.cwd !== undefined ? { cwd: this.cwd } : {}),
+        ...(this.startCwd !== undefined && this.startCwd !== this.cwd ? { startCwd: this.startCwd } : {}), // where it began: a bot's folder
         ...(this.branch !== undefined ? { branch: this.branch } : {}),
       },
       markers: this.markers.slice(),

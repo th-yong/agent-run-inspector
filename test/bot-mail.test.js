@@ -137,3 +137,20 @@ test('a line title counts each kind and the replies to its requests', async () =
   ]);
   assert.equal(edgeTitle(g.edges[0]), 'Dev → Designer · handoff 2 · status 1 · reply 1/2');
 });
+
+test("a reply in the requester's session pairs with its request on Home, also when that session is not on Home", async () => {
+  const { withAnswers, unanswered } = await import('../src/server/api.js');
+  const { callGraph, edgeTitle } = await import('../web/bot-calls.js');
+  // QA's session got Reviewer's questions; QA's answers sit in Reviewer's session (botAnswer.from QA, requestId)
+  const qa = { id: 'q', bot: 'qa', botName: 'QA', mail: [
+    { from: 'Reviewer', type: 'question', id: 'msg_q1', subject: 'a', at: 1 }, { from: 'Reviewer', type: 'question', id: 'msg_q2', subject: 'b', at: 2 }] };
+  const reviewer = [{ from: 'QA', type: 'reply', id: 'msg_r1', requestId: 'msg_q1', at: 3 }, { from: 'QA', type: 'reply', id: 'msg_r2', requestId: 'msg_q2', at: 4 }];
+  // on Home together: paired in the browser
+  assert.equal(edgeTitle(callGraph([qa, { id: 'r', bot: 'pr', botName: 'Reviewer', mail: reviewer }]).edges.find((e) => e.to === 'QA')), 'Reviewer → QA · question 2 · reply 2/2');
+  // Reviewer's session not on Home: the server looks there for these two
+  assert.deepEqual([...unanswered([qa])], [['Reviewer', 1]]);
+  const [withA] = withAnswers([qa], [reviewer]);
+  assert.deepEqual(withA.mail.map((m) => m.answer), [{ from: 'QA', at: 3 }, { from: 'QA', at: 4 }]);
+  assert.equal(qa.mail[0].answer, undefined); // the cached mail is not changed
+  assert.equal(edgeTitle(callGraph([withA]).edges[0]), 'Reviewer → QA · question 2 · reply 2/2');
+});
