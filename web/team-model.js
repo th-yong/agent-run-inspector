@@ -32,18 +32,18 @@ export function teamLayout(roster) {
     const list = [...members].sort(byRole);
     const grid = list.length > 8;
     const width = groupIndex ? Math.max(list.length < 3 ? 320 : 460, grid ? Math.ceil(list.length / 2) * 188 + 32 : 0) : mainWidth;
-    const h = grid ? 244 : groupIndex && list.length < 3 ? 76 + list.length * 86 : 560;
+    const h = grid ? 244 : groupIndex && list.length < 3 ? 76 + list.length * 120 : 560;
     teams.push({ key, x, y, width, height: h, primary: groupIndex === 0 });
     list.forEach((n, i) => {
       let cx, cy;
       if (grid) { const cols = Math.ceil(list.length / 2); cx = 106 + i % cols * 188; cy = 82 + Math.floor(i / cols) * 96; }
-      else if (groupIndex && list.length < 3) { cx = width / 2; cy = 86 + i * 86; }
+      else if (groupIndex && list.length < 3) { cx = width / 2; cy = 86 + i * 120; }
       else {
         const a = -Math.PI / 2 + i * Math.PI * 2 / Math.max(6, list.length);
         cx = width / 2 + (width / 2 - 105) * Math.cos(a);
         cy = 284 + 205 * Math.sin(a);
       }
-      nodes.push({ name: n.name, team: key, x: Math.round(x + cx - 82), y: Math.round(y + cy - 27), w: 164, h: 54 });
+      nodes.push({ name: n.name, label: groupIndex ? n.name.replace(/^\S+\s+/, '') : n.name, team: key, x: Math.round(x + cx - 82), y: Math.round(y + cy - 27), w: 164, h: 54 });
     });
     if (groupIndex) sideY += h + 24;
     height = Math.max(height, y + h);
@@ -52,7 +52,7 @@ export function teamLayout(roster) {
 }
 
 /** One directed quadratic curve, clipped six pixels outside each node. */
-export function teamRoute(a, b) {
+export function teamRoute(a, b, labelT = .66) {
   const ac = { x: a.x + a.w / 2, y: a.y + a.h / 2 };
   const bc = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
   const dx = bc.x - ac.x, dy = bc.y - ac.y, len = Math.hypot(dx, dy) || 1;
@@ -63,7 +63,7 @@ export function teamRoute(a, b) {
     return { x: c.x + vx * scale, y: c.y + vy * scale };
   };
   const start = clip(ac, a), end = clip(bc, b);
-  const t = .66, u = 1 - t;
+  const t = labelT, u = 1 - t;
   const label = { x: u*u*start.x + 2*u*t*control.x + t*t*end.x, y: u*u*start.y + 2*u*t*control.y + t*t*end.y };
   return { start, end, control, label, d: `M${start.x} ${start.y} Q${control.x} ${control.y} ${end.x} ${end.y}` };
 }

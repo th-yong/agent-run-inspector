@@ -1,4 +1,5 @@
 import { S } from './strings.js';
+import { toSearch } from './state.js';
 import { teamModel, teamRoute } from './team-model.js';
 import { activityOf, botDot, ago, KINDS } from './bot-calls.js';
 import { nowOf } from './mini.js';
@@ -17,7 +18,23 @@ export function teamState(s, now) {
     : `${S.home.idleBot} · ${S.home.active(ago(Math.max(0, now - (s.lastWrite ?? now))))}` };
 }
 
-export function createTeamView({ onWork, onOpen }) {
+export function createTeamNavigation(session, { canOpenWork = () => false, onWork, onOpen }) {
+  if (!session?.id) return null;
+  const inWork = canOpenWork(session.id);
+  const nav = el(inWork ? 'button' : 'a', 'team-open-work', inWork ? S.team.openWork : S.team.openTimeline);
+  nav.dataset.focus = inWork ? 'work' : 'timeline';
+  if (inWork) { nav.type = 'button'; nav.addEventListener('click', () => onWork(session)); }
+  else {
+    nav.href = toSearch({ s: session.id, tab: 'timeline' });
+    nav.addEventListener('click', e => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault(); onOpen(session.id);
+    });
+  }
+  return nav;
+}
+
+export function createTeamView({ onWork, onOpen, canOpenWork = () => false }) {
   const root = el('div','team-view');
   const viewport = el('div','team-viewport');
   const stage = el('div','team-stage');
@@ -75,9 +92,9 @@ export function createTeamView({ onWork, onOpen }) {
       e.g.setAttribute('aria-expanded',String(selected?.type==='edge' && selected.key===key));
     }
   }
-  function open(type,key,from) {
+  function open(type,key,from,keyboard) {
     selected={type,key}; opener=from; panel.hidden=false; paintPanel(); paintSelection();
-    panel.querySelector('button')?.focus();
+    panel.querySelector('button')?.focus({ focusVisible: keyboard });
   }
   function section(title,mail,pending=false) {
     if (!mail.length) return [];
@@ -98,6 +115,7 @@ export function createTeamView({ onWork, onOpen }) {
     const e=selected.type==='edge' ? model.edges.find(e=>e.key===selected.key) : null;
     if (!n && !e) { close(panel.contains(document.activeElement)); return; }
     const focus=panel.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
+    const focusVisible=Boolean(focus && document.activeElement.matches(':focus-visible'));
     const closeButton=el('button','team-close','×'); closeButton.type='button';closeButton.dataset.focus='close';closeButton.setAttribute('aria-label',S.team.close);closeButton.addEventListener('click',()=>close());
     const hd=el('div','team-panel-head');
     const title=n ? n.name : `${e.from} → ${e.to}`;
@@ -111,9 +129,12 @@ export function createTeamView({ onWork, onOpen }) {
     if(n) content.push(...section(S.team.received,a.lastHour.filter(m=>m.to===n.name)),...section(S.team.sent,a.lastHour.filter(m=>m.from===n.name)));
     else content.push(...section(S.calls.lastW,a.lastHour));
     if(a.total) content.push(el('div','team-total',S.calls.total(a.total,since(a.since))));
-    if(n) { const work=el('button','team-open-work',S.team.openWork); work.type='button';work.dataset.focus='work';work.addEventListener('click',()=>{close(false);onWork(n.session);});content.push(work); }
+    if(n) {
+      const nav=createTeamNavigation(n.session,{canOpenWork,onWork:s=>{close(false);onWork(s);},onOpen:id=>{close(false);onOpen(id);}});
+      if(nav)content.push(nav);
+    }
     panel.replaceChildren(...content);
-    if(focus) ([...panel.querySelectorAll('[data-focus]')].find(n=>n.dataset.focus===focus) ?? closeButton).focus();
+    if(focus) ([...panel.querySelectorAll('[data-focus]')].find(n=>n.dataset.focus===focus) ?? closeButton).focus({focusVisible});
   }
   root.addEventListener('keydown',e=>{if(e.key==='Escape' && selected){e.preventDefault();e.stopPropagation();close();}});
   root.addEventListener('click',e=>{if(!e.target.closest('.team-node,.team-edge,.team-panel'))close();});
@@ -134,21 +155,23 @@ export function createTeamView({ onWork, onOpen }) {
       keep.add(n.name); let card=nodes.get(n.name);
       if(!card) {
         const button=el('button','team-node');button.type='button';button.dataset.name=n.name;
-        const name=el('span','team-node-name');name.append(botDot(n.name),el('span','',n.name));
+        const name=el('span','team-node-name');name.append(botDot(n.name),el('span','',n.label));
         const state=el('span','team-node-state');button.append(name,state);
-        button.addEventListener('click',()=>open('node',n.name,button));
-        card={button,state};nodes.set(n.name,card);nodeLayer.append(button);
+        button.addEventListener('click',e=>open('node',n.name,button,e.detail===0));
+        card={button,state,name};nodes.set(n.name,card);nodeLayer.append(button);
       }
       const state=teamState(n.session,now);
       card.button.style.left=`${n.x}px`;card.button.style.top=`${n.y}px`;
       card.button.classList.toggle('running',state.running);
       card.button.setAttribute('aria-label',S.team.nodeLabel(n.name,state.text));
-      card.state.textContent=state.text;card.state.title=state.text;
+      card.name.lastElementChild.textContent=n.label;card.button.title=S.team.nodeLabel(n.name,state.text);
+      card.state.textContent=state.running ? state.text : state.text.replace(' · active ', ' · ');card.state.title=state.text;
     }
     for(const [key,n] of nodes) if(!keep.has(key)){n.button.remove();nodes.delete(key);}
     // Only reorder on roster changes; moving a focused button during a poll would drop keyboard focus.
     const ordered=model.nodes.map(n=>nodes.get(n.name).button);
     if(ordered.some((n,i)=>nodeLayer.children[i]!==n)) { const focused=document.activeElement;nodeLayer.replaceChildren(...ordered);if(ordered.includes(focused))focused.focus(); }
+    const labelBoxes=[];
     const keepEdges=new Set();const at=new Map(model.nodes.map(n=>[n.name,n]));
     for(const e of model.edges) {
       keepEdges.add(e.key);let edge=edges.get(e.key);
@@ -156,8 +179,8 @@ export function createTeamView({ onWork, onOpen }) {
         const g=svgEl('g',{class:'team-edge',tabindex:0,role:'button'});
         const hit=svgEl('path',{class:'team-edge-hit'}),line=svgEl('path',{class:'bc-line'}),label=svgEl('text',{class:'team-edge-label'});
         g.append(hit,line,label);svg.append(g);edge={g,hit,line,label};edges.set(e.key,edge);
-        g.addEventListener('click',()=>open('edge',e.key,g));
-        g.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();open('edge',e.key,g);}});
+        g.addEventListener('click',ev=>open('edge',e.key,g,ev.detail===0));
+        g.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();open('edge',e.key,g,true);}});
       }
       const route=teamRoute(at.get(e.from),at.get(e.to));
       const recent=e.activity.recent.length,pending=e.activity.pending.length,only=!recent;
@@ -165,10 +188,18 @@ export function createTeamView({ onWork, onOpen }) {
       const counts=KINDS.map(k=>[k,e.activity.recent.filter(m=>m.type===k).length]).filter(([,n])=>n).map(([k,n])=>`${S.calls.kind[k]} ${n}`).join(', ');
       edge.g.setAttribute('aria-label',S.team.edgeLabel(e.from,e.to,counts,pending));
       for(const p of [edge.hit,edge.line])p.setAttribute('d',route.d);
-      edge.line.style.strokeWidth=recent>=3?'2.4':'1.5';
+      edge.line.style.setProperty('--team-edge-width',recent>=3?'2.4':'1.5');
       edge.line.setAttribute('marker-start',`url(#team-dot-${e.kind})`);edge.line.setAttribute('marker-end',`url(#team-${only?'ring':'tip'}-${e.kind})`);
       edge.label.setAttribute('x',route.label.x);edge.label.setAttribute('y',route.label.y+4);
       edge.label.textContent=only?'':`×${recent}${pending?` ○${pending}`:''}`;
+      if (!only) {
+        let box=edge.label.getBBox();
+        if(labelBoxes.some(b=>box.x < b.x+b.width+4 && box.x+box.width+4 > b.x && box.y < b.y+b.height+4 && box.y+box.height+4 > b.y)) {
+          const alternate=teamRoute(at.get(e.from),at.get(e.to),.33).label;
+          edge.label.setAttribute('x',alternate.x);edge.label.setAttribute('y',alternate.y+4);box=edge.label.getBBox();
+        }
+        labelBoxes.push(box);
+      }
       const fresh=e.activity.recent.some(m=>now-m.at<120e3 && !seen.has(m.id ?? `${m.from}:${m.to}:${m.at}`));
       if(initialized && fresh && !reduced()) {
         const dot=svgEl('circle',{r:1.75,fill:'var(--k)',class:'team-travel','aria-hidden':'true'});

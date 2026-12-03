@@ -30,7 +30,7 @@ export const S = {
   team: {
     view: 'Live flow view', work: 'Work', team: 'Team',
     empty: 'No bot-to-bot messages in the last hour', other: 'Other senders',
-    received: 'Received · last hour', sent: 'Sent · last hour', openWork: 'Open in Work view →',
+    received: 'Received · last hour', sent: 'Sent · last hour', openWork: 'Open in Work view →', openTimeline: 'Open timeline →',
     close: 'Close messages', pending: 'pending', lastHour: 'last 1h',
     nodeLabel: (name, state) => `${name}, ${state}. Open messages`,
     edgeLabel: (from, to, counts, pending) => `${from} to ${to}, ${counts || 'no messages in the last hour'}, pending ${pending}`,

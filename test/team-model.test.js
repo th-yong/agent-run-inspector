@@ -75,6 +75,17 @@ test('more than eight teammates use a stable two-row grid with no overlapping bo
     assert.ok(a.x+a.w<=b.x || b.x+b.w<=a.x || a.y+a.h<=b.y || b.y+b.h<=a.y);
 });
 
+test('secondary team labels drop their team prefix and two-node teams have at least 120px centre spacing', () => {
+  const s = ['Lead', 'Dev', 'QA'].map(n => bot(n, [mail(n, n === 'Lead' ? 'Dev' : 'Lead')]));
+  s.push(bot('demo-arena Builder', [mail('other', 'Lead')]), bot('demo-arena QA', [mail('other2', 'Lead')]));
+  const m = teamModel(s, now);
+  assert.equal(m.nodes.find(n => n.name === 'demo-arena Builder').label, 'Builder');
+  assert.equal(m.nodes.find(n => n.name === 'demo-arena QA').label, 'QA');
+  assert.equal(m.nodes.find(n => n.name === 'Lead').label, 'Lead');
+  const side = m.nodes.filter(n => n.team === 'demo-arena');
+  assert.ok(Math.abs(side[0].y - side[1].y) >= 120);
+});
+
 test('routes trim endpoints outside node rectangles and separate opposite directions', () => {
   const a={x:0,y:0,w:164,h:54}, b={x:300,y:200,w:164,h:54};
   const ab=teamRoute(a,b), ba=teamRoute(b,a);
