@@ -144,6 +144,19 @@ test('a session parsed moments ago is parsed again after reparseMs, and its stre
   } finally { await t.stop(); }
 });
 
+test('a stream opened inside the window, with no later write, still gets the change', async () => {
+  const t = await setup({ reparseMs: 400, watch: false }); // no watcher batch: only the catch-up can deliver it
+  try {
+    t.index.list();
+    t.index.open(SID);
+    t.append(toolLine(2));
+    t.index.list();
+    assert.ok(t.index.pending(SID) > 0);
+    const c = await t.stream(`/api/sessions/${SID}/stream`).ready;
+    await until(() => spanEvents(c).some((e) => e.data.span.kind === 'tool'));
+  } finally { await t.stop(); }
+});
+
 test('Last-Event-ID resumes without repeats; old or foreign ids get resync', async () => {
   const t = await setup();
   try {

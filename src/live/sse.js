@@ -97,6 +97,7 @@ export function createLiveHub({ index, redactor, pingMs = PING_MS, sweepMs = SWE
   /** Current seq of a session after syncing it, and its spans stamped with the seq of their last change. */
   function track(id, opened) {
     const st = sync(id, opened);
+    catchUp(id);
     return {
       seq,
       spans: opened.spans.map((s) => ({ ...s, seq: st.spans.get(s.id)?.seq ?? 0 })),
@@ -140,6 +141,10 @@ export function createLiveHub({ index, redactor, pingMs = PING_MS, sweepMs = SWE
     } catch {
       return; // the session vanished or cannot be parsed right now; the next batch tries again
     }
+    catchUp(id);
+  }
+  // also for a session first loaded or streamed inside the window, with no later write to wake it
+  function catchUp(id) {
     const wait = index.pending?.(id) ?? 0;
     if (!wait || later.has(id)) return;
     const t = setTimeout(() => {
@@ -202,7 +207,9 @@ export function createLiveHub({ index, redactor, pingMs = PING_MS, sweepMs = SWE
 
   /** GET /api/sessions/:id/stream; `opened` is the result of index.open(id). */
   function streamSession(req, res, id, opened) {
-    return startStream(req, res, sync(id, opened).feed);
+    const { feed } = sync(id, opened);
+    catchUp(id);
+    return startStream(req, res, feed);
   }
 
   function close() {
