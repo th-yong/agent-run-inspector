@@ -508,6 +508,24 @@ body.mini { height: auto; background: var(--bg); }
   background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--faint) 32%, transparent) 1px, transparent 0);
   background-size: 22px 22px;
 }
+/* the four metrics as one 40px line, stuck to the top of the scrolling pane while the cards are out of sight. It takes
+   no room (margin-bottom cancels its height and the column gap), opaque, under the popovers and tooltips */
+.h-bar { position: sticky; top: 0; z-index: 4; height: 40px; box-sizing: border-box; margin: 0 -22px calc(-40px - 16px); padding: 0 37px; /* text where the cards' text starts */
+  display: flex; align-items: center; gap: 16px; overflow: hidden; white-space: nowrap; background: var(--panel); border-bottom: 1px solid var(--line);
+  cursor: default; visibility: hidden; pointer-events: none; opacity: 0; transform: translateY(-4px); transition: opacity .15s ease-out, transform .15s ease-out, visibility 0s .15s; }
+.h-bar.on { visibility: visible; opacity: 1; transform: none; transition: opacity .15s ease-out, transform .15s ease-out; }
+.h-bar-g { display: inline-flex; align-items: center; gap: 7px; flex: none; }
+.h-bar-g + .h-bar-g::before { content: ''; flex: none; width: 1px; height: 16px; margin-right: 9px; background: var(--line); } /* 16px each side */
+.h-bar-g:last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.h-bar-k { font: 600 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.h-bar-v { font: 600 13px/1 var(--mono); color: var(--text); font-variant-numeric: tabular-nums; }
+.h-bar-u { font-size: 12px; font-weight: 500; color: var(--muted); margin-left: 1px; }
+.h-bar-sp { flex: none; overflow: visible; }
+.h-bar-sp path { fill: none; stroke: var(--c); stroke-width: 1.5; stroke-linejoin: round; }
+.h-bar-g.c-cpu { --c: var(--tool); } .h-bar-g.c-mem { --c: var(--llm); } .h-bar-g.c-load { --c: var(--run); } .h-bar-g.c-act { --c: var(--flow); }
+@media (max-width: 1100px) { .h-bar-sp { display: none; } }
+@media (max-width: 900px) { .h-bar-u { display: none; } }
+@media (prefers-reduced-motion: reduce) { .h-bar, .h-bar.on { transition: none; transform: none; } }
 .h-hud { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .h-remotes { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
 .h-remotes[hidden] { display: none; }
@@ -735,7 +753,7 @@ body.mini { height: auto; background: var(--bg); }
 .bc-dot { fill: var(--k); }
 .bc-hit { fill: none; stroke: transparent; stroke-width: 10; pointer-events: stroke; }
 .h-flow.bc-sel .h-lane:not(.bc-rel) .h-root-cell { opacity: .35; transition: opacity .12s; }
-.bc-layer { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.bc-layer { position: absolute; inset: 0; pointer-events: none; z-index: 5; } /* above the sticky metrics bar */
 .bc-tipline { position: absolute; white-space: nowrap; font-size: 12px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px 9px; box-shadow: 0 4px 12px rgb(0 0 0 / .12); }
 .bc-tipline[hidden] { display: none; }
 .bc-card { white-space: normal; min-width: 240px; max-width: 340px; padding: 8px 12px; font-size: 12.5px; }

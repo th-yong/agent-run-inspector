@@ -160,6 +160,13 @@ function tile(key, chart) {
   return { el: t, v, setSub(x) { text = x; if (!sub.classList.contains('hot')) sub.textContent = x; } };
 }
 
+const SPARK_W = 48; const SPARK_H = 14; const SPARK_MS = 5 * 60 * 1000; // the sticky bar's lines: the last 5 minutes
+/** A sparkline path of the last 5 minutes (pure): no axis, no grid. */
+export function sparkPath(points, now, max) {
+  const pts = points.filter((p) => p.v != null && p.t >= now - SPARK_MS);
+  return pts.map((p, i) => `${i ? 'L' : 'M'}${(((p.t - (now - SPARK_MS)) / SPARK_MS) * SPARK_W).toFixed(1)} ${(SPARK_H - 1 - Math.min(1, p.v / (max || 1)) * (SPARK_H - 2)).toFixed(1)}`).join(' ');
+}
+
 function createHud() {
   const box = el('div', 'h-hud');
   const charts = {
@@ -173,8 +180,25 @@ function createHud() {
   const load = tile(S.home.load, charts.load);
   const act = tile(S.home.live, charts.act);
   box.append(cpu.el, mem.el, load.el, act.el);
+  // the same four as one 40px line, stuck to the top while the cards are scrolled away (web/app.css .h-bar);
+  // a picture of them: hidden from screen readers, the cards stay in the page
+  const bar = el('div', 'h-bar');
+  bar.setAttribute('aria-hidden', 'true');
+  const seg = (key, cls) => {
+    const g = el('span', `h-bar-g ${cls}`);
+    const v = el('span', 'h-bar-v num');
+    const sp = svgEl('svg', { class: 'h-bar-sp', viewBox: `0 0 ${SPARK_W} ${SPARK_H}`, width: SPARK_W, height: SPARK_H });
+    const line = svgEl('path', {});
+    sp.append(line);
+    g.append(el('span', 'h-bar-k', key), v, sp);
+    bar.append(g);
+    return { v, line };
+  };
+  const bars = { cpu: seg(S.home.cpu, 'c-cpu'), mem: seg(S.home.memShort, 'c-mem'), load: seg(S.home.load, 'c-load'), act: seg(S.home.agentsShort, 'c-act') };
+  const val = (b, v, unit) => b.v.replaceChildren(v, ...(unit ? [el('span', 'h-bar-u', unit)] : []));
   return {
     el: box,
+    bar,
     system(s) {
       const now = Date.now();
       cpu.v.replaceChildren(pct(s.cpu), el('span', 'h-tile-u', '%'));
@@ -189,6 +213,12 @@ function createHud() {
       charts.mem.update(sysHist.map((h) => ({ t: h.t, v: h.mem })), now, 1);
       const peak = Math.max(...sysHist.map((h) => h.load), 0);
       charts.load.update(sysHist.map((h) => ({ t: h.t, v: h.load })), now, Math.max(s.cores, Math.ceil(peak)));
+      val(bars.cpu, pct(s.cpu), '%');
+      val(bars.mem, pct(s.mem.used), '%');
+      val(bars.load, l1.toFixed(1));
+      bars.cpu.line.setAttribute('d', sparkPath(sysHist.map((h) => ({ t: h.t, v: h.cpu })), now, 1));
+      bars.mem.line.setAttribute('d', sparkPath(sysHist.map((h) => ({ t: h.t, v: h.mem })), now, 1));
+      bars.load.line.setAttribute('d', sparkPath(sysHist.map((h) => ({ t: h.t, v: h.load })), now, Math.max(s.cores, Math.ceil(peak))));
     },
     live({ sessions, agents, rate }) {
       const now = Date.now();
@@ -196,6 +226,8 @@ function createHud() {
       act.setSub(S.home.liveSub(sessions, Math.round(rate)));
       const peak = Math.max(...actHist.map((h) => h.rate), 0);
       charts.act.update(actHist.map((h) => ({ t: h.t, v: h.rate })), now, Math.max(10, Math.ceil((peak * 1.2) / 10) * 10));
+      val(bars.act, String(agents), S.home.agentsUnit);
+      bars.act.line.setAttribute('d', sparkPath(actHist.map((h) => ({ t: h.t, v: h.rate })), now, Math.max(10, Math.ceil((peak * 1.2) / 10) * 10)));
     },
   };
 }
@@ -412,7 +444,15 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
   const calls = createBotCalls({ flow, boxes: [lanesBox, pastBox], head, cardOf: (sid) => lanes.get(sid)?.rootBtn, onOpen: (sid) => onOpen(sid, null, 'timeline') });
   const body = el('div', 'h-body');
   body.append(flow, stream.el);
-  root.append(hud.el, remotes, body);
+  root.append(hud.bar, hud.el, remotes, body);
+  // the bar shows once the cards' bottom has gone under it (40px), and goes when they come back; no layout reads on scroll
+  let barIo = null;
+  const watchBar = () => {
+    if (barIo || !root.isConnected || typeof IntersectionObserver === 'undefined') return;
+    barIo = new IntersectionObserver(([e]) => { hud.bar.classList.toggle('on', !e.isIntersecting && e.boundingClientRect.bottom < (e.rootBounds?.top ?? 0) + 40); },
+      { root: root.closest('.main'), rootMargin: '-40px 0px 0px 0px', threshold: 0 });
+    barIo.observe(hud.el);
+  };
   // a work item's hover card: full title, PRs and its latest events, fetched from the run's Activity on first hover
   const tip = el('div', 'h-tip');
   tip.hidden = true;
@@ -794,6 +834,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
       }
       prevT = t;
       hud.live({ sessions: sessions.length, agents, rate });
+      watchBar();
       calls.update([...sessions, ...(today ?? [])]);
       stream.update([...sessions, ...(today ?? [])], calls.graph().mail); // calls of what ran earlier today too: the log is never blank between runs
       flowCount.textContent = S.home.flowCount(sessions.length);
@@ -809,6 +850,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
       mergeHistory(sysHist, s.history);
       trim(sysHist, s.t);
       hud.system(s);
+      watchBar();
     } catch { /* next poll */ } finally { busySys = false; }
   }
 
@@ -822,6 +864,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
     },
     destroy() {
       alive = false;
+      barIo?.disconnect();
       stream.destroy();
       calls.destroy();
       timers.forEach(clearInterval);
