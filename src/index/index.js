@@ -11,8 +11,12 @@ import { threadNames } from '../adapters/codex/names.js';
 // past this many the cache would evict them all every poll and parse them all again.
 const MAX_OPEN = 32;
 // A running session changes with every line it writes, and a big one (100 MB, dozens of agents) takes
-// seconds to parse: it is parsed again at most this often (Home polls every 3 s). pending() says when.
+// seconds to parse: it is parsed again no sooner than REPARSE_MS (Home polls every 3 s), or PARSE_SHARE times
+// its last parse, so re-parsing one session never takes more than a quarter of the CPU. pending() says when.
 export const REPARSE_MS = 3000;
+const PARSE_SHARE = 4;
+/** How long a running session's last parse is served after its files change (0: never). */
+export const reparseWait = (reparseMs, parseMs) => reparseMs && Math.max(reparseMs, PARSE_SHARE * parseMs);
 
 function fail(code, message) {
   const err = new Error(message);
@@ -76,11 +80,12 @@ export function createIndex({ roots, extraRoots = [], hostName = () => undefined
     if (!entry) throw fail('ARI_UNKNOWN_SESSION', 'Unknown session');
     const sig = signature(entry);
     const hit = opened.get(id);
-    if (hit && (hit.sig === sig || now() - hit.at < reparseMs) && sameBotName(entry, hit.value.summary)) {
+    if (hit && (hit.sig === sig || now() - hit.at < hit.wait) && sameBotName(entry, hit.value.summary)) {
       opened.delete(id);
       opened.set(id, hit);
       return withName(hit.value);
     }
+    const t0 = Date.now(); // the real clock: `now` may be a test's fixed time
     const value = openEntry(entry, store, now());
     applyRoles(value.spans, watcherNamePatterns);
     applyCosts(value.spans, pricer);
@@ -92,7 +97,7 @@ export function createIndex({ roots, extraRoots = [], hostName = () => undefined
     const { usd, basis, partial } = computeTotals(value.spans, { reportedUsd: value.reportedUsd }).total ?? {};
     Object.assign(value.summary.totals, { usd: usd ?? null, basis: basis ?? 'unknown', partial: partial ?? false });
     opened.delete(id);
-    opened.set(id, { sig, value, at: now() });
+    opened.set(id, { sig, value, at: now(), wait: reparseWait(reparseMs, Date.now() - t0) });
     while (opened.size > MAX_OPEN) opened.delete(opened.keys().next().value);
     return withName(value);
   }
@@ -102,7 +107,7 @@ export function createIndex({ roots, extraRoots = [], hostName = () => undefined
     const entry = entries.get(id);
     const hit = opened.get(id);
     if (!entry || !hit || hit.sig === signature(entry)) return 0;
-    return Math.max(1, hit.at + reparseMs - now());
+    return Math.max(1, hit.at + hit.wait - now());
   }
 
   return { list, open, pending, store };
