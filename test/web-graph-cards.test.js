@@ -121,3 +121,9 @@ test("a card's count and cost come from the server's totals, minus its child age
   assert.equal(cardInfo(agent('c', 'b'), [], 100, own.get('c')).usd, null, 'nothing priced: no cost');
   assert.equal(ownTotals(agents, undefined).size, 0);
 });
+
+test("cardInfo: a bot's card keeps its plain name for the dot and the text, and 'Bot · name' for its label", () => {
+  const info = cardInfo({ id: 'a', role: 'bot', bot: 'th-yong-pr', botName: 'Reviewer', status: 'running', start: 0 }, [], 1000);
+  assert.deepEqual([info.bot, info.botName, info.name], [true, 'Reviewer', 'Bot · Reviewer']);
+  assert.equal(cardInfo({ id: 'b', role: 'orchestrator', name: 'x', status: 'ok' }, [], 0).botName, undefined);
+});

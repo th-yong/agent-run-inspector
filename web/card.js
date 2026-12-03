@@ -4,6 +4,7 @@ import { S } from './strings.js';
 import { fmtDuration, fmtUsd } from './format.js';
 import { hasIcon } from './icons.js';
 import { iconEl, providerOf, providerSlugs } from './session-list.js';
+import { botDot, botColor } from './bot-calls.js';
 
 const known = (n) => typeof n === 'number' && Number.isFinite(n);
 const MIN_BAR = 8; // percent, so a very short call still shows a sliver
@@ -47,6 +48,7 @@ export function cardInfo(agent, calls, now, own = null) {
     external: Boolean(agent.external),
     watcher: agent.role === 'watcher',
     bot: agent.role === 'bot',
+    ...(agent.role === 'bot' ? { botName: agent.botName ?? agent.bot ?? '' } : {}),
   };
 }
 
@@ -267,7 +269,13 @@ export function updateCard(c, d) {
   c.sig = sig;
 
   if (c.iconKey !== info.modelForIcon) { c.iconKey = info.modelForIcon; c.tile.replaceChildren(providerTile(info.modelForIcon)); }
-  c.name.textContent = info.name;
+  if (info.bot) { // the gold on the Bot tag only; the name in the text colour after the bot's own dot
+    const tag = document.createElement('span');
+    tag.className = 'badge bot';
+    tag.textContent = S.list.bot;
+    c.name.replaceChildren(tag, botDot(info.botName), info.botName);
+    c.root.style.setProperty('--bc', botColor(info.botName));
+  } else c.name.textContent = info.name;
   c.name.title = info.name;
   c.model.textContent = info.model ?? '';
   c.model.hidden = !info.model;
