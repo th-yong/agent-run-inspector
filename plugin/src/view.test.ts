@@ -2,7 +2,7 @@
 // the state boxes, a bot's hour.
 import { assert, test } from 'orca/testing'
 import { fakeLanes, fakeTeam } from './fake'
-import { ago, busyOf, cardOf, lastHourOf, liveWindow, openRequests, openTail, pageTo, problemOf, SPAN, windowLabel } from './view'
+import { ago, busyOf, cardOf, lastHourOf, liveWindow, nameRows, openRequests, openTail, pageTo, problemOf, retryShown, SPAN, windowLabel } from './view'
 import { barLayout, timeX } from './lane-layout.js'
 
 const NOW = 10_000_000_000
@@ -34,6 +34,24 @@ test('paging: 15 minutes a turn; a turn that would still overlap the live window
   const d = new Date(2026, 11, 7, 16, 15).getTime()
   assert.equal(windowLabel({ from: d - SPAN, to: d, live: false }), '16:00–16:15 · past')
   assert.equal(windowLabel({ from: d - SPAN, to: d, live: true }), 'Last 15 min · live')
+})
+
+test("a past window that couldn't load says so and offers Retry; a read one, or live, doesn't", () => {
+  const d = new Date(2026, 11, 7, 16, 15).getTime()
+  const w = { from: d - SPAN, to: d, live: false }
+  assert.equal(windowLabel(w, true), "16:00–16:15 · couldn't\u00a0load")
+  assert.deepEqual([retryShown(w, true), retryShown(w, false), retryShown({ ...w, live: true }, true), retryShown(null, true)], [true, false, false, false])
+})
+
+test('name column: every team has its name above it and its rows drop it ("demo Lead" under DEMO reads "Lead")', () => {
+  const rows = fakeLanes(NOW).rows
+  assert.deepEqual(rows.slice(0, 2).map((r) => r.label), ['demo Lead', 'demo Planner'], 'ARI labels the first team in full')
+  const shown = nameRows(rows)
+  assert.deepEqual(shown.map((r) => r.label), ['Lead', 'Planner', 'Designer', 'Reviewer', 'Dev', 'QA', 'Lead', 'QA'])
+  assert.deepEqual(shown.map((r) => r.divider), [true, false, false, false, false, false, true, false])
+  assert.deepEqual(shown.map((r) => r.name), rows.map((r) => r.name), 'the name stays whole (title, aria-label, the sheet)')
+  const odd = nameRows([{ name: 'Solo', label: 'Solo', team: 'solo-bot', divider: false }])
+  assert.deepEqual([odd[0].label, odd[0].divider], ['Solo', true], "a name that doesn't start with its team stays")
 })
 
 test('sheet: Working only while the bot is at it, else "To answer"; Waiting for a question; Done with the reply', () => {

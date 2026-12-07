@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.27.1] - 2026-12-07
+
+### Fixed
+
+- Orca plugin (0.2.1): a past window that couldn't load has "Retry" next to "16:00–16:15 · couldn't load", as the Team view has. It asks for the same window again; "couldn't load" and Retry stay until it answers. After it worked, focus moves to ‹ (or the window's label) instead of being lost with the hidden button.
+- Orca plugin: a bot's name in the 76 px column no longer reads "demo Le…". Every team's name is shown above its rows, the first team's too, and a row drops it ("demo Lead" under DEMO reads "Lead"). The full name stays in its tooltip and screen-reader label; the sheet and the open list still name bots in full.
+
 ## [0.27.0] - 2026-12-07
 
 ### Added
@@ -638,7 +645,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.27.0...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.27.1...HEAD
+[0.27.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.27.0...v0.27.1
 [0.27.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.26.1...v0.27.0
 [0.26.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.26.0...v0.26.1
 [0.26.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.25.0...v0.26.0
