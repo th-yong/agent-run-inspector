@@ -308,12 +308,15 @@ async function go(d: number): Promise<void> {
   if (busyFetch) return // fast turns: the fetch under way finishes, then only the window landed on last is asked for
   busyFetch = true
   try {
-    for (let want = past; want; want = past !== want ? past : null) {
+    let want: { from: number; to: number } | null = past
+    while (want) {
+      const w: { from: number; to: number } = want
       let got: TeamWindow | null = null
-      try { got = await orca.plugin.request('team.window', want) } catch { /* drawn as a failed window below */ }
-      if (past !== want) continue // moved on (or back to now) meanwhile
+      try { got = await orca.plugin.request('team.window', w) } catch { /* drawn as a failed window below */ }
+      if (past !== w) { want = past; continue } // moved on (or back to now) meanwhile: ask only where it landed
+      want = null
       first = got?.first ?? first
-      pastLanes = got?.lanes ? { ...got.lanes, window: { ...want, live: false } } : null
+      pastLanes = got?.lanes ? { ...got.lanes, window: { ...w, live: false } } : null
       failed = !got
       paint()
     }
