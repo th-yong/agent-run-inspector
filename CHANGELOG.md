@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Team view and Orca plugin (0.3.2): a picked work's connectors no longer strike through bar text. A line starts on the earlier bar's edge (its right end, or its top or bottom edge when it is still open under the next step) and ends at the later bar's left end, never inside a bar. Every bar has an opaque backing, dimmed bars included, so a line that crosses another row passes behind that bar. Since 0.28.0 a line could start in the middle of a still-open bar and cross its words.
+- Team view and Orca plugin (0.3.2): a picked work's connectors no longer strike through bar text. A line starts on the earlier bar's edge (its right end, or its top or bottom edge when it is still open under the next step) and lands on the later bar's top or bottom edge just inside its left end, never inside a bar and clear of a label written left of the bar. Every bar has an opaque backing, dimmed bars included, and so does "waiting on …", so a line that crosses another row passes behind them. Since 0.28.0 a line could start in the middle of a still-open bar and cross its words.
 - Orca plugin: "waiting on …" moves up to the upper lane when a bar on the lower lane sits under it, or is left out when both lanes are taken (the open list says it). Team view: the same check now moves the text below its line for any bar on the lower lane, not only an open one.
 
 ## [0.28.1] - 2026-12-07
