@@ -31,8 +31,18 @@ export function pageTo(base: number, d: number, now: number): number {
   return d === 0 || to > now - SPAN ? Infinity : to
 }
 
-/** "Last 15 min · live", "16:00–16:15 · past". */
-export const windowLabel = (w: Lanes['window']) => (w.live ? `Last ${Math.round(SPAN / 60_000)} min · live` : `${hm(w.from)}–${hm(w.to)} · past`)
+/** "Last 15 min · live", "16:00–16:15 · past"; a past window that could not be read, "16:00–16:15 · couldn't load"
+ *  (a no-break space: beside Retry at 320 px it wraps before "couldn't", not inside it). */
+export const windowLabel = (w: Lanes['window'], failed = false) =>
+  (w.live ? `Last ${Math.round(SPAN / 60_000)} min · live` : `${hm(w.from)}–${hm(w.to)} · ${failed ? "couldn't\u00a0load" : 'past'}`)
+/** Retry is offered for a past window that could not be read (live data comes back by itself). */
+export const retryShown = (w: Lanes['window'] | null, failed: boolean) => Boolean(w && !w.live && failed)
+
+/** The name column's rows: every team gets its name above it (ARI marks only the second team on), and a row drops
+ *  its team's name ("demo Lead" under DEMO reads "Lead") so it fits the 76 px column. A name that doesn't start with
+ *  its team's stays as ARI labelled it. */
+export const nameRows = (rows: Lanes['rows']): Lanes['rows'] => rows.map((r, i) =>
+  ({ ...r, divider: r.divider || i === 0, label: r.name.startsWith(`${r.team} `) ? r.name.slice(r.team.length + 1) : r.label }))
 
 /** Whether `name`'s agent runs now (its Work line says so): an open handoff to it is worked on, not only "to answer". */
 export const busyOf = (team: Team | null, name: string) => team?.bots.find((b) => b.name === name)?.lineKind === 'running'

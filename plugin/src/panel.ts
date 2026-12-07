@@ -4,6 +4,7 @@
 // ending in "↩ Sender". The asker's row says "waiting on …". Every other message is a faint dot. No legend.
 // A tap on a bar (or Enter) opens its sheet under the lanes, from what the window brought (no request of its own).
 // Earlier time: ‹ ›, dragging the lanes right, or a sideways swipe; only the window landed on is fetched and drawn.
+// One that could not be read says so, with Retry. The name column puts each team's name over its rows, which drop it.
 // Data comes from the worker (src/worker.ts), which asks Agent Run Inspector; what to show is src/view.ts, the bar
 // geometry ARI's own lane-layout.js. Motion: live, the lanes are drawn again every 5 s and an open bar's tip pulses
 // while its bot is at it; a past window, reduced motion and a hidden page are still.
@@ -11,7 +12,7 @@
 import type { Lanes, Team, TeamState, TeamWindow } from './protocol'
 import { summary } from './text'
 import { barLayout, clearLabels, fitText, laneRows, timeX, waitLayout } from './lane-layout.js'
-import { ago, busyOf, cardOf, hm, ITEM_STATUS, lastHourOf, liveWindow, OPEN_SHOWN, openRequests, openTail, pageTo, problemOf, SPAN, STATE_WORDS, windowLabel } from './view'
+import { ago, busyOf, cardOf, hm, ITEM_STATUS, lastHourOf, liveWindow, nameRows, OPEN_SHOWN, openRequests, openTail, pageTo, problemOf, retryShown, SPAN, STATE_WORDS, windowLabel } from './view'
 
 const SVG = 'http://www.w3.org/2000/svg'
 const ROW = 36; const HEAD = 18; const DIVIDER = 14 // px (the Designer's rules)
@@ -65,10 +66,11 @@ const live = el('div', 'live') // what goes .45 and still when the data is old
 const sum = el('div', 'sum'); const sumText = el('b'); const sumAge = el('span'); sum.append(sumText, sumAge)
 const pager = el('div', 'pager')
 const earlier = el('button', 'page', '‹'); earlier.type = 'button'; earlier.setAttribute('aria-label', 'Earlier 15 minutes')
-const winLabel = el('span', 'win')
+const winLabel = el('span', 'win'); winLabel.tabIndex = -1 // where focus goes when Retry, having worked, hides
+const retry = el('button', 'now', 'Retry'); retry.type = 'button'; retry.hidden = true
 const toNow = el('button', 'now', 'Now →'); toNow.type = 'button'
 const later = el('button', 'page', '›'); later.type = 'button'; later.setAttribute('aria-label', 'Later 15 minutes')
-pager.append(earlier, winLabel, toNow, later)
+pager.append(earlier, winLabel, retry, toNow, later)
 const lanes = el('div', 'lanes')
 const names = el('div', 'names')
 const time = el('div', 'time'); const stage = el('div', 'stage') // stage: what a drag moves
@@ -137,9 +139,9 @@ function dropLanes(): void { // a window left: nothing of it stays
   tipBoxes.clear()
 }
 
-function paintNames(m: Lanes, ys: number[]): void {
+function paintNames(rows: Lanes['rows'], ys: number[]): void {
   const kids: El[] = []
-  m.rows.forEach((r, i) => {
+  rows.forEach((r, i) => {
     let b = nameButtons.get(r.name)
     if (!b) {
       b = el('button', 'name'); b.type = 'button'
@@ -149,7 +151,7 @@ function paintNames(m: Lanes, ys: number[]): void {
     }
     b.firstElementChild!.className = `dot c-${hueOf(r.name)}`
     b.lastElementChild!.textContent = r.label
-    b.title = r.name
+    b.title = r.name; b.setAttribute('aria-label', r.name) // the label may drop the team's name; a screen reader gets it whole
     b.style.top = `${ys[i] - ROW / 2}px`
     kids.push(b)
     if (r.divider) {
@@ -161,9 +163,10 @@ function paintNames(m: Lanes, ys: number[]): void {
 
 function paintLanes(m: Lanes): void {
   const w = time.clientWidth
-  const { ys, height } = laneRows(m.rows, { row: ROW, head: HEAD, divider: DIVIDER })
+  const rows = nameRows(m.rows)
+  const { ys, height } = laneRows(rows, { row: ROW, head: HEAD, divider: DIVIDER })
   lanes.style.height = `${height}px`
-  paintNames(m, ys)
+  paintNames(rows, ys)
   if (!w) return
   const { from, to, live: isLive } = m.window
   const L = 2; const R = w - 4; const X = timeX(to, L, R, SPAN)
@@ -291,7 +294,9 @@ gBars.addEventListener('keydown', (e) => {
 
 // ---- paging: ‹ ›, Now →, drag (half speed, a sixth of the width turns), sideways swipe ----
 function paintPager(m: Lanes | null): void {
-  winLabel.textContent = m ? (failed && past ? `${hm(past.from)}–${hm(past.to)} · couldn't load` : windowLabel(m.window)) : ''
+  winLabel.textContent = m ? windowLabel(m.window, failed) : ''
+  retry.hidden = !retryShown(m?.window ?? null, failed)
+  winLabel.classList.toggle('failed', !retry.hidden) // with Retry beside it, "16:00–16:15 · couldn't load" takes two lines at 320 px
   toNow.hidden = !past; later.disabled = !past
   earlier.disabled = still() || (first != null && (past?.from ?? Date.now() - SPAN) <= first)
   live.classList.toggle('past', Boolean(past))
@@ -305,7 +310,11 @@ async function go(d: number): Promise<void> {
   // ponytail: a past window is fetched again each time it is landed on; no cache, as the spec asks
   past = { from: to - SPAN, to }
   stop(); paint()
-  if (busyFetch) return // fast turns: the fetch under way finishes, then only the window landed on last is asked for
+  await load()
+}
+/** Asks for the past window shown. Fast turns: the fetch under way finishes, then only the window landed on last is asked for. */
+async function load(): Promise<void> {
+  if (busyFetch) return
   busyFetch = true
   try {
     let want: { from: number; to: number } | null = past
@@ -325,6 +334,13 @@ async function go(d: number): Promise<void> {
 earlier.addEventListener('click', () => void go(1))
 later.addEventListener('click', () => void go(-1))
 toNow.addEventListener('click', () => void go(0))
+retry.addEventListener('click', async () => { // the same window again; "couldn't load" and Retry stay until it answers
+  if (!past || busyFetch) return
+  await load()
+  // it worked, so Retry is gone: focus would fall to the page; ‹ (or the window's label) keeps the place
+  const f = document.activeElement
+  if (!failed && (!f || f === document.body || f === retry)) (earlier.disabled ? winLabel : earlier).focus()
+})
 let drag: { x: number; dx: number } | null = null; let dragged = false
 time.addEventListener('pointerdown', (e) => { if (e.button === 0 && !still()) { drag = { x: e.clientX, dx: 0 }; dragged = false } })
 time.addEventListener('pointermove', (e) => {
@@ -406,7 +422,7 @@ function paint(): void {
 
 function update(next: TeamState): void {
   state = next
-  if (still() && past) { past = null; pastLanes = null; dropLanes() } // ARI went away: back to its last live data
+  if (still() && past) { past = null; pastLanes = null; failed = false; dropLanes() } // ARI went away: back to its last live data
   paint() // a past window keeps its own lanes; the summary and the open list follow
   if (screen) paintDetail() // a bot's detail follows the data
 }
