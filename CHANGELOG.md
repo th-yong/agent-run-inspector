@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.1] - 2026-12-07
+
+### Fixed
+
+- Team view and Orca plugin (0.3.1): a picked work's parallel steps (one bot's requests to several bots at once, ③ and ③) hang from one vertical line, not two lines a few pixels apart.
+- Team view: on a wide screen the story under the lanes is at most 960 px wide, so a picked work's steps and its card sit side by side instead of the card drifting to the far right.
+- Team view: mail that reaches a bot mid-turn (queued while it works) ends the turn there. The bot's later sends in that turn belong to no work rather than to the queued message's work: a missed link is safer than a false one.
+
 ## [0.28.0] - 2026-12-07
 
 ### Added
@@ -683,7 +691,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.28.0...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.28.1...HEAD
+[0.28.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.28.0...v0.28.1
 [0.28.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.27.3...v0.28.0
 [0.27.3]: https://github.com/th-yong/agent-run-inspector/compare/v0.27.2...v0.27.3
 [0.27.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.27.1...v0.27.2
