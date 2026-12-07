@@ -159,8 +159,11 @@ const MAIL_PAYLOAD = /^\[Payload: (\{.*\})\][ \t]*$/gm;
 const MAIL_ID = /^\[Reply: [^\n]*?--id (msg_[0-9a-z]+)/m;
 const MAIL_MARK = '──── From: ';
 const MAX_SUBJECT = 300;
+const MAX_BODY = 200; // the Team view's card shows the start of a request's body and of its answer
 
-/** The bot messages in one prompt text: [{ from, type: handoff|question|status|reply, subject, id?, requestId? }]. */
+/** The bot messages in one prompt text: [{ from, type: handoff|question|status|reply, subject, id?, requestId?, body? }].
+ *  body: the text between Subject and the payload, spaces collapsed, its first MAX_BODY characters; only on what a
+ *  card shows (a request, a reply, a status "Re: …" that can close one), so plain statuses add nothing to each poll. */
 export function mailIn(text) {
   if (typeof text !== 'string' || !text.includes(MAIL_MARK)) return [];
   const heads = [...text.matchAll(MAIL_HEAD)];
@@ -177,11 +180,16 @@ export function mailIn(text) {
     const id = MAIL_ID.exec(block)?.[1];
     const subject = (MAIL_SUBJECT.exec(block)?.[1] ?? '').trim().slice(0, MAX_SUBJECT);
     const type = ans ? 'reply' : h[2];
+    const sub = MAIL_SUBJECT.exec(block);
+    const pay = [...block.matchAll(MAIL_PAYLOAD)].at(-1);
+    const body = type !== 'status' || subject.startsWith('Re: ')
+      ? block.slice(sub ? sub.index + sub[0].length : h[0].length, pay?.index ?? block.length).replace(/\s+/g, ' ').trim() : '';
     const m0 = {};
     // a status carries no id ([No reply: …]): its own text tells a repeat (prompt and attachment) apart
     Object.defineProperty(m0, 'key', { value: id ?? block.trim() });
     out.push(Object.assign(m0, { from: from.trim().slice(0, 100), type, subject, ...(id ? { id } : {}),
-      ...(ans && typeof p.requestId === 'string' && /^msg_[0-9a-z]+$/.test(p.requestId) ? { requestId: p.requestId } : {}) }));
+      ...(ans && typeof p.requestId === 'string' && /^msg_[0-9a-z]+$/.test(p.requestId) ? { requestId: p.requestId } : {}),
+      ...(body ? { body: body.length > MAX_BODY ? `${body.slice(0, MAX_BODY - 1)}…` : body } : {}) }));
   });
   return out;
 }

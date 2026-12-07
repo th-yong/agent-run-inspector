@@ -6,14 +6,14 @@ const mail=(from,type,subject,age=5,extra={})=>({id:'demo-'+(++seq),from,type,su
 const names=['Lead','Planner','Designer','Reviewer','Dev','QA','demo-arena Builder','demo-arena QA'];
 const sessions=names.map((name,i)=>({id:'demo-'+name,bot:i<6?'sample-team-'+i:'demo-arena-'+i,botName:name,title:'Demo workflow',source:'claude-code',project:'demo',status:[1,2,4].includes(i)?'running':'ok',lastWrite:now-240000,start:now-3600000,end:now-240000,models:['claude-opus-5-5'],agents:[{id:'root'+i,name,depth:0,status:[1,2,4].includes(i)?'running':'ok',start:now-3600000,end:now-240000,calls:5,now:['Review scope','Writing team-view spec','Team view mockup','Review notes','Implementing Team view','Checking keyboard'][i]??'Review changes',nowStart:now-60000}],mail:[]}));
 const S=sessions;
-S[1].mail=[mail('Lead','handoff','Outline the new dashboard',52)];
-S[0].mail=[mail('Planner','status','Re: Outline the new dashboard',30),mail('QA','status','#139 QA ok',14)]; // a status that closes the handoff (rule b)
+S[1].mail=[mail('Lead','handoff','Outline the new dashboard',52,{body:'One page for the weekly numbers: what shipped, what is waiting, who is blocked. Keep it to the cards we already have.'})];
+S[0].mail=[mail('Planner','status','Re: Outline the new dashboard',30,{body:'Outline is in the spec folder: three sections, no new cards. Open questions are at the end.'}),mail('QA','status','#139 QA ok',14)]; // a status that closes the handoff (rule b)
 S[2].mail=[mail('Planner','handoff','Draw the Team view',40),mail('Planner','question','Which label position?',22)];
-S[1].mail.push(mail('Designer','reply','Re: Which label position?',18,{requestId:S[2].mail[1].id})); // a reply (rule a)
+S[1].mail.push(mail('Designer','reply','Re: Which label position?',18,{requestId:S[2].mail[1].id,body:'Inside the bar when it fits, to its left when it does not. Never over another label.'})); // a reply (rule a)
 S[3].mail=[mail('Dev','handoff','Review PR #140',12)];
-S[4].mail=[mail('Planner','handoff','Build the Team view',47),mail('Reviewer','question','Check focus order',6)];
+S[4].mail=[mail('Planner','handoff','Build the Team view',47,{body:'Swimlanes from the design rules: one row per bot, a bar per request, earlier hours by paging. Screenshots at three widths.'}),mail('Reviewer','question','Check focus order',6,{body:'Does Tab reach every bar before the pager, and does Esc keep focus where it was?'})];
 S[5].mail=[mail('Reviewer','handoff','Test PR #139',35),mail('Former tester','status','Old sender record',20)];
-S[3].mail.push(mail('QA','reply','Re: Test PR #139',15,{requestId:S[5].mail[0].id}));
+S[3].mail.push(mail('QA','reply','Re: Test PR #139',15,{requestId:S[5].mail[0].id,body:'All green on dark and light; one flaky test filed separately.'}));
 S[6].mail=[mail('demo-arena QA','question','Review the local release',25)];
 S[7].mail=[mail('demo-arena Builder','status','The build is ready',8)];
 if(new URLSearchParams(location.search).get('dense')==='1'){ // real-data density (~74 an hour): the density rules' scenario

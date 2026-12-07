@@ -204,6 +204,8 @@ function openFromHome(id, agentId, tab = 'graph') {
   state = { ...state, s: id, tab, sel: null, open: null, gsel: agentId, gopen: null };
   writeUrl(true);
   render();
+  // a click on Home's card that went away leaves focus nowhere: the opened run takes it
+  if (!document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected) $('main').focus({ preventScroll: true });
 }
 
 function selectAgent(id) {

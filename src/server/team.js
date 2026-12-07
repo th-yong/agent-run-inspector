@@ -9,6 +9,7 @@ import { laneModel, teamOf } from '../../web/team-model.js';
 
 export const TEAM_MAIL_MAX = 100; // newest first
 const SUBJECT_MAX = 200;
+export const TEAM_BYTES_MAX = 256 * 1024; // an /api/team answer; past it the oldest requests' card text goes first
 const OPEN = new Set(['needs_you', 'working', 'planned']);
 
 /**
@@ -49,14 +50,35 @@ export function teamSummary(body, { version = null, now = Date.now() } = {}) {
   const between = mail.filter((m) => m.from !== m.to);
   const shown = between.filter((m) => isRecent(m, now) || isPending(m, now)).sort((a, b) => b.at - a.at);
   const tag = commonTag(shown);
-  return {
+  return fitTeam({
     version, at: now, bots,
     mail: shown.slice(0, TEAM_MAIL_MAX).map((m) => ({
       from: m.from, to: m.to, kind: m.type, subject: shortSubject(m.subject ?? '', tag).slice(0, SUBJECT_MAX), at: m.at, pending: isPending(m, now),
     })),
     counts: { working: bots.filter((b) => b.running).length, pending: between.filter((m) => isPending(m, now)).length, needsYou: bots.filter((b) => b.items.needsYou).length },
     lanes: teamLanes(sessions, now, {}, { lines: false }), // the Team view's live hour, for the plugin's swimlanes
-  };
+  });
+}
+
+/**
+ * `body` (an /api/team answer) at most `max` bytes of JSON: the oldest requests lose their body, then their reply's
+ * excerpt, until it fits. The card leaves out what is missing. Returns `body`, changed in place.
+ */
+export function fitTeam(body, max = TEAM_BYTES_MAX) {
+  let size = Buffer.byteLength(JSON.stringify(body));
+  const bytes = (v) => Buffer.byteLength(JSON.stringify(v));
+  const reqs = [...(body.lanes?.requests ?? [])].sort((a, b) => a.at - b.at);
+  for (const k of ['body', 'excerpt']) {
+    for (const q of reqs) {
+      if (size <= max) return body;
+      const o = k === 'body' ? q : q.reply;
+      if (o?.[k] == null) continue;
+      size -= bytes(o[k]) + bytes(k) + 2; // "key":value,
+      delete o[k];
+    }
+  }
+  // ponytail: over max even bare (subjects, lanes) goes out as is: the card stays whole; cut whole requests if one ever does
+  return body;
 }
 
 /**

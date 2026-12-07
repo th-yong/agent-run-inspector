@@ -124,8 +124,10 @@ export function createRedactor({ mode = 'off' } = {}) {
 }
 
 // Markers are small timeline points; drop any free text they carry.
-// a bot message's subject is message text; who sent it and its kind stay
-const hideMail = (m) => ({ ...m, subject: MSG.hidden });
+// a bot message's subject and body are message text (an answer attached to a request has a body too); who sent it,
+// its kind and times stay
+const brief = (a) => a && { from: a.from, at: a.at };
+const hideMail = ({ body, answer, later, ...m }) => ({ ...m, subject: MSG.hidden, ...(answer ? { answer: brief(answer) } : {}), ...(later ? { later: brief(later) } : {}) });
 
 function hideMarker(m) {
   const out = { ...m };

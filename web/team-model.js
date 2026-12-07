@@ -1,6 +1,6 @@
 // Team view swimlanes, the model (pure: no DOM). Pairing, "pending" and the time window come from bot-calls.js;
 // a bot's line 2 is the Work card's (botNow, here: bot-work.js is loaded by the service too and stays DOM-free).
-import { callGraph, PENDING_MS, shortSubject, W_MS } from './bot-calls.js';
+import { ago, callGraph, PENDING_MS, shortSubject, W_MS } from './bot-calls.js';
 import { botState } from './bot-work.js';
 import { nowOf } from './mini.js';
 import { fmtDuration } from './format.js';
@@ -38,12 +38,13 @@ export function botNow(s, mail, now = Date.now(), past = false) {
  * @param {{ from?: number, to?: number }} w the window; default the hour up to `now` (live). A past window is read
  *   as it stood at its end: a request answered later is still open there.
  * @returns {{ window: { from, to, live }, rows: { name, label, team, divider, session, line, reports }[],
- *   requests: { id, from, to, kind, at, subject, label, end, closeBy?, expired? }[], dots: { id, from, to, kind, at, title }[], external: string[] }}
+ *   requests: { id, from, to, kind, at, subject, label, end, closeBy?, expired?, sid, body?, reply?: { from, at, excerpt? } }[], dots: { id, from, to, kind, at, title }[], external: string[] }}
  *   rows: the biggest team first, each in role order (Lead … QA, then by name); `divider` on another team's first row.
  *   requests: sent by the window's end and not closed before its start; `end` is when it was answered (closeBy reply
  *   or status) or, unanswered for 24 h, when it expired (`expired`); null while open at the window's end. At most
  *   MAX_BARS: past that the oldest closed ones become dots. label: "Sender: subject" ("? " first for a question;
- *   the view adds an open one's age). dots: the window's other messages (a reply or status that closes a request is its
+ *   the view adds an open one's age). sid: the run it arrived in; body: its start; reply: its answer whenever it came
+ *   (in a past window, after it too: `end` is the window's view), excerpt its start (see cardOf). dots: the window's other messages (a reply or status that closes a request is its
  *   bar's end, not a dot), the newest MAX_DOTS. reports (per row): reports its dots brought it, when REPORTS_MIN or more.
  */
 export function laneModel(sessions, now = Date.now(), { from: f, to: t } = {}) {
@@ -75,7 +76,9 @@ export function laneModel(sessions, now = Date.now(), { from: f, to: t } = {}) {
       const expires = m.at + PENDING_MS;
       const end = answered ? answered.at : expires < to ? expires : null;
       if (end != null && end < from) continue;
-      requests.push({ id: keyOf(m), from: m.from, to: m.to, kind: m.type, at: m.at, subject, end, sender: labelOf.get(m.from),
+      const back = m.answer ?? m.later; // the card tells the request's whole life, an answer after the window too
+      requests.push({ id: keyOf(m), from: m.from, to: m.to, kind: m.type, at: m.at, subject, end, sender: labelOf.get(m.from), sid: m.sid,
+        ...(m.body ? { body: m.body } : {}), ...(back ? { reply: { from: back.from, at: back.at, ...(back.body ? { excerpt: back.body } : {}) } } : {}),
         label: `${m.type === 'question' ? '? ' : ''}${labelOf.get(m.from)}: ${subject}`,
         ...(answered ? { closeBy: answered.type === 'reply' ? 'reply' : 'status' } : end != null ? { expired: true } : {}) });
     } else if (m.at >= from && !m.closes && m.request?.answer !== m) dots.push(dotOf(m, subject));
@@ -98,3 +101,21 @@ export function laneModel(sessions, now = Date.now(), { from: f, to: t } = {}) {
   };
 }
 const dotOf = (m, subject) => ({ id: keyOf(m), from: m.from, to: m.to, kind: m.type, at: m.at, title: S.team.arrow(m.from, m.to, S.calls.kind[m.type], subject) });
+
+/**
+ * What a bar's detail card says (pure): the request's whole life, whichever window shows it.
+ * state: 'working' (an open handoff), 'waiting' (an open question), 'done' (answered, or unanswered for 24 h:
+ * `expired`); `age` since it was sent, while open. `pulse` only while live. A time outside the window has
+ * `edge` 'before' or 'after' ("· before this hour"). `back`: the answer's time and how long it took.
+ */
+export function cardOf(q, { from, to, live }, now = Date.now()) {
+  const r = q.reply;
+  const expired = !r && now - q.at > PENDING_MS;
+  const state = r || expired ? 'done' : q.kind === 'question' ? 'waiting' : 'working';
+  const edge = (t) => (t < from ? 'before' : t > to ? 'after' : null);
+  return {
+    state, expired, pulse: live && state === 'working', age: state === 'done' ? null : ago(Math.max(0, now - q.at)),
+    sent: { at: q.at, edge: edge(q.at) },
+    back: r ? { at: r.at, took: r.at - q.at < 60e3 ? '<1m' : ago(r.at - q.at), edge: edge(r.at), from: r.from, excerpt: r.excerpt ?? null } : null,
+  };
+}

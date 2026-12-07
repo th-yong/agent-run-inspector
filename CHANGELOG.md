@@ -6,6 +6,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-07
+
+### Added
+
+- Team view: point at a bar, or Tab to it, and a card opens with the request's whole life: sender → receiver, Handoff or Question, how it stands ("Working · 12m", "Waiting · 4m" for an unanswered question, "Done"), the subject, the start of its message, "Sent 16:08 → back 16:20 · 12m" (or "· no reply yet"), and the start of the answer under "↩ Dev replied 16:20", with "Open in run timeline →". It opens after 150 ms and closes 120 ms after the pointer leaves the bar and the card; Enter keeps it open, and Tab then goes to its "Open in run timeline →" (Shift+Tab back to the bar, Tab again on to the next bar); Esc closes it and leaves focus on the bar. Opening the run puts focus in it. The card is up to 320 px wide, never wider than the view less 8 px a side, stays inside the view, and goes above its bar when below would run off the window. One card at a time, its bar outlined. In a past hour it still tells the whole life, a time outside the hour dimmed "· before this hour" / "· after this hour", and nothing pulses. The card uses only what the hour's data already brought: pointing at a bar asks the service for nothing.
+- `GET /api/team` and `GET /api/team?from=&to=`: each request in `lanes.requests` has `sid` (the run it arrived in), `body` (its first 200 characters) and `reply: { from, at, excerpt }` when answered, in a past window also when the answer came after it. `--redact` drops the body and excerpt as it does subjects. An answer stays under 256 KiB: past that the oldest requests lose their body first. Bot messages on `/api/live?team=1` (the Team view's poll) carry the same `body` on requests, replies and "Re: " statuses (not on other statuses); the menu bar's and Work's polls go without it. If an answer is still over 256 KiB with every body and excerpt gone, it is sent as is.
+
+### Fixed
+
+- Team view: after Retry loads a past hour, focus moves to ‹ (or the hour's label) instead of being lost with the hidden button.
+
 ## [0.25.0] - 2026-12-07
 
 ### Changed
@@ -606,7 +617,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.25.0...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.26.0...HEAD
+[0.26.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.23.3...v0.24.0
 [0.23.3]: https://github.com/th-yong/agent-run-inspector/compare/v0.23.2...v0.23.3

@@ -41,6 +41,13 @@ export const S = {
     barTitle: (from, to, t, state, expired) => `${from} asked ${to}: ${t} · ${state != null ? state : expired ? 'expired unanswered' : `done, sent back to ${from}`}`,
     arrow: (from, to, kind, t) => `${from} → ${to} · ${kind} · ${t}`,
     rowOpen: (name, line) => `${name}, ${line}. Open in Work view`, rowTimeline: (name, line) => `${name}, ${line}. Open its timeline`,
+    card: { // a bar's detail card
+      label: 'Request detail', kind: { handoff: 'Handoff', question: 'Question' },
+      working: (age) => `Working · ${age}`, waiting: (age) => `Waiting · ${age}`, done: 'Done',
+      sent: 'Sent', back: 'back', noReplyYet: 'no reply yet', noReply: 'no reply',
+      replied: (who, t) => `↩ ${who} replied ${t}`, before: '· before this hour', after: '· after this hour',
+      open: 'Open in run timeline →', esc: 'Esc to close',
+    },
   },
   calls: { // bot-to-bot messages (Orca) on Home's live flow and event stream, and on a run's timeline
     kind: { handoff: 'handoff', question: 'question', status: 'status', reply: 'reply' },
