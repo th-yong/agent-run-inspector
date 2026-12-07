@@ -19,7 +19,7 @@
 import { S } from './strings.js';
 import { cardOf, laneModel } from './team-model.js';
 import { ago, botDot, botColor, W_MS } from './bot-calls.js';
-import { barLayout, chainPaths, circled, clearLabels, fitText, foldX, keepFocus, laneRows as rowsOf, laneTaken, nameBeside, textW, waitLayout } from './lane-layout.js';
+import { axisKeep, barLayout, chainPaths, circled, cleanTitle, clearLabels, fitText, foldX, homeOf, keepFocus, laneRows as rowsOf, laneTaken, nameBeside, textW, waitLayout } from './lane-layout.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const el = (tag, cls, text) => { const n = document.createElement(tag); n.className = cls; if (text !== undefined) n.textContent = text; return n; };
@@ -28,6 +28,7 @@ const reduced = () => Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: 
 const ROW = 60; const HEAD = 26; const DIVIDER = 22; // px: a bot's row, the axis labels, a gap above another team
 const BAR = 15; const LANE_GAP = 4; const CW = 6.4; // px: a bar's height, between its two lanes, a label character
 const BAR_MAX = 170; const DRIFT = 60; const CHIP_MAX = 230; // px: a closed box at most, how far a box is pushed before "+N", a chip at most
+const NARROW = 560; // px: a Team panel narrower takes the plugin's measures (a 96 px name column, boxes 96 px, 30 px drift)
 const WHEEL = 120; // sideways scroll that turns a page
 const CARD_W = 320; const CARD_GAP = 8; const OPEN_MS = 150; const CLOSE_MS = 120; // the detail card
 const two = (n) => String(n).padStart(2, '0');
@@ -211,6 +212,8 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
   }
 
   function paintTime() {
+    const narrow = root.clientWidth > 0 && root.clientWidth < NARROW;
+    if (root.classList.contains('narrow') !== narrow) root.classList.toggle('narrow', narrow); // before measuring: it narrows the names
     const w = time.clientWidth;
     if (!w) return;
     const { from, to, live } = model.window;
@@ -233,14 +236,22 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     const last = fx.folds.at(-1)?.b === to ? fx.folds.at(-1) : null; // idle up to the end: its "⋯14m" goes left of the band, clear of now
     fx.folds.forEach((f, i) => {
       at(gFold, `f:${i}`, 'rect', { x: f.x0 + 2, y: HEAD - 6, width: Math.max(0, f.x1 - f.x0 - 4), height: height - HEAD + 6, rx: 3, class: 'tl-fold' });
-      at(gFold, `f:${i}:t`, 'text', { x: f === last ? f.x0 - 2 : (f.x0 + f.x1) / 2, y: HEAD - 10, class: 'tl-tick tl-fold-t', 'text-anchor': f === last ? 'end' : 'middle' }, S.team.idle(Math.round(f.idle / 60e3)));
     });
-    at(gFold, 'end', 'text', { x: R, y: HEAD - 10, class: 'tl-tick', 'text-anchor': 'end' }, live ? S.team.now : clock(to));
-    let room = L; const endX = last ? last.x0 - 40 : R - (live ? 24 : 36) - 8; // ~ the end label's width
+    // the texts over the axis: "now" always, a time 40 px after the last one, a fold's "⋯14m" only where nothing else is
+    const endT = live ? S.team.now : clock(to); const ticks = [{ kind: 'end', x0: R - textW(endT, CW), x1: R, key: 'end', x: R, end: true, text: endT }];
     fx.starts.forEach((st, i) => {
       if (st.x > L + 1) at(gFold, `g:${i}`, 'line', { x1: st.x, x2: st.x, y1: HEAD - 6, y2: height, class: 'tl-grid' });
-      const x = Math.max(L, st.x); // a time is ~35 px: one too near the last or the end is left out
-      if (x >= room && x + 36 <= endX && !fx.folds.some((f) => f.x0 < x + 36 && x < f.x1)) { at(gFold, `s:${i}`, 'text', { x, y: HEAD - 10, class: 'tl-tick' }, clock(st.t)); room = x + 44; }
+      const x = Math.max(L, st.x); const text = clock(st.t); const tw = textW(text, CW);
+      ticks.push({ kind: 'time', x0: x, x1: x + tw, key: `s:${i}`, x, text });
+    });
+    fx.folds.forEach((f, i) => {
+      const text = S.team.idle(Math.round(f.idle / 60e3)); const tw = textW(text, CW);
+      const x = f === last ? f.x0 - 2 : (f.x0 + f.x1) / 2; // idle up to the end: its "⋯14m" goes left of the band
+      ticks.push({ kind: 'fold', x0: f === last ? x - tw : x - tw / 2, x1: f === last ? x : x + tw / 2, key: `f:${i}:t`, x, end: f === last, text, fold: true });
+    });
+    axisKeep(ticks).forEach((k, i) => {
+      const t = ticks[i]; if (!k) return;
+      at(gFold, t.key, 'text', { x: t.x, y: HEAD - 10, class: `tl-tick${t.fold ? ' tl-fold-t' : ''}`, 'text-anchor': t.end ? 'end' : t.fold ? 'middle' : 'start' }, t.text);
     });
     const rm = reduced() || !live;
     for (const d of model.dots) {
@@ -256,7 +267,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
       const label = inWork(q) ? `${circled(q.step)} ${q.label}` : q.label;
       return { ...q, label: q.end == null ? `${label} · ${openTail(q)}` : label, tail: q.end != null && q.end - q.at >= 60e3 ? ` · ${dur(q.end - q.at)}` : '' };
     });
-    const laid = barLayout(shownReqs, { x: X, left: L, right: R, cw: CW, maxW: BAR_MAX, drift: DRIFT });
+    const laid = barLayout(shownReqs, { x: X, left: L, right: R, cw: CW, maxW: narrow ? 96 : BAR_MAX, drift: narrow ? 30 : DRIFT, minW: narrow ? 30 : 40 });
     const bars = laid.bars.map((b) => (b.text || !inWork(byId.get(b.id)) ? b : { ...b, text: circled(byId.get(b.id).step), place: 'left' })); // a picked step keeps its number
     folded = new Map(laid.more.flatMap((m) => m.ids.map((id) => [id, `m:${m.row}:${m.ids[0]}`])));
     // Every label's box first: open work and "waiting on …" always win; a closed bar's text that would cross one (or
@@ -325,19 +336,24 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
       }
     });
     // a row's crowd: one "+N" box, a press lists them in the card
+    const crowdSteps = []; // the picked work's step in a "+N": its connector ends at that box
     for (const m of laid.more) {
       const k = `m:${m.row}:${m.ids[0]}`; const top = topOf(m.row, m.lane);
-      const g = at(gBars, k, 'g', { class: `tl-crowd${k === listing ? ' hot' : ''}`, 'data-m': k, role: 'button', tabindex: 0, transform: `translate(${m.x0} ${top})`,
+      const step = m.ids.map((id) => byId.get(id)).find(inWork); // a picked step in it: full strength, "+4 ③"
+      const text = step ? `${S.team.more(m.ids.length)} ${circled(step.step)}` : S.team.more(m.ids.length);
+      const mw = Math.max(m.x1 - m.x0, textW(text, CW) + 12);
+      const g = at(gBars, k, 'g', { class: `tl-crowd${k === listing ? ' hot' : ''}${step ? ' in' : ''}`, 'data-m': k, role: 'button', tabindex: 0, transform: `translate(${m.x0} ${top})`,
         'aria-label': S.team.moreReqs(m.ids.length), 'aria-haspopup': 'dialog' });
-      at(g, `${k}:r`, 'rect', { width: m.x1 - m.x0, height: BAR, rx: 4 });
-      at(g, `${k}:l`, 'text', { x: (m.x1 - m.x0) / 2, y: BAR / 2 + 4, 'text-anchor': 'middle', class: 'tl-bt' }, S.team.more(m.ids.length));
-      at(g, `${k}:t`, 'title', {}, m.ids.map((id) => { const q = byId.get(id); return `${clock(q.at)} ${q.from} → ${q.to} · ${q.label}`; }).join('\n'));
+      at(g, `${k}:r`, 'rect', { width: mw, height: BAR, rx: 4 });
+      at(g, `${k}:l`, 'text', { x: mw / 2, y: BAR / 2 + 4, 'text-anchor': 'middle', class: 'tl-bt' }, text);
+      if (step) crowdSteps.push({ id: step.id, step: step.step, from: step.from, to: step.to, x0: m.x0, x1: m.x0 + mw, y: top + BAR / 2, y0: top, y1: top + BAR });
+      at(g, `${k}:t`, 'title', {}, m.ids.map((id) => { const q = byId.get(id); return `${clock(q.at)} ${q.from} → ${q.to} · ${cleanTitle(q.subject)}`; }).join('\n'));
       mores.set(k, m.ids);
     }
     svg.classList.toggle('picking', picked != null);
     if (picked != null) { // the picked work's steps, joined in order
       const mine = bars.flatMap((b, i) => { const q = byId.get(b.id); return inWork(q) ? [{ ...b, step: q.step, from: q.from, to: q.to, y: geo[i] + BAR / 2, y0: geo[i], y1: geo[i] + BAR }] : []; });
-      for (const c of chainPaths(mine)) at(gChain, `c:${c.id}`, 'path', { d: c.d, class: 'tl-chain' });
+      for (const c of chainPaths([...mine, ...crowdSteps])) at(gChain, `c:${c.id}`, 'path', { d: c.d, class: 'tl-chain' });
     }
     for (const [k, n] of kept) if (!used.has(k)) { n.remove(); kept.delete(k); }
     for (const k of mores.keys()) if (!used.has(k)) mores.delete(k);
@@ -407,16 +423,19 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
   /** A "+N" box's list: a row per request in it (its time, sender → receiver, name); a row picks its work and shows its card. */
   function fillList() {
     const g = kept.get(listing); const ids = mores.get(listing) ?? [];
-    const qs = ids.map((id) => model.requests.find((r) => r.id === id)).filter(Boolean);
-    const key = JSON.stringify(['list', listing, qs.map((q) => [q.id, q.end, q.label])]);
+    const qs = ids.map((id) => model.requests.find((r) => r.id === id)).filter(Boolean).sort((a, b) => (b.work === picked) - (a.work === picked));
+    const key = JSON.stringify(['list', listing, picked, qs.map((q) => [q.id, q.end, q.subject, q.workName])]);
     if (key !== cardKey) {
       cardKey = key;
       const list = el('div', 'tl-c-list'); list.setAttribute('role', 'list');
       for (const q of qs) {
         const b = el('button', 'tl-c-item'); b.type = 'button'; b.dataset.f = q.id; b.setAttribute('role', 'listitem');
         const who = (n) => model.rows.find((r) => r.name === n)?.label ?? n;
-        b.append(el('span', 'num', clock(q.at)), ' ', botDot(q.from), who(q.from), ' → ', botDot(q.to), who(q.to), el('span', 'tl-c-iname', q.label));
-        b.addEventListener('click', () => { const id = q.id; closeCard(); pickBar(id); });
+        const own = cleanTitle(q.subject); const mine = picked != null && q.work === picked;
+        if (mine) b.classList.add('in');
+        b.append(el('span', 'num', clock(q.at)), ' ', botDot(q.from), who(q.from), ' → ', botDot(q.to), who(q.to), el('span', 'tl-c-iname', mine ? `${circled(q.step)} ${own}` : own));
+        if (q.workName && cleanTitle(q.workName) !== own) b.append(el('span', 'tl-c-iwork', `· ${cleanTitle(q.workName)}`));
+        b.addEventListener('click', () => { const id = q.id; closeCard(); pickBar(id); returning = true; homeOf(id, mores, kept)?.focus(); returning = false; }); // the list is gone: focus to its bar or "+N"
         list.append(b);
       }
       const foot = el('div', 'tl-c-foot'); foot.append(el('span', 'tl-c-esc', S.team.card.esc));
@@ -523,11 +542,12 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     ws.sort((a, b) => (a.end == null ? 0 : 1) - (b.end == null ? 0 : 1) || b.at - a.at);
     const width = root.clientWidth;
     const projects = new Set(ws.map((w) => w.project).filter(Boolean)).size > 1;
-    const key = JSON.stringify([ws.map((w) => [w.id, w.name, w.end == null, w.to, w.project]), projects, picked, allChips, width]);
+    const key = JSON.stringify([ws.map((w) => [w.id, w.name, w.from, w.end == null, w.to, w.project]), projects, picked, allChips, width]);
     if (key === chipsKey) return;
     chipsKey = key;
     chips.hidden = !ws.length;
-    const extra = (w) => [...(w.to > 1 ? [S.team.to(w.to)] : []), ...(projects && w.project ? [w.project] : [])];
+    const twins = new Set(ws.filter((w, i) => ws.findIndex((o) => o.name === w.name) !== i).map((w) => w.name)); // two works, one name: each says its sender
+    const extra = (w) => [...(w.to > 1 ? [S.team.to(w.to)] : []), ...(twins.has(w.name) ? [model.rows.find((r) => r.name === w.from)?.label ?? w.from] : []), ...(projects && w.project ? [w.project] : [])];
     const chipW = (w) => Math.min(CHIP_MAX, textW([w.name, ...extra(w)].join('  '), CW) + 22); // 22: its padding and border
     let room = width - 48; let n = ws.length; // 48: room for "+N"
     if (!allChips) for (let i = 0; i < ws.length; i++) { room -= chipW(ws[i]) + 6; if (room < 0) { n = Math.max(1, i); break; } }

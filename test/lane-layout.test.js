@@ -1,7 +1,7 @@
 // The bar layout the Team view and the plugin share (web/lane-layout.js), with made-up requests.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { barLayout, chainPaths, circled, cleanTitle, fitText, foldX, keepFocus, laneRows, laneTaken, nameBeside, textW, timeX, waitLayout } from '../web/lane-layout.js';
+import { axisKeep, barLayout, chainPaths, circled, cleanTitle, fitText, foldX, homeOf, keepFocus, laneRows, laneTaken, nameBeside, textW, timeX, waitLayout } from '../web/lane-layout.js';
 
 const M = 60e3; const END = 1_000_000_000;
 const x = timeX(END, 0, 600, 60 * M); // 10 px a minute
@@ -36,9 +36,22 @@ test('R1: a closed box is as wide as its words (" · 3m" while it fits, 170 px a
   const [near] = lay([q('n', 'Dev', 0.5, 0.2, { tail: '' })]); // sent 5 px before now: never past it, moved left to 40 px
   assert.deepEqual([near.x0, near.x1], [560, 600]);
   const [prev, last] = lay([q('p', 'Dev', 10, 9.9), q('l', 'Dev', 0.3, 0.2, { label: '' })]); // its lane's box ends at 590
-  assert.deepEqual([prev.text, last.x0 >= prev.x1, last.x1], ['Lead: task p', true, 600], 'moved left only up to the box before it: both keep their words');
-  const [, open] = lay([q('p', 'Dev', 20, 19), q('o', 'Dev', 6, null)]); // the box ends at 490, the open bar starts at 540
-  assert.deepEqual([open.place, open.text], ['in', 'Lead: …'], 'no room left of it before the lane\'s last box: its words stay in the bar');
+  assert.deepEqual([prev.text, last.lane !== prev.lane || last.x0 >= prev.x1, last.x1], ['Lead: task p', true, 600], 'never back over the box before it on its lane (here: the free lane): both keep their words');
+  const [, , , atNow] = lay([q('a', 'QA', 30, 29), q('b', 'QA', 29, 28), q('c', 'QA', 10, 9), q('n', 'QA', 0.6, 0.5)]); // lane 1 ends at 590, lane 2 at 400; sent at 594
+  assert.deepEqual([atNow.lane, atNow.x0, atNow.x1, atNow.text], [1, 510, 600, 'Lead: task n'], 'a box at now whose lane is too full moves to the lane that frees first, at its full width');
+  const both = lay([q('a', 'QA', 12, 11), q('b', 'QA', 11.5, 11), q('c', 'QA', 2.5, 2), q('d', 'QA', 2.4, 2), q('n', 'QA', 0.1, 0.05)]); // both lanes run to now
+  const newest = both.at(-1); const older = both.find((b) => b.lane === newest.lane && b !== newest && b.x1 > 500);
+  assert.deepEqual([newest.x0, newest.x1, newest.text, older.x1 <= newest.x0 - 3], [510, 600, 'Lead: task n', true], 'both lanes full at now: the newest box is whole, the older one under it is cut');
+  // a "+N" at 493–523 on lane 1, then both lanes full to now: the box at now goes back to 526, not over the "+N"
+  const crowded = barLayout([q('a', 'QA', 20, 19), q('b', 'QA', 20, 19), q('c', 'QA', 20, 19), q('d', 'QA', 20, 19), q('e', 'QA', 4, 3.9), q('f', 'QA', 3.9, 3.8), q('n', 'QA', 0.5, 0.4)], { ...o, drift: 5 });
+  const plus = crowded.more[0]; const at = crowded.bars.at(-1);
+  assert.ok(plus && (at.lane !== plus.lane || at.x0 >= plus.x1), 'a box at now never goes back over a "+N"');
+  const [box, open] = lay([q('p', 'Dev', 20, 19), q('o', 'Dev', 6, null)]); // the box ends at 490, the open bar starts at 540
+  assert.deepEqual([open.place, open.text, box.x1, box.text], ['left', 'Lead: task o', 460, 'Lead: …'], 'open work wins: its words go left of it over the box, which ends before them, cut');
+  const [, , crowd] = lay([q('a', 'QA', 30, 29), q('b', 'QA', 30, 29), q('c', 'QA', 30, 29), q('n', 'QA', 0.2, null)]); // 2 s before now, 2 px wide
+  assert.deepEqual([crowd.place, crowd.text], ['left', 'Lead: task n'], 'an open bar at now still says its words');
+  const [under, , top] = lay([q('w', 'Dev', 12, 11), q('u', 'Dev', 11.5, 11), q('t', 'Dev', 10.5, null)]); // both lanes taken: the open bar lands at 495 over w (480–570)
+  assert.deepEqual([top.x0, top.text, under.lane, under.x1, under.text], [495, 'Lead: task t', top.lane, 492, ''], 'the closed box under it ends before it: a stub with its dot, never one label over another');
 });
 
 test('R2: the send time on a free lane, lane 2 when it overlaps, pushed right up to 60 px, then "+N" (a later one close by joins it)', () => {
@@ -288,4 +301,17 @@ test('"waiting on …" gives way to a bar under it: a lane is taken where a bar 
   assert.equal(laneTaken(bars, 'QA', 0, 250, 320), false, 'the upper lane is free there');
   assert.equal(laneTaken(bars, 'QA', 1, 300, 320), false, 'a bar that ends where the text starts');
   assert.equal(laneTaken(bars, 'Lead', 1, 0, 400), false, 'another row\'s bar');
+});
+
+test('axis: "now" always wins, a time 40 px after the last one, a fold\'s "⋯8m" only where nothing else is', () => {
+  const t = (kind, x0, w = 30) => ({ kind, x0, x1: x0 + w });
+  // 420 px: three folds and two times crowd a 120 px axis
+  assert.deepEqual(axisKeep([t('end', 100, 20), t('time', 0), t('time', 30), t('time', 60), t('fold', 25, 20), t('fold', 40, 20), t('fold', 95, 20)]),
+    [true, true, false, true, false, false, false], 'times 40 px apart and clear of now; folds crossing any of them stay bands');
+  assert.deepEqual(axisKeep([t('end', 300, 20), t('time', 0), t('time', 100), t('fold', 60, 20)]), [true, true, true, true], 'room for all');
+});
+
+test('focus after a pick from "+N": its bar, else the "+N" box it is in', () => {
+  const kept = new Map([['b:a', 'bar a'], ['m:Dev:x', 'crowd']]); const mores = new Map([['m:Dev:x', ['x', 'y']]]);
+  assert.deepEqual([homeOf('a', mores, kept), homeOf('y', mores, kept), homeOf('z', mores, kept)], ['bar a', 'crowd', undefined]);
 });

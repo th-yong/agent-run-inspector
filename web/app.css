@@ -920,13 +920,19 @@ body.mini { height: auto; background: var(--bg); }
 .tl-crowd rect { fill: var(--panel); stroke: var(--team-muted); stroke-dasharray: 2 2; }
 .tl-crowd.hot rect, .tl-crowd:focus-visible rect { stroke: var(--text); stroke-width: 2; stroke-dasharray: none; }
 .tl-crowd .tl-bt { fill: var(--team-muted); font-family: var(--mono); }
-.tl-svg.picking .tl-crowd { opacity: .25; }
+.tl-svg.picking .tl-crowd:not(.in) { opacity: .25; }
+.tl-crowd.in rect { stroke: var(--text); stroke-width: 1.5; stroke-dasharray: none; } /* it holds a step of the picked work */
+.tl-crowd.in .tl-bt { fill: var(--text); font-weight: 600; }
+.tl-c-item.in .tl-c-iname { font-weight: 600; }
+.tl-c-iwork { color: var(--team-muted); overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1000 auto; } /* gives way first: the request's own subject stays */
+.team-view.narrow { grid-template-columns: 96px minmax(0, 1fr); column-gap: 8px; } /* under 560 px: the plugin's measures, the name only */
+.team-view.narrow .tl-line2 { display: none; }
 .tl-c-list { display: grid; gap: 2px; margin-top: 8px; max-height: 240px; overflow: auto; }
 .tl-c-item { all: unset; box-sizing: border-box; display: flex; gap: 4px; align-items: center; padding: 3px 4px; border-radius: 4px; cursor: pointer; font-size: 12.5px; white-space: nowrap; min-width: 0; }
 .tl-c-item:hover { background: var(--panel-2); }
 .tl-c-item:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
 .tl-c-item .bot-dot { width: 8px; height: 8px; flex: none; }
-.tl-c-iname { margin-left: 6px; color: var(--text); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tl-c-iname { margin-left: 6px; color: var(--text); overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
 .tl-story { grid-column: 1 / -1; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; color: var(--team-muted); }
 .tl-s-head b { color: var(--text); font-weight: 600; }
 .tl-s-steps { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 3px; }

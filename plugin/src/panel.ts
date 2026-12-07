@@ -16,7 +16,7 @@
 // CSP rule as in ARI: no style attributes, only CSSOM (el.style.x).
 import type { Lanes, Request, Team, TeamState, TeamWindow } from './protocol'
 import { countsOf, summary } from './text'
-import { barLayout, chainPaths, circled, cleanTitle, clearLabels, fitText, foldX, keepFocus, laneRows, laneTaken, textW, waitLayout } from './lane-layout.js'
+import { axisKeep, barLayout, chainPaths, circled, cleanTitle, clearLabels, fitText, foldX, homeOf, keepFocus, laneRows, laneTaken, textW, waitLayout } from './lane-layout.js'
 import { ago, busyOf, cardOf, hm, ITEM_STATUS, lastHourOf, liveWindow, nameIn, nameRows, OPEN_SHOWN, openGroups, openRequests, openTail, pageTo, problemOf, retryShown, SPAN, STATE_WORDS, storyOf, windowLabel } from './view'
 
 const SVG = 'http://www.w3.org/2000/svg'
@@ -196,15 +196,21 @@ function paintLanes(m: Lanes): void {
   const last = fx.folds.at(-1)?.b === to ? fx.folds.at(-1) : null // idle up to the end: its "⋯8m" goes left of the band, clear of now
   fx.folds.forEach((f, i) => {
     at(gFold, `f:${i}`, 'rect', { x: f.x0 + 2, y: HEAD - 4, width: Math.max(0, f.x1 - f.x0 - 4), height: height - HEAD + 2, rx: 3, class: 'fold' })
-    at(gFold, `f:${i}:t`, 'text', { x: f === last ? f.x0 - 2 : (f.x0 + f.x1) / 2, y: HEAD - 7, class: 'axis fold-t', 'text-anchor': f === last ? 'end' : 'middle' }, `⋯${Math.round(f.idle / 60_000)}m`)
   })
-  at(gFold, 'end', 'text', { x: R, y: HEAD - 7, class: 'axis', 'text-anchor': 'end' }, isLive ? 'now' : hm(to))
-  let room = L; const endX = last ? last.x0 - 30 : R - (isLive ? 20 : 30) - 6
+  // the texts over the axis: "now" always, a time 40 px after the last one, a fold's "⋯8m" only where nothing else is
+  type Tick = { kind: 'end' | 'time' | 'fold'; x0: number; x1: number; key: string; x: number; anchor: string; cls: string; text: string }
+  const endT = isLive ? 'now' : hm(to); const ticks: Tick[] = [{ kind: 'end', x0: R - textW(endT, CW), x1: R, key: 'end', x: R, anchor: 'end', cls: 'axis', text: endT }]
   fx.starts.forEach((st, i) => {
     if (st.x > L + 1) at(gFold, `g:${i}`, 'line', { x1: st.x, x2: st.x, y1: HEAD - 4, y2: height - 2, class: 'grid' })
-    const x = Math.max(L, st.x) // a time is ~30 px: one too near the last, a fold or the end is left out
-    if (x >= room && x + 30 <= endX && !fx.folds.some((f) => f.x0 < x + 30 && x < f.x1)) { at(gFold, `s:${i}`, 'text', { x, y: HEAD - 7, class: 'axis' }, hm(st.t)); room = x + 36 }
+    const x = Math.max(L, st.x); const text = hm(st.t); const tw = textW(text, CW)
+    ticks.push({ kind: 'time', x0: x, x1: x + tw, key: `s:${i}`, x, anchor: 'start', cls: 'axis', text })
   })
+  fx.folds.forEach((f, i) => {
+    const text = `⋯${Math.round(f.idle / 60_000)}m`; const tw = textW(text, CW); const end = f === last // idle up to the end: left of the band
+    const x = end ? f.x0 - 2 : (f.x0 + f.x1) / 2
+    ticks.push({ kind: 'fold', x0: end ? x - tw : x - tw / 2, x1: end ? x : x + tw / 2, key: `f:${i}:t`, x, anchor: end ? 'end' : 'middle', cls: 'axis fold-t', text })
+  })
+  axisKeep(ticks).forEach((k, i) => { const t = ticks[i]; if (k) at(gFold, t.key, 'text', { x: t.x, y: HEAD - 7, class: t.cls, 'text-anchor': t.anchor }, t.text) })
   const rm = reduced() || !isLive
   // ponytail: no faint dots for other messages (ARI's Team view has them): at 36 px a row they fell in the lower bar
   // lane and read as stray bar ends; a dot under the lanes is the Designer's alternative if they are missed
@@ -280,17 +286,22 @@ function paintLanes(m: Lanes): void {
   })
   // a row's crowd: one "+N" box, a tap lists them in the sheet
   mores.clear()
+  const crowdSteps: { id: string; step: number; from: string; to: string; x0: number; x1: number; y: number; y0: number; y1: number }[] = [] // its connector ends there
   for (const g of laid.more) {
     const k = `m:${g.row}:${g.ids[0]}`; mores.set(k, g.ids)
-    const box = at(gBars, k, 'g', { class: `crowd${k === listing ? ' hot' : ''}`, 'data-m': k, role: 'button', tabindex: 0, 'aria-controls': 'sheet',
-      'aria-label': `${g.ids.length} more request${g.ids.length === 1 ? '' : 's'} here`, transform: `translate(${g.x0} ${topOf(g.row, g.lane)})` })
-    at(box, `${k}:r`, 'rect', { width: g.x1 - g.x0, height: BAR, rx: 3.5 })
-    at(box, `${k}:l`, 'text', { x: (g.x1 - g.x0) / 2, y: BAR / 2 + 3.5, 'text-anchor': 'middle' }, `+${g.ids.length}`)
+    const step = g.ids.map((id) => byId.get(id)!).find(inWork) // a picked step in it: full strength, "+4 ③"
+    const text = step ? `+${g.ids.length} ${circled(step.step ?? 1)}` : `+${g.ids.length}`
+    const gw = Math.max(g.x1 - g.x0, textW(text, CW) + 10); const top = topOf(g.row, g.lane)
+    if (step) crowdSteps.push({ id: step.id, step: step.step ?? 1, from: step.from, to: step.to, x0: g.x0, x1: g.x0 + gw, y: top + BAR / 2, y0: top, y1: top + BAR })
+    const box = at(gBars, k, 'g', { class: `crowd${k === listing ? ' hot' : ''}${step ? ' in' : ''}`, 'data-m': k, role: 'button', tabindex: 0, 'aria-controls': 'sheet',
+      'aria-label': `${g.ids.length} more request${g.ids.length === 1 ? '' : 's'} here`, transform: `translate(${g.x0} ${top})` })
+    at(box, `${k}:r`, 'rect', { width: gw, height: BAR, rx: 3.5 })
+    at(box, `${k}:l`, 'text', { x: gw / 2, y: BAR / 2 + 3.5, 'text-anchor': 'middle' }, text)
   }
   svg.classList.toggle('picking', picked != null)
   if (picked != null) {
     const mine = bars.flatMap((b, i) => { const q = byId.get(b.id)!; return inWork(q) ? [{ ...b, step: q.step ?? 1, from: q.from, to: q.to, y: geo[i] + BAR / 2, y0: geo[i], y1: geo[i] + BAR }] : [] })
-    for (const c of chainPaths(mine)) at(gChain, `c:${c.id}`, 'path', { d: c.d, class: 'chain' })
+    for (const c of chainPaths([...mine, ...crowdSteps])) at(gChain, `c:${c.id}`, 'path', { d: c.d, class: 'chain' })
     if (reopen && !sheetId) { const first = mine.sort((a, b) => a.x0 - b.x0)[0]; if (first) openSheet(first.id) }
   }
   if (!loading) reopen = false
@@ -359,16 +370,19 @@ function fillSheet(): void {
 /** A "+N" box's list: a row per request in it; a row's tap picks its work and shows its card. */
 function fillList(): void {
   const m = model(); const ids = (listing && mores.get(listing)) || []
-  const qs = ids.map((id) => m?.requests.find((r) => r.id === id)).filter((q): q is Request => Boolean(q))
-  const key = JSON.stringify(['list', listing, qs.map((q) => [q.id, q.end])])
+  const qs = ids.map((id) => m?.requests.find((r) => r.id === id)).filter((q): q is Request => Boolean(q)).sort((a, b) => Number(b.work === picked) - Number(a.work === picked))
+  const key = JSON.stringify(['list', listing, picked, qs.map((q) => [q.id, q.end])])
   if (key === sheetKey) return
   sheetKey = key
   const x = el('button', 'x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.dataset.f = 'x'; x.addEventListener('click', () => closeSheet(true))
   const list = el('div', 'steps')
   for (const q of qs) {
-    const r = el('button', 'step'); r.type = 'button'; r.dataset.f = q.id
-    r.append(el('span', 'mono', hm(q.at)), ' · ', ...who(m, q.from), ' → ', ...who(m, q.to), `: ${labelText(q)}`)
-    r.addEventListener('click', () => { closeSheet(false, false); showRequest(q.id) })
+    // its own subject, as the story says it; the work's name after it, faint, only when it differs; the picked step first, bold
+    const mine = picked != null && q.work === picked; const own = cleanTitle(q.subject); const work = q.workName ? cleanTitle(q.workName) : ''
+    const r = el('button', `step${mine ? ' on' : ''}`); r.type = 'button'; r.dataset.f = q.id
+    r.append(el('span', 'mono', hm(q.at)), ' · ', ...who(m, q.from), ' → ', ...who(m, q.to), `: ${mine ? `${circled(q.step ?? 1)} ` : ''}${own}`)
+    if (work && work !== own) r.append(el('span', 'wk', ` · ${work}`))
+    r.addEventListener('click', () => { closeSheet(false, false); showRequest(q.id); (homeOf(q.id, mores, kept) as El | undefined)?.focus() }) // the list is gone: focus to its bar or "+N"
     list.append(r)
   }
   const box = el('div', 'story'); box.append(el('div', 'sh', `${qs.length} more request${qs.length === 1 ? '' : 's'} here`), list)
@@ -376,7 +390,7 @@ function fillList(): void {
 }
 function openCrowd(k: string): void {
   if (listing === k) { closeSheet(true); return }
-  closeSheet(false); listing = k; kept.get(k)?.classList.add('hot'); sheet.hidden = false
+  closeSheet(false, false); listing = k; kept.get(k)?.classList.add('hot'); sheet.hidden = false // the pick stays: its step leads the list
   fillList()
 }
 function openSheet(id: string): void {
@@ -387,7 +401,7 @@ function openSheet(id: string): void {
 }
 /** `unpick`: the pick goes too (×, Esc, the same bar again); a page turn keeps it. */
 function closeSheet(refocus = false, unpick = true): void {
-  const g = barOf(sheetId) ?? (listing ? kept.get(listing) as SVGGElement | undefined : undefined)
+  const g = (sheetId ? homeOf(sheetId, mores, kept) : listing ? kept.get(listing) : undefined) as SVGGElement | undefined
   g?.classList.remove('hot')
   sheetId = null; listing = null; sheetKey = ''; sheet.hidden = true; sheet.replaceChildren()
   if (unpick && picked != null) { picked = null; const m = model(); if (m) paintLanes(m) }

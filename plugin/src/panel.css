@@ -90,7 +90,10 @@ button:focus-visible { outline: 2px solid var(--orca-ring, var(--ink)); outline-
 .crowd { cursor: pointer; outline: none; }
 .crowd rect { fill: var(--bg); stroke: var(--dim); stroke-dasharray: 2 2; }
 .crowd.hot rect, .crowd:focus-visible rect { stroke: var(--ink); stroke-width: 2; stroke-dasharray: none; }
-.svg.picking .crowd { opacity: .25; }
+.svg.picking .crowd:not(.in) { opacity: .25; }
+.crowd.in rect { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: none; } /* it holds a step of the picked work */
+.crowd.in text { fill: var(--ink); font-weight: 600; }
+.step .wk { color: var(--dim); }
 /* the sheet: the picked work's steps, then a bar's whole request, under the lanes */
 .story { padding-right: 30px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--edge); }
 .story .sh { font-weight: 600; margin-bottom: 4px; overflow-wrap: anywhere; }

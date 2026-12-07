@@ -76,10 +76,13 @@ export function foldX(times, { from, to, left, right, idle = IDLE, fold = FOLD }
  * two lanes free there. Both taken: it is pushed right onto the lane that frees first, up to `drift` px; past that it
  * goes into the row's "+N" box there (`more`; a later one close by joins it). An open bar is never folded: it goes on
  * the lane that frees first (pushed, or over what is there). Nothing runs past `right`: a closed box too near it is
- * shrunk, to `minW` at least, then moved left, never back over its lane's last box. The exact time is in its title and card.
+ * shrunk, to `minW` at least, then moved left, never back over its lane's last box (on the other lane, up to its full
+ * width, when that one frees earlier; with both full, at its full width over the older box there, which is cut like
+ * one under open work: the newest wins). The exact time is in its title and card.
  * The label sits inside; an open bar too short for it has it at its left, right-aligned; with under 4 characters of
- * room only the sender's dot is left. A closed box's label another bar on its lane still crosses (an open one over it)
- * is dropped whole (its card still says it), never cut. A sender's dot closer than DOT_GAP px to the one before it on
+ * room only the sender's dot is left; its words there may run over the closed boxes before it (not a "+N"). Open work
+ * always wins: a closed box on its lane ends before the open bar and its words, cut with …. A closed box's label another
+ * closed one on its lane still crosses is dropped whole (its card still says it), never cut. A sender's dot closer than DOT_GAP px to the one before it on
  * its lane is not drawn (`dot` false): one dot stands for both, the card names each sender.
  * @param {{ id, from, to, kind, at, end: number|null, label: string, tail?: string }[]} requests `end`: closed at
  * @param {{ x: (t: number) => number, left: number, right: number, cw: number, pad?: number, leftMax?: number,
@@ -92,7 +95,8 @@ export const DOT_GAP = 6; const GAP = 3; const MORE_W = 30; // px: between two b
 export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 230, maxW = 170, drift = 60, minW = 40 }) {
   const ends = new Map(); // row -> where lane 1 and lane 2 are free from
   const more = []; const last = new Map(); // row -> its newest "+N"
-  const bars = [];
+  const crowdEnd = (row, lane, x) => Math.max(-Infinity, ...more.filter((m) => m.row === row && m.lane === lane && m.x0 < x).map((m) => m.x1 + GAP)); // never back over a "+N"
+  const bars = []; const wins = new Set(); // closed boxes at now with no lane free: they win like open work
   for (const q of [...requests].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1))) {
     const open = q.end == null; const tail = open ? '' : q.tail ?? '';
     const t0 = Math.max(left, x(q.at));
@@ -107,21 +111,25 @@ export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 23
       more.push(m); last.set(q.to, m); lanes[soon] = m.x1 + GAP;
       continue;
     }
-    const lane = free < 0 ? soon : free;
+    let lane = free < 0 ? soon : free;
     let x0 = free < 0 && pushed - t0 <= drift ? Math.max(t0, pushed) : t0;
     let x1;
     if (open) x1 = Math.max(x0 + 3, right);
     else {
       const w = Math.min(maxW, pad + textW(q.label + tail, cw));
       x1 = Math.min(right, x0 + w);
-      if (x1 - x0 < Math.min(minW, w)) x0 = Math.max(left, lanes[lane], Math.min(x0, x1 - Math.min(minW, w))); // never back over its lane's last box
+      if (x1 - x0 < Math.min(minW, w)) { // never back over its lane's last box; the other lane, when that gives it more room
+        const here = Math.max(left, lanes[lane], Math.min(x0, x1 - Math.min(minW, w))); const there = Math.max(left, lanes[1 - lane], Math.min(x0, x1 - w));
+        const full = here > x1 - Math.min(minW, w); // its lane too full for minW
+        if (full && there < here) { lane = 1 - lane; x0 = there; } else if (full) { x0 = Math.max(left, crowdEnd(q.to, lane, x0), Math.min(x0, x1 - w)); wins.add(q.id); } else x0 = here;
+      }
     }
-    const prev = lanes[lane]; // a label left of an open bar stops at its lane's last box
+    const stop = Math.max(left, crowdEnd(q.to, lane, x0)); // its words left of it stop at a "+N"
     lanes[lane] = Math.max(lanes[lane], x1 + GAP);
     let place = 'in'; let text; let t = '';
     if (!open && textW(q.label + tail, cw) <= x1 - x0 - pad + 0.01) { text = q.label; t = tail; } else text = fitText(q.label, x1 - x0 - pad, cw);
     if (open && text !== q.label) {
-      const room = Math.min(x0 - Math.max(left, prev) - 8, leftMax);
+      const room = Math.min(x0 - stop - 8, leftMax);
       const outside = fitText(q.label, room, cw);
       if (outside.length > text.length) { place = 'left'; text = outside; }
     }
@@ -131,8 +139,21 @@ export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 23
   for (const m of more) m.x1 = m.x0 + Math.max(22, textW(`+${m.ids.length}`, cw) + 12);
   // ponytail: O(n²) over a window's bars (at most MAX_BARS, 40)
   const same = (b, o) => o !== b && o.row === b.row && o.lane === b.lane;
+  // open work always wins: a closed box on its lane ends before the open bar and its words left of it, cut with …
+  const byId = new Map(requests.map((q) => [q.id, q]));
+  bars.forEach((o, i) => {
+    if (!o.open && !wins.has(o.id)) return;
+    const from = (o.place === 'left' ? o.x0 - 5 - textW(o.text, cw) : o.x0) - GAP;
+    for (const b of bars.slice(0, i)) { // the older ones: a newer box at now wins over an older one
+      if (b.open || !same(b, o) || b.x1 <= from) continue;
+      b.x1 = Math.max(from, b.x0 + 10); // under the words whole: a stub with its dot
+      const room = b.x1 - b.x0 - pad;
+      if (textW(b.text + b.tail, cw) > room + 0.01) { b.tail = ''; b.text = fitText(byId.get(b.id).label, room, cw); }
+      if (!b.text) b.place = 'dot';
+    }
+  });
   for (const b of bars) {
-    if (!b.open && b.text && bars.some((o) => same(b, o) && o.x0 < b.x1 && b.x0 < o.x1)) { b.text = ''; b.tail = ''; b.place = 'dot'; }
+    if (!b.open && !wins.has(b.id) && b.text && bars.some((o) => same(b, o) && o.x0 < b.x1 && b.x0 < o.x1)) { b.text = ''; b.tail = ''; b.place = 'dot'; }
     const i = bars.indexOf(b);
     if (bars.slice(0, i).some((o) => same(b, o) && o.dot && Math.abs(o.x0 - b.x0) < DOT_GAP)) b.dot = false;
   }
@@ -220,6 +241,32 @@ export function clearLabels(boxes, gap = 4) {
 }
 
 /** Rebuild a box without losing focus: the element focused in it before (marked `data-f`) gets it back afterwards. */
+/**
+ * The texts over the time axis that are kept: the end ("now") always; each time `gap` px or more after the last time
+ * kept and clear of the rest; a fold's "⋯14m" only where it crosses nothing kept (its band stays without it).
+ * @param {{ kind: 'end'|'time'|'fold', x0: number, x1: number }[]} ticks times in x order; x0..x1: its text
+ * @returns {boolean[]} keep, one per tick
+ */
+export function axisKeep(ticks, gap = 40) {
+  const kept = ticks.filter((t) => t.kind === 'end');
+  const clear = (t) => kept.every((k) => t.x1 + 2 <= k.x0 || t.x0 >= k.x1 + 2);
+  const keep = ticks.map((t) => t.kind === 'end');
+  let last = -Infinity;
+  for (const kind of ['time', 'fold']) {
+    ticks.forEach((t, i) => {
+      if (t.kind !== kind || !clear(t) || (kind === 'time' && t.x0 < last + gap)) return;
+      keep[i] = true; kept.push(t); if (kind === 'time') last = t.x0;
+    });
+  }
+  return keep;
+}
+
+/**
+ * Where focus goes once a request is picked from a "+N" list (the list is gone): its bar, else the "+N" box it is in.
+ * @param {string} id @param {Map<string, string[]>} mores "+N" key -> its requests @param {Map<string, Element>} kept key -> element ("b:<id>" a bar)
+ */
+export const homeOf = (id, mores, kept) => kept.get(`b:${id}`) ?? kept.get([...mores].find(([, ids]) => ids.includes(id))?.[0]);
+
 export function keepFocus(box, rebuild) {
   const a = box.ownerDocument?.activeElement; const f = a && box.contains(a) ? a.dataset?.f : undefined;
   rebuild();

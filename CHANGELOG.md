@@ -17,7 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Orca plugin: the back button's 26 px size no longer applies to each bar's opaque backing (both were `.back`), which left small squares over the row below. An open bar's words to its left stop at its lane's previous box.
+- Orca plugin: the back button's 26 px size no longer applies to each bar's opaque backing (both were `.back`), which left small squares over the row below. Open work always wins: its words may go left of it over closed boxes (not a "+N"), and a closed box under the bar or its words is cut with "…" instead of losing its words. A closed box at now whose lane is full moves to the other lane at its full width; with both full it keeps its full width and the older box there is cut.
+- Team view and Orca plugin: after a pick from a "+N" list, focus goes to the request's bar or its "+N" box, so Esc works. Each "+N" row shows its request's own subject, with the work's name after it, faint, when it differs; the picked work's step leads the list in bold with its number. A "+N" holding a step of the picked work stays at full strength with the number ("+4 ③"), and the connector ends there.
+- Team view and Orca plugin: the axis keeps "now", then times 40 px apart, then a fold's "⋯8m" only where nothing else is. Team view: under 560 px it takes the plugin's measures (a 96 px name column with the name only, boxes 96 px, 30 px drift). Two chips with one name each add the sender, faint.
 
 ## [0.28.2] - 2026-12-07
 

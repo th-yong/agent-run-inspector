@@ -20,4 +20,6 @@ export function chainPaths(bars: { id: string; step: number; from: string; to: s
 export function laneTaken(bars: { row: string; lane: number; x0: number; x1: number }[], row: string, lane: number, x0: number, x1: number): boolean
 export function nameBeside(rows: { name: string; label: string; team: string }[], here: string, name: string): string
 export const DOT_GAP: number
+export function axisKeep(ticks: { kind: 'end' | 'time' | 'fold'; x0: number; x1: number }[], gap?: number): boolean[]
+export function homeOf(id: string, mores: Map<string, string[]>, kept: Map<string, Element>): Element | undefined
 export function keepFocus(box: Element, rebuild: () => void): void
