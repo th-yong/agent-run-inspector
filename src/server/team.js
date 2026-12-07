@@ -52,14 +52,18 @@ export function teamSummary(body, { version = null, now = Date.now() } = {}) {
   const between = mail.filter((m) => m.from !== m.to);
   const shown = between.filter((m) => isRecent(m, now) || isPending(m, now)).sort((a, b) => b.at - a.at);
   const tag = commonTag(shown);
+  const lanes = teamLanes(sessions, now, {}, { lines: false }); // the Team view's live hour, for the plugin's swimlanes
+  const busy = new Set(bots.filter((b) => b.running).map((b) => b.name));
   return fitTeam({
     version, at: now, bots,
     mail: shown.slice(0, TEAM_MAIL_MAX).map((m) => ({
       from: m.from, to: m.to, kind: m.type, subject: shortSubject(m.subject ?? '', tag).slice(0, SUBJECT_MAX), at: m.at, pending: isPending(m, now),
       ...(m.id ? { id: m.id } : {}), // the plugin's bot detail opens that request's sheet
     })),
-    counts: { working: bots.filter((b) => b.running).length, pending: between.filter((m) => isPending(m, now)).length, needsYou: bots.filter((b) => b.items.needsYou).length },
-    lanes: teamLanes(sessions, now, {}, { lines: false }), // the Team view's live hour, for the plugin's swimlanes
+    // working: as the bars show it, open handoffs to a bot whose agent runs (superseded ones are closed; an idle
+    // bot's is "to answer"), not every bot that runs
+    counts: { working: lanes.requests.filter((q) => q.end == null && q.kind === 'handoff' && busy.has(q.to)).length, pending: between.filter((m) => isPending(m, now)).length, needsYou: bots.filter((b) => b.items.needsYou).length },
+    lanes,
   });
 }
 

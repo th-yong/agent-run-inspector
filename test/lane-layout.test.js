@@ -38,6 +38,19 @@ test('labels: inside; an open bar too short has it at its left; no room at all l
   assert.equal(gone.back, '', 'an expired request was never sent back');
 });
 
+test('a closed bar\'s "↩ Sender" is never covered: the next bar takes the other lane, or the label goes whole', () => {
+  const d = (id, at, end, from = 'Designer') => q(id, 'Dev', at, end, { from, label: `${from}: task ${id}` });
+  // the Dev row: "↩ Designer" (60 px) after a short bar, the next request 2 minutes (20 px) later
+  const [a, b] = barLayout([d('a', 14, 13), d('b', 11, 10, 'Reviewer')], o);
+  assert.deepEqual([a.lane, a.back, b.lane], [0, '↩ Designer', 1], 'b moves to lane 2 instead of covering a\'s label');
+  // both lanes still busy: the third bar lands on lane 2 over "↩ QA", which is dropped whole, never cut
+  const bars = barLayout([d('a', 14, 13), d('w', 13.8, 13.2, 'QA'), d('c', 11, 10, 'Reviewer')], o);
+  assert.deepEqual(bars.map((x2) => [x2.id, x2.lane, x2.back]), [['a', 0, '↩ Designer'], ['w', 1, ''], ['c', 1, '↩ Reviewer']]);
+  // y's own label under the open bar z on its lane goes (its sheet says it); x, on the other lane, keeps its; z keeps its
+  const over = barLayout([d('x', 40, 10), d('y', 38, 15, 'QA'), d('z', 35, null, 'Lead')], o);
+  assert.deepEqual(over.map((x2) => [x2.id, x2.lane, x2.text]), [['x', 0, 'Designer: task x'], ['y', 1, ''], ['z', 1, 'Lead: task z']]);
+});
+
 test('a bar sent before the window starts at its left edge', () => {
   const [b] = barLayout([q('old', 'Dev', 90, 20)], o);
   assert.deepEqual([b.x0, b.x1], [0, 400]);

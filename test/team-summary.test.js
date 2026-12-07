@@ -46,6 +46,20 @@ test('teamSummary: bots with Home\'s line, Needs you > running > recent; last ho
   assert.deepEqual(t.counts, { working: 1, pending: 2, needsYou: 1 });
 });
 
+test('teamSummary: working counts open bars to a bot at work, not a bot that runs with none, nor a superseded one', () => {
+  const b = body();
+  const dev = b.bots[0];
+  // the handoff to Dev, then a follow-up on the same "[demo] #7", answered: the first is superseded, Dev runs with no bar open
+  dev.mail = [m('handoff', 'demo-team Lead', 'demo-team Dev', '[demo] #7 build the panel', now - 10 * M),
+    m('handoff', 'demo-team Lead', 'demo-team Dev', '[demo] #7 new head, test this one', now - 8 * M)];
+  b.bots[2].mail.push(m('reply', 'demo-team Dev', 'demo-team Lead', 'done', now - 2 * M, { requestId: `handoff-demo-team Lead-${now - 8 * M}` }));
+  const t = teamSummary(b, { now });
+  assert.equal(t.bots.find((x) => x.name === 'demo-team Dev').running, true);
+  assert.equal(t.lanes.requests.filter((q) => q.to === 'demo-team Dev' && q.end == null).length, 0);
+  assert.deepEqual(t.lanes.requests.filter((q) => q.to === 'demo-team Dev').map((q) => q.closeBy), ['superseded', 'reply']);
+  assert.equal(t.counts.working, 0);
+});
+
 test('teamSummary: a stopped run is not running (no agent line), and the mail list stops at the cap', () => {
   const b = body();
   b.bots[0].mail = Array.from({ length: TEAM_MAIL_MAX + 20 }, (_, i) => m('status', 'demo-team Lead', 'demo-team Dev', `s${i}`, now - i * 1000));

@@ -3,6 +3,14 @@ import type { Team, TeamState } from './protocol'
 
 export const MIN_ARI = '0.27.0' // the first Agent Run Inspector whose GET /api/team has the bars and each bot's run and items
 
+/** ARI's counts with `working` as the lanes show it: open handoffs to a bot whose agent runs. An ARI before 0.27.3
+ *  counted any bot whose agent runs, so "1 working" stood over no open bar. A request a newer one superseded is
+ *  closed in the lanes; an idle bot's open handoff is "to answer" (pending, as ARI counts it), not working. */
+export function countsOf(team: Team): Team['counts'] {
+  const open = team.lanes?.requests.filter((q) => q.end == null && q.kind === 'handoff')
+  return open ? { ...team.counts, working: open.filter((q) => team.bots.find((b) => b.name === q.to)?.lineKind === 'running').length } : team.counts
+}
+
 /** "3 working · ○2 pending", "3 working", or "Team idle". */
 export function summary(counts: Team['counts']): string {
   if (!counts.working && !counts.pending) return 'Team idle'
@@ -17,5 +25,5 @@ export function statusBarText(state: TeamState): string {
     case 'update': return 'ARI update'
   }
   if (!state.team) return 'ARI'
-  return summary(state.team.counts) + (state.team.counts.needsYou ? ' · Needs you' : '')
+  return summary(countsOf(state.team)) + (state.team.counts.needsYou ? ' · Needs you' : '')
 }

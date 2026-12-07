@@ -1,7 +1,7 @@
 // The Team panel: a summary line, the Team view's swimlanes shrunk to the sidebar (15 minutes, now at the right),
 // the requests still open, and detail screens for a bot and a work item. Each request is a bar on the row of the bot
 // it went to, labelled "Sender: subject": open, filled in that bot's colour and running to now; closed, grey and
-// ending in "↩ Sender". The asker's row says "waiting on …". Every other message is a faint dot. No legend.
+// ending in "↩ Sender". The asker's row says "waiting on …". Other messages are not drawn (the Team view dots them). No legend.
 // A tap on a bar (or Enter) opens its sheet under the lanes, from what the window brought (no request of its own).
 // Earlier time: ‹ ›, dragging the lanes right, or a sideways swipe; only the window landed on is fetched and drawn.
 // One that could not be read says so, with Retry. The name column puts each team's name over its rows, which drop it.
@@ -10,7 +10,7 @@
 // while its bot is at it; a past window, reduced motion and a hidden page are still.
 // CSP rule as in ARI: no style attributes, only CSSOM (el.style.x).
 import type { Lanes, Team, TeamState, TeamWindow } from './protocol'
-import { summary } from './text'
+import { countsOf, summary } from './text'
 import { barLayout, clearLabels, fitText, laneRows, timeX, waitLayout } from './lane-layout.js'
 import { ago, busyOf, cardOf, hm, ITEM_STATUS, lastHourOf, liveWindow, nameRows, OPEN_SHOWN, openRequests, openTail, pageTo, problemOf, retryShown, SPAN, STATE_WORDS, windowLabel } from './view'
 
@@ -76,7 +76,7 @@ const names = el('div', 'names')
 const time = el('div', 'time'); const stage = el('div', 'stage') // stage: what a drag moves
 const svg = svgEl('svg', { class: 'svg' }) as SVGSVGElement
 const hide = { 'aria-hidden': 'true' } // only the bars are for a screen reader: buttons that open their sheet
-const gAxis = svgEl('g', hide, svg); const gDots = svgEl('g', hide, svg); const gWait = svgEl('g', hide, svg); const gBars = svgEl('g', {}, svg)
+const gAxis = svgEl('g', hide, svg); const gWait = svgEl('g', hide, svg); const gBars = svgEl('g', {}, svg)
 const gWaitText = svgEl('g', hide, svg)
 const glow = el('div', 'glow') // the pulsing tips: HTML boxes (an animated SVG element repaints its whole SVG)
 stage.append(svg, glow); time.append(stage); lanes.append(names, time)
@@ -185,14 +185,11 @@ function paintLanes(m: Lanes): void {
   }
   used = new Set()
   const rm = reduced() || !isLive
-  for (const d of m.dots) {
-    if (!y.has(d.from) || d.at < from) continue
-    const c = at(gDots, `d:${d.id}`, 'circle', { cx: X(d.at), cy: y.get(d.from)! + ROW / 2 - 5, r: 1.6, class: 'mdot' })
-    at(c, `d:${d.id}:t`, 'title', {}, d.title)
-  }
+  // ponytail: no faint dots for other messages (ARI's Team view has them): at 36 px a row they fell in the lower bar
+  // lane and read as stray bar ends; a dot under the lanes is the Designer's alternative if they are missed
   const byId = new Map(m.requests.map((q) => [q.id, q]))
   const shownReqs = m.requests.filter((q) => q.end == null || q.end >= from).map((q) => (q.end == null ? { ...q, label: `${q.label} · ${openTail(q, m.window)}` } : q))
-  const bars = barLayout(shownReqs, { x: X, left: L, right: R, cw: CW, leftMax: LEFT_MAX, back: 30 })
+  const bars = barLayout(shownReqs, { x: X, left: L, right: R, cw: CW, leftMax: LEFT_MAX })
     .filter((b) => y.has(byId.get(b.id)!.to) && y.has(byId.get(b.id)!.from))
   // labels that would cross: open work and "waiting on …" win, a closed bar's words give way (its sheet says them)
   const boxes: { x0: number; x1: number; y0: number; y1: number; win: boolean; what?: string }[] = []
@@ -412,7 +409,7 @@ function paint(): void {
   live.hidden = !team?.lanes || s.status === 'missing' || s.status === 'update'
   if (live.hidden || !team) return
   live.classList.toggle('frozen', still())
-  sumText.textContent = still() ? `Last known: ${summary(team.counts)}` : summary(team.counts)
+  sumText.textContent = still() ? `Last known: ${summary(countsOf(team))}` : summary(countsOf(team))
   sumAge.textContent = `updated ${ago(Date.now() - team.at) === 'now' ? 'just now' : `${ago(Date.now() - team.at)} ago`}`
   const m = model()
   paintPager(m)
