@@ -1,7 +1,7 @@
 // The bar layout the Team view and the plugin share (web/lane-layout.js), with made-up requests.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { barLayout, chainPaths, circled, fitText, laneRows, nameBeside, timeX, waitLayout } from '../web/lane-layout.js';
+import { barLayout, chainPaths, circled, fitText, keepFocus, laneRows, nameBeside, timeX, waitLayout } from '../web/lane-layout.js';
 
 const M = 60e3; const END = 1_000_000_000;
 const x = timeX(END, 0, 600, 60 * M); // 10 px a minute
@@ -115,4 +115,19 @@ test('page turns: a later page that would still overlap the last hour is live, e
   assert.equal(pageTo(T - H, -1, T + 65e3), Infinity, '› after 65 s on that hour: live, not a frozen copy');
   assert.equal(pageTo(T - 2 * H, -1, T + 65e3), T - H, '› from two hours back: still a past hour');
   assert.equal(pageTo(T - 2 * H, 0, T), Infinity, 'back to now');
+});
+
+test('keepFocus: a rebuilt box gives focus back to the new element with the same data-f (a picked chip, a tapped step); none taken when focus was outside', () => {
+  const doc = { activeElement: null };
+  const node = (f) => ({ dataset: { f }, focus() { doc.activeElement = this; } });
+  let kids = [node('w1'), node('w2'), node('+')];
+  const box = { ownerDocument: doc, contains: (n) => kids.includes(n), querySelectorAll: () => kids };
+  doc.activeElement = kids[1];
+  keepFocus(box, () => { kids = [node('w1'), node('w2'), node('+')]; });
+  assert.equal(doc.activeElement, kids[1], 'the new w2 chip, not the body');
+  const outside = { dataset: { f: 'w1' } }; doc.activeElement = outside;
+  keepFocus(box, () => { kids = [node('w1')]; });
+  assert.equal(doc.activeElement, outside);
+  doc.activeElement = kids[0];
+  keepFocus(box, () => { kids = [node('w9')]; }); // its work left the window: nothing to focus, no throw
 });

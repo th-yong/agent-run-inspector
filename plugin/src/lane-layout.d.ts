@@ -11,3 +11,4 @@ export function circled(n: number): string
 export function chainPaths(bars: { id: string; step: number; from: string; to: string; x0: number; x1: number; y: number }[]): { id: string; d: string }[]
 export function nameBeside(rows: { name: string; label: string; team: string }[], here: string, name: string): string
 export const DOT_GAP: number
+export function keepFocus(box: Element, rebuild: () => void): void

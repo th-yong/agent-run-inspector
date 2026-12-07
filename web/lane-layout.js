@@ -121,3 +121,10 @@ export function clearLabels(boxes, gap = 4) {
   boxes.forEach((b, i) => { if (!b.win && !kept.some((k) => hit(b, k))) { keep[i] = true; kept.push(b); } });
   return keep;
 }
+
+/** Rebuild a box without losing focus: the element focused in it before (marked `data-f`) gets it back afterwards. */
+export function keepFocus(box, rebuild) {
+  const a = box.ownerDocument?.activeElement; const f = a && box.contains(a) ? a.dataset?.f : undefined;
+  rebuild();
+  if (f !== undefined) [...box.querySelectorAll('[data-f]')].find((n) => n.dataset.f === f)?.focus();
+}

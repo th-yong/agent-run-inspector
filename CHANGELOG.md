@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Team view: Enter on a work's chip keeps the focus on that chip, so Enter again unpicks it and Esc clears it (the chips are built again on each pick). Plugin: a tapped step row and × keep the focus when the sheet is built again.
 - Team view and plugin: a bar whose label was left out (no room, or another bar's words) has it as its hover title and first in its screen-reader label, and is still a button.
 - Team view and plugin: sender dots less than 6 px apart on one lane are one dot (the later bar draws none), not a smudge.
 - Team view and plugin: when "16:00–16:15 · couldn't load" wraps beside Retry, "· couldn't load" moves to line 2 whole instead of leaving " ·" at the end of line 1.

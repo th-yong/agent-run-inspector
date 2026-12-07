@@ -16,7 +16,7 @@
 import { S } from './strings.js';
 import { cardOf, laneModel } from './team-model.js';
 import { ago, botDot, botColor, W_MS } from './bot-calls.js';
-import { barLayout, chainPaths, circled, clearLabels, fitText, laneRows as rowsOf, nameBeside, timeX, waitLayout } from './lane-layout.js';
+import { barLayout, chainPaths, circled, clearLabels, fitText, keepFocus, laneRows as rowsOf, nameBeside, timeX, waitLayout } from './lane-layout.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const el = (tag, cls, text) => { const n = document.createElement(tag); n.className = cls; if (text !== undefined) n.textContent = text; return n; };
@@ -422,18 +422,18 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     if (!allChips) for (let i = 0; i < ws.length; i++) { room -= text(ws[i]).length * CW + 30; if (room < 0) { n = Math.max(1, i); break; } }
     const kids = ws.slice(0, n).map((w) => {
       const b = el('button', `tl-chip${w.end == null ? ' open' : ''}`, text(w)); b.type = 'button';
-      b.title = w.name; b.setAttribute('aria-pressed', String(w.id === picked));
+      b.title = w.name; b.dataset.f = w.id; b.setAttribute('aria-pressed', String(w.id === picked));
       b.addEventListener('click', () => { closeCard(); pick(picked === w.id ? null : w.id); });
       return b;
     });
     if (n < ws.length || allChips) {
       const more = el('button', 'tl-chip tl-more', allChips ? S.team.fewer : S.team.more(ws.length - n)); more.type = 'button';
-      more.setAttribute('aria-expanded', String(allChips));
-      more.addEventListener('click', () => { allChips = !allChips; paintChips(); chips.querySelector('.tl-more')?.focus(); });
+      more.setAttribute('aria-expanded', String(allChips)); more.dataset.f = '+';
+      more.addEventListener('click', () => { allChips = !allChips; paintChips(); });
       kids.push(more);
     }
     chips.classList.toggle('all', allChips);
-    chips.replaceChildren(...kids);
+    keepFocus(chips, () => chips.replaceChildren(...kids)); // Enter or Esc on a chip keeps it focused
   }
 
 

@@ -14,7 +14,7 @@
 // CSP rule as in ARI: no style attributes, only CSSOM (el.style.x).
 import type { Lanes, Request, Team, TeamState, TeamWindow } from './protocol'
 import { countsOf, summary } from './text'
-import { barLayout, chainPaths, circled, clearLabels, fitText, laneRows, timeX, waitLayout } from './lane-layout.js'
+import { barLayout, chainPaths, circled, clearLabels, fitText, keepFocus, laneRows, timeX, waitLayout } from './lane-layout.js'
 import { ago, busyOf, cardOf, hm, ITEM_STATUS, lastHourOf, liveWindow, nameIn, nameRows, OPEN_SHOWN, openGroups, openRequests, openTail, pageTo, problemOf, retryShown, SPAN, STATE_WORDS, storyOf, windowLabel } from './view'
 
 const SVG = 'http://www.w3.org/2000/svg'
@@ -277,7 +277,7 @@ function fillSheet(): void {
   if (key === sheetKey) return // the age ticks once a minute: the sheet is built again only when what it says changed
   sheetKey = key
   const dim = (edge: string | null) => (edge ? [el('span', 'edge', ` · ${edge} this window`)] : [])
-  const x = el('button', 'x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.addEventListener('click', () => closeSheet(true))
+  const x = el('button', 'x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.dataset.f = 'x'; x.addEventListener('click', () => closeSheet(true))
   const head = el('div', 'hd'); head.append(...who(m, q.from), ' → ', ...who(m, q.to), el('span', 'kd', KIND[q.kind] ?? q.kind))
   const st = el('div', `st ${c.state}${c.pulse && !reduced() ? ' beat' : ''}`); st.append(el('i'), c.state === 'done' ? 'Done' : STATE_WORDS[c.state as 'working'](c.age!))
   const kids: Node[] = [x]
@@ -288,7 +288,7 @@ function fillSheet(): void {
     for (const s of story.steps) {
       const on = s.id === q.id; const bar = m.requests.some((r) => r.id === s.id)
       const r = el(bar ? 'button' : 'div', `step${on ? ' on' : ''}`)
-      if (r instanceof HTMLButtonElement) { r.type = 'button'; r.addEventListener('click', () => { openSheet(s.id); sheet.querySelector<El>('.step.on')?.focus() }) }
+      if (r instanceof HTMLButtonElement) { r.type = 'button'; r.dataset.f = s.id; r.addEventListener('click', () => openSheet(s.id)) }
       if (on) r.setAttribute('aria-current', 'step')
       r.append(el('span', 'n', circled(s.step)), el('span', 'mono', s.time), ' · ', dot(s.from), s.fromName, ' → ', dot(s.to), s.toName, s.rest)
       list.append(r)
@@ -308,7 +308,7 @@ function fillSheet(): void {
     kids.push(rp)
   }
   kids.push(openButton(q.sid))
-  sheet.replaceChildren(...kids)
+  keepFocus(sheet, () => sheet.replaceChildren(...kids)) // a tapped step, ×: still focused after the sheet is built again
 }
 function openSheet(id: string): void {
   if (sheetId !== id) { barOf(sheetId)?.classList.remove('hot'); sheetId = id; sheetKey = ''; barOf(id)?.classList.add('hot') }
