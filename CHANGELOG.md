@@ -6,6 +6,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-07
+
+### Changed
+
+- The Team view reads without a legend. Each request (handoff or question) is a bar on the row of the bot doing it, from when it was sent, labelled "Lead: subject" ("? " for a question) with the sender's colour dot. Open, it is filled in that bot's colour (a question's border dashed), runs to now in bold with its age, and its tip pulses a few times when it first shows; a label that doesn't fit an open bar sits to its left. The asker's row says "waiting on Dev, QA" with a dotted line to now. Answered, the bar turns grey and ends with "↩ Lead"; an expired one just stops. Two bars fit on a row, and a third that overlaps goes over the second. Every other message is a faint dot on the sender's row. The vertical arrows, the ✓, the right-hand open-work column, "✓ Sent back to" and the legend are gone.
+- Earlier time in the Team view: drag the lanes right, scroll sideways, or press ‹ › to move an hour at a time. A past hour says "14:20–15:20 · past, frozen", its axis in clock times, and nothing in it moves or redraws; "Back to now →" returns. Only the hour you land on is read and drawn, and the one you left is dropped.
+
+### Added
+
+- `GET /api/team?from=&to=` (epoch ms, up to 6 hours): the Team view's swimlanes for that window, as it stood at its end (a request answered later is still open in it), and `first`, the oldest time a bot run starts. It reads only the bot runs written since the window's start. `GET /api/team` without them also has the live hour's `lanes`.
+
 ## [0.24.0] - 2026-12-03
 
 ### Changed
@@ -595,7 +606,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.24.0...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.25.0...HEAD
+[0.25.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.23.3...v0.24.0
 [0.23.3]: https://github.com/th-yong/agent-run-inspector/compare/v0.23.2...v0.23.3
 [0.23.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.23.1...v0.23.2

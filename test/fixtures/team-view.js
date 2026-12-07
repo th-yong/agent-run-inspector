@@ -1,5 +1,6 @@
 if(new URLSearchParams(location.search).get('theme')==='light')document.documentElement.dataset.theme='light';
 import { createHome } from '/home.js';
+import { laneModel } from '/team-model.js';
 const now=Date.now();let seq=0;
 const mail=(from,type,subject,age=5,extra={})=>({id:'demo-'+(++seq),from,type,subject,at:now-age*60000,...extra});
 const names=['Lead','Planner','Designer','Reviewer','Dev','QA','demo-arena Builder','demo-arena QA'];
@@ -28,6 +29,10 @@ const REQ=[['Lead','Planner','handoff','Plan the release',56,41],['Planner','Dev
 ['demo-arena QA','demo-arena Builder','handoff','Fix the flaky test',18,9],['Lead','Reviewer','question','Ready for review?',52,50],['Lead','QA','handoff','Smoke test',58,46],['Planner','Reviewer','handoff','Review the plan',30,20],['Designer','Planner','question','Copy for the tooltip?',16,15]];
 for(const [f,t,k,sub,age,close] of REQ){const q=put(f,t,k,sub,age);if(close!=null)put(t,f,'reply','Re: '+sub,close,{requestId:q.id});}
 }
-window.fixture={sessions,empty:false,calls:[],opened:[],reply(){S[3].mail.push(mail('Dev','reply','Re: Check focus order',0,{requestId:S[4].mail[1].id}));}};
-const home=createHome({onOpen:(...args)=>window.fixture.opened.push(args),fetchLive:async team=>{window.fixture.calls.push(team);const s=window.fixture.empty?[]:sessions;return {sessions:s.filter(s=>s.status==='running'),today:s.filter(s=>s.status!=='running').slice(0,2),...(team?{bots:s}:{})};},fetchSystem:async()=>({t:Date.now(),history:[],cpu:.12,cores:8,mem:{used:.32,total:16*2**30},load:[1.2,1.1,1.0]})});
+window.fixture={sessions,empty:false,calls:[],opened:[],windows:[],reply(){S[3].mail.push(mail('Dev','reply','Re: Check focus order',0,{requestId:S[4].mail[1].id}));}};
+// earlier hours: the same made-up team, every message moved back by whole hours (an hour ago and before is "past")
+const pastWindow=async({from,to})=>{window.fixture.windows.push({from,to});const back=Math.round((now-to)/3600000)*3600000;
+ const shifted=sessions.map(s=>({...s,mail:s.mail.map(x=>({...x,at:x.at-back}))}));
+ const m=laneModel(shifted,Date.now(),{from,to});return {lanes:{...m,rows:m.rows.map(({session,...r})=>({...r,sid:session.id}))},first:now-6*3600000};};
+const home=createHome({fetchTeamWindow:pastWindow,onOpen:(...args)=>window.fixture.opened.push(args),fetchLive:async team=>{window.fixture.calls.push(team);const s=window.fixture.empty?[]:sessions;return {sessions:s.filter(s=>s.status==='running'),today:s.filter(s=>s.status!=='running').slice(0,2),...(team?{bots:s}:{})};},fetchSystem:async()=>({t:Date.now(),history:[],cpu:.12,cores:8,mem:{used:.32,total:16*2**30},load:[1.2,1.1,1.0]})});
 document.querySelector('#fixture').append(home.el);home.start();window.home=home;

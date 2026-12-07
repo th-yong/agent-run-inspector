@@ -5,7 +5,7 @@ import { S } from '../../web/strings.js';
 import { botHue, callGraph, commonTag, isPending, isRecent, shortSubject } from '../../web/bot-calls.js';
 import { botState } from '../../web/bot-work.js';
 import { nowOf } from '../../web/mini.js';
-import { teamOf } from '../../web/team-model.js';
+import { laneModel, teamOf } from '../../web/team-model.js';
 
 export const TEAM_MAIL_MAX = 100; // newest first
 const SUBJECT_MAX = 200;
@@ -55,5 +55,16 @@ export function teamSummary(body, { version = null, now = Date.now() } = {}) {
       from: m.from, to: m.to, kind: m.type, subject: shortSubject(m.subject ?? '', tag).slice(0, SUBJECT_MAX), at: m.at, pending: isPending(m, now),
     })),
     counts: { working: bots.filter((b) => b.running).length, pending: between.filter((m) => isPending(m, now)).length, needsYou: bots.filter((b) => b.items.needsYou).length },
+    lanes: teamLanes(sessions, now, {}, { lines: false }), // the Team view's live hour, for the plugin's swimlanes
   };
+}
+
+/**
+ * The Team view's swimlanes for one window (web/team-model.js laneModel, the function the Team view draws with),
+ * made to travel: each row names its run (`sid`) instead of carrying it. `lines`: each row's line 2 too (the web's
+ * past windows show it; the plugin reads a bot's line from `bots`).
+ */
+export function teamLanes(sessions, now, window = {}, { lines = true } = {}) {
+  const m = laneModel(sessions, now, window);
+  return { ...m, rows: m.rows.map(({ session, line, ...r }) => ({ ...r, sid: session.id, ...(lines && line ? { line } : {}) })) };
 }

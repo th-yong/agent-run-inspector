@@ -429,7 +429,7 @@ export function remoteLine(h) {
   return S.home.remoteLoad(h.name, l1.toFixed(1), st.load.cores, l5.toFixed(1), l15.toFixed(1), st.load.mem);
 }
 
-export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => [], onHosts = () => {} }) {
+export function createHome({ onOpen, fetchLive, fetchSystem, fetchTeamWindow = null, getHosts = () => [], onHosts = () => {} }) {
   const root = el('div', 'home');
   const hud = createHud();
   const remotes = el('div', 'h-remotes');
@@ -472,7 +472,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
     switcher.append(button); return button;
   });
   head.append(switcher);
-  const team = createTeamView({ canOpenWork: id => lanes.has(id), onOpen: sid => onOpen(sid, null, 'timeline'), onWork: session => {
+  const team = createTeamView({ fetchWindow: fetchTeamWindow, canOpenWork: id => lanes.has(id), onOpen: sid => onOpen(sid, null, 'timeline'), onWork: session => {
     setFlowView('work', false);
     saveTeamView('work');
     requestAnimationFrame(() => { const card = lanes.get(session.id)?.rootBtn; card?.scrollIntoView({ block: 'center', behavior: reduceMotion() ? 'instant' : 'smooth' }); card?.focus({ preventScroll: true }); });

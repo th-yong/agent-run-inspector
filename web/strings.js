@@ -33,12 +33,12 @@ export const S = {
   },
   team: {
     view: 'Live flow view', work: 'Work', team: 'Team',
-    empty: 'No bot-to-bot messages in the last hour', other: 'Other senders',
-    lastHour: 'last 1h', bar: 'bar = working on a handoff', rail: 'dashed rail = waiting for an answer', done: '✓ = answered',
-    reports: (n) => `↙ ${n} reports · last 1h`, burst: (n) => `×${n}`,
-    doingFor: (who, t) => `Doing for ${who}: ${t}`, askedBy: (who, t) => `Asked by ${who}: ${t}`, sentBack: (who, t) => `✓ Sent back to ${who}: ${t}`,
-    more: (n) => `+${n} more`, axis: (m) => (m ? `−${m}m` : 'now'),
-    arrow: (from, to, kind, t) => `${from} → ${to} · ${kind} · ${t}`, openFor: (t) => `open ${t}`,
+    empty: 'No bot-to-bot messages in the last hour', emptyPast: 'No bot-to-bot messages in this hour', other: 'Other senders',
+    reports: (n) => `↙ ${n} reports · last 1h`, now: 'now',
+    live: (min) => `Last ${min} min · live`, past: (from, to) => `${from}–${to} · past, frozen`, toNow: 'Back to now →',
+    earlier: 'Earlier hour', later: 'Later hour', waitingOn: (names) => `waiting on ${names}`,
+    barTitle: (from, to, t, age, expired) => `${from} asked ${to}: ${t} · ${age != null ? `working ${age}` : expired ? 'expired unanswered' : `done, sent back to ${from}`}`,
+    arrow: (from, to, kind, t) => `${from} → ${to} · ${kind} · ${t}`,
     rowOpen: (name, line) => `${name}, ${line}. Open in Work view`, rowTimeline: (name, line) => `${name}, ${line}. Open its timeline`,
   },
   calls: { // bot-to-bot messages (Orca) on Home's live flow and event stream, and on a run's timeline

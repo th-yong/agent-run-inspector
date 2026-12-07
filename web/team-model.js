@@ -1,21 +1,15 @@
 // Team view swimlanes, the model (pure: no DOM). Pairing, "pending" and the time window come from bot-calls.js;
 // a bot's line 2 is the Work card's (botNow, here: bot-work.js is loaded by the service too and stays DOM-free).
-import { callGraph, isPending, shortSubject, W_MS } from './bot-calls.js';
+import { callGraph, PENDING_MS, shortSubject, W_MS } from './bot-calls.js';
 import { botState } from './bot-work.js';
 import { nowOf } from './mini.js';
 import { fmtDuration } from './format.js';
 import { S } from './strings.js';
 
 const ORDER = ['lead', 'planner', 'designer', 'reviewer', 'dev', 'qa'];
-export const OPEN_SHOWN = 2; // open-work lines per row before "+N more"
-export const OPEN_CUT = 34; // characters of an open-work line before "…"
-// Density (real data runs ~74 messages an hour): only requests are arrows, the rest ticks on the sender's row
-export const BURST_MS = 2 * 60e3; // ticks from one sender to one receiver this close merge into one "×N"
-export const MAX_ARROWS = 40; // past this the oldest closed requests' arrows become ticks; open ones stay arrows
-export const MAX_TICKS = 120; // past this ticks merge into 5-minute buckets
-export const REPORTS_MIN = 10; // a bot that got this many ticks in the hour says "↙ N reports"
-const BUCKET_MS = 5 * 60e3;
-const TITLES_SHOWN = 5;
+export const MAX_BARS = 40; // requests a window draws as bars; past this the oldest closed ones become dots (open ones stay)
+export const MAX_DOTS = 120; // other messages (status, a reply that closes nothing), the newest
+export const REPORTS_MIN = 10; // a bot that got this many reports in the window says "↙ N reports"
 const VIEW_KEY = 'ari.home.flowView';
 export function readTeamView(storage) {
   try { return (storage ?? globalThis.localStorage)?.getItem(VIEW_KEY) === 'team' ? 'team' : 'work'; } catch { return 'work'; }
@@ -38,35 +32,22 @@ export function botNow(s, mail, now = Date.now(), past = false) {
   return s.bot ? botState(s.botName ?? s.bot, mail, s.items, now) : null;
 }
 
-export const cut = (t, n = OPEN_CUT) => t.length > n ? `${t.slice(0, n - 1)}…` : t;
-
-/** Merge ticks of one sender → receiver: a run with gaps of at most `gap`, or (gap null) one per `bucket`. */
-function merge(list, gap, bucket) {
-  const out = []; const last = new Map();
-  for (const t of list) {
-    const key = `${t.from}\u0000${t.to}${bucket ? `\u0000${Math.floor(t.at / bucket)}` : ''}`;
-    const g = last.get(key);
-    if (g && (bucket || t.at - g.at <= gap)) {
-      g.n += t.n; g.asks += t.asks; g.at = t.at; g.titles.push(...t.titles);
-    } else { const n = { ...t, titles: [...t.titles] }; out.push(n); last.set(key, n); }
-  }
-  for (const g of out) g.titles = g.titles.slice(-TITLES_SHOWN);
-  return out;
-}
-
 /**
- * One row per bot (its newest run), the last hour's messages between them, and every request still open.
- * @returns {{ rows: { name, label, team, divider, session, line, reports, open }[], arrows: object[], ticks: object[], requests: object[], external: string[] }}
+ * The Team view's swimlanes for one window (pure): one row per bot (its newest run), each request (handoff,
+ * question) a bar on its receiver's row, every other message a dot on its sender's row.
+ * @param {{ from?: number, to?: number }} w the window; default the hour up to `now` (live). A past window is read
+ *   as it stood at its end: a request answered later is still open there.
+ * @returns {{ window: { from, to, live }, rows: { name, label, team, divider, session, line, reports }[],
+ *   requests: { id, from, to, kind, at, subject, label, end, closeBy?, expired? }[], dots: { id, from, to, kind, at, title }[], external: string[] }}
  *   rows: the biggest team first, each in role order (Lead … QA, then by name); `divider` on another team's first row.
- *   arrows: the last W_MS's handoffs and questions, sender and receiver both rows (`req` = its own id); at most
- *   MAX_ARROWS, the oldest closed ones become ticks. ticks: every other message (status, a reply that closes nothing),
- *   on the sender's row, merged per sender → receiver within BURST_MS (`n`, `titles`: the newest TITLES_SHOWN);
- *   a reply or status that closes a request is neither: its request's `end` is the ✓. requests: handoffs and questions
- *   open now (≤ 24 h, `end` null) or answered within the window (`end` = the answer's time); an expired one is gone.
- *   reports (per row): reports (not requests) its ticks brought it, when REPORTS_MIN or more, else 0.
- *   open (per row): the receiver's "Doing for / Asked by" lines first, then the sender's "Waiting on", newest first.
+ *   requests: sent by the window's end and not closed before its start; `end` is when it was answered (closeBy reply
+ *   or status) or, unanswered for 24 h, when it expired (`expired`); null while open at the window's end. At most
+ *   MAX_BARS: past that the oldest closed ones become dots. label: "Sender: subject" ("? " first for a question;
+ *   the view adds an open one's age). dots: the window's other messages (a reply or status that closes a request is its
+ *   bar's end, not a dot), the newest MAX_DOTS. reports (per row): reports its dots brought it, when REPORTS_MIN or more.
  */
-export function laneModel(sessions, now = Date.now()) {
+export function laneModel(sessions, now = Date.now(), { from: f, to: t } = {}) {
+  const to = t ?? now; const from = f ?? to - W_MS; const live = t == null;
   const { mail } = callGraph(sessions);
   const roster = new Map();
   for (const s of sessions) {
@@ -76,50 +57,44 @@ export function laneModel(sessions, now = Date.now()) {
     if (!prior || (s.lastWrite ?? 0) > (prior.lastWrite ?? 0) || (s.lastWrite === prior.lastWrite && compare(s.id, prior.id) < 0)) roster.set(name, s);
   }
   const teams = new Map();
-  for (const [name, s] of roster) { const t = teamOf(s); if (!teams.has(t)) teams.set(t, []); teams.get(t).push(name); }
+  for (const [name, s] of roster) { const tm = teamOf(s); if (!teams.has(tm)) teams.set(tm, []); teams.get(tm).push(name); }
   const rows = [...teams].sort((a, b) => b[1].length - a[1].length || compare(a[0], b[0])).flatMap(([team, names], g) =>
     names.sort((a, b) => roleOrder(a) - roleOrder(b) || compare(a, b)).map((name, i) => ({
       name, label: g ? name.replace(/^\S+\s+/, '') : name, team, divider: g > 0 && i === 0, session: roster.get(name),
     })));
-  const from = now - W_MS;
+  const labelOf = new Map(rows.map((r) => [r.name, r.label]));
   const external = new Set();
-  let arrows = []; let ticks = [];
+  let requests = []; let dots = [];
   for (const m of mail) {
-    if (m.from === m.to || m.at < from) continue;
-    if (!roster.has(m.from)) { external.add(m.from); continue; }
+    if (m.from === m.to || m.at > to) continue;
+    if (!roster.has(m.from)) { if (m.at >= from) external.add(m.from); continue; }
     if (!roster.has(m.to)) continue;
-    const a = { id: keyOf(m), from: m.from, to: m.to, kind: m.type, at: m.at, subject: m.subject ?? '' };
-    if (m.type === 'handoff' || m.type === 'question') arrows.push({ ...a, req: a.id, open: isPending(m, now) });
-    else if (!m.closes && m.request?.answer !== m) ticks.push(a); // the answer to a request is its ✓, not a tick
+    const subject = shortSubject(m.subject ?? '');
+    if (m.type === 'handoff' || m.type === 'question') {
+      const answered = m.answer && m.answer.at <= to ? m.answer : null;
+      const expires = m.at + PENDING_MS;
+      const end = answered ? answered.at : expires < to ? expires : null;
+      if (end != null && end < from) continue;
+      requests.push({ id: keyOf(m), from: m.from, to: m.to, kind: m.type, at: m.at, subject, end,
+        label: `${m.type === 'question' ? '? ' : ''}${labelOf.get(m.from)}: ${subject}`,
+        ...(answered ? { closeBy: answered.type === 'reply' ? 'reply' : 'status' } : end != null ? { expired: true } : {}) });
+    } else if (m.at >= from && !m.closes && m.request?.answer !== m) dots.push(dotOf(m, subject));
   }
-  arrows.sort((a, b) => a.at - b.at);
-  for (let extra = arrows.length - MAX_ARROWS; extra > 0; extra--) {
-    const i = arrows.findIndex((a) => !a.open);
+  requests.sort((a, b) => a.at - b.at);
+  for (let extra = requests.length - MAX_BARS; extra > 0; extra--) {
+    const i = requests.findIndex((q) => q.end != null);
     if (i < 0) break;
-    ticks.push(arrows.splice(i, 1)[0]);
+    const [q] = requests.splice(i, 1);
+    if (q.at >= from) dots.push(dotOf({ ...q, type: q.kind }, q.subject));
   }
-  ticks = merge(ticks.sort((a, b) => a.at - b.at).map((t) => ({ id: t.id, from: t.from, to: t.to, kind: t.kind, at: t.at, n: 1, asks: Number(t.kind === 'handoff' || t.kind === 'question'),
-    titles: [S.team.arrow(t.from, t.to, S.calls.kind[t.kind], t.subject)] })), BURST_MS);
-  if (ticks.length > MAX_TICKS) ticks = merge(ticks, null, BUCKET_MS);
-  ticks.sort((a, b) => a.at - b.at); // a merged tick sits at its newest message
+  dots = dots.sort((a, b) => a.at - b.at).slice(-MAX_DOTS);
   const got = new Map();
-  for (const t of ticks) got.set(t.to, (got.get(t.to) ?? 0) + t.n - t.asks); // reports only: not requests past MAX_ARROWS
-  const requests = [];
-  const open = new Map(rows.map((r) => [r.name, []]));
-  for (const m of mail) {
-    if ((m.type !== 'handoff' && m.type !== 'question') || m.from === m.to || !roster.has(m.from) || !roster.has(m.to)) continue;
-    const pending = isPending(m, now);
-    if (!pending && !(m.answer?.at >= from)) continue;
-    const q = { id: keyOf(m), from: m.from, to: m.to, kind: m.type, at: m.at, subject: shortSubject(m.subject ?? ''), end: pending ? null : m.answer.at };
-    requests.push(q);
-    if (!pending) continue;
-    open.get(q.to).push({ req: q.id, kind: q.kind, at: q.at, strong: true, text: S.team[q.kind === 'handoff' ? 'doingFor' : 'askedBy'](q.from, q.subject) });
-    open.get(q.from).push({ req: q.id, kind: q.kind, at: q.at, strong: false, text: S.home.work.waitingOn(q.to, q.subject) });
-  }
-  for (const list of open.values()) list.sort((a, b) => b.strong - a.strong || b.at - a.at);
+  for (const d of dots) if (d.kind === 'status' || d.kind === 'reply') got.set(d.to, (got.get(d.to) ?? 0) + 1);
   return {
-    rows: rows.map((r) => ({ ...r, line: botNow(r.session, mail, now, r.session.status !== 'running'),
-      reports: (got.get(r.name) ?? 0) >= REPORTS_MIN ? got.get(r.name) : 0, open: open.get(r.name) })),
-    arrows, ticks, requests, external: [...external].sort(compare),
+    window: { from, to, live },
+    rows: rows.map((r) => ({ ...r, line: botNow(r.session, mail, to, !live || r.session.status !== 'running'),
+      reports: (got.get(r.name) ?? 0) >= REPORTS_MIN ? got.get(r.name) : 0 })),
+    requests, dots, external: [...external].sort(compare),
   };
 }
+const dotOf = (m, subject) => ({ id: keyOf(m), from: m.from, to: m.to, kind: m.type, at: m.at, title: S.team.arrow(m.from, m.to, S.calls.kind[m.type], subject) });
