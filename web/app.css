@@ -913,7 +913,7 @@ body.mini { height: auto; background: var(--bg); }
 .tl-s-n { color: var(--text); margin-right: 6px; }
 .tl-s-end { margin-top: 6px; color: var(--text); }
 .tl-story { container-type: inline-size; }
-.tl-s-wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 16px; align-items: start; }
+.tl-s-wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 16px; align-items: start; max-width: 960px; } /* wide screens: the steps and the card read as one unit */
 @container (max-width: 760px) { .tl-s-wrap { grid-template-columns: minmax(0, 1fr); } }
 .tl-card.docked { position: static; width: 320px; max-width: 100%; box-shadow: none; }
 @container (max-width: 760px) { .tl-card.docked { width: auto; } }

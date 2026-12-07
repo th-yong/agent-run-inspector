@@ -16,3 +16,7 @@ test('every @media / @keyframes / @container block starts at the top level (a mi
     else if (css[i] === '@' && /^@(media|keyframes|container)/.test(css.slice(i, i + 12))) assert.equal(depth, 0, `nested at: ${css.slice(i, i + 50)}`);
   }
 });
+
+test('the Team story\'s steps and docked card stay one unit on a wide screen (content width capped)', () => {
+  assert.match(css, /\.tl-s-wrap \{[^}]*max-width: 960px/);
+});

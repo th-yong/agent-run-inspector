@@ -38,7 +38,7 @@ test('step numbers: ① … ⑳, then (21)', () => {
   assert.deepEqual([circled(1), circled(3), circled(20), circled(21)], ['①', '③', '⑳', '(21)']);
 });
 
-test('connectors: each step joined to the step before, from the bar whose receiver sent it, as an elbow', () => {
+test('connectors: each step joined to the step before, from the bar whose receiver sent it, as an elbow; one parent\'s bars share a trunk', () => {
   const bars = [
     { id: 'a', step: 1, from: 'Lead', to: 'Planner', x0: 10, x1: 200, y: 20 },
     { id: 'b', step: 2, from: 'Planner', to: 'Designer', x0: 60, x1: 90, y: 50 }, // sent while a was open
@@ -48,7 +48,7 @@ test('connectors: each step joined to the step before, from the bar whose receiv
   assert.deepEqual(chainPaths(bars), [
     { id: 'b', d: 'M60 20H60V50H60' }, // overlap: straight down where b starts
     { id: 'c', d: 'M90 50H105V80H120' }, // b ended at 90: across, down, across
-    { id: 'd', d: 'M90 50H105.5V110H121' },
+    { id: 'd', d: 'M90 50H105V110H121' }, // c's trunk at x 105: one vertical, not two 0.5px apart
   ]);
   assert.deepEqual(chainPaths([bars[0], bars[2]]).map((p) => p.id), ['c'], 'a step with no bar here is skipped over');
   assert.deepEqual(chainPaths([bars[0]]), []);

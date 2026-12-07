@@ -142,7 +142,7 @@ test('sends: tied to the message whose turn they ran in, with the printed ids or
   ]);
 });
 
-test('sends: a reply\'s turn is its request\'s; mail queued mid-turn starts a new turn; a status ends it', () => {
+test('sends: a reply\'s turn is its request\'s; mail queued mid-turn ends it (no new turn); a status ends it', () => {
   const sent = feed([
     user(mail('msg_r', 'Designer', 'status', 'Re: Look?', { requestId: 'msg_q', botAnswer: { from: 'Designer' } })),
     bash('t1', 'orca orchestration send --to bot:Dev --type handoff --subject "A" --body x'), result('t1', 'messageId=msg_1'),
@@ -151,7 +151,7 @@ test('sends: a reply\'s turn is its request\'s; mail queued mid-turn starts a ne
     user(mail('msg_s', 'QA', 'status', 'FYI')),
     bash('t3', 'orca orchestration send --to bot:QA --type question --subject "C" --body x'), result('t3', 'messageId=msg_3'),
   ]);
-  assert.deepEqual(sent.map((c) => [c.in, c.ids[0]]), [['msg_q', 'msg_1'], ['msg_b', 'msg_2']]);
+  assert.deepEqual(sent.map((c) => [c.in, c.ids[0]]), [['msg_q', 'msg_1']], 'B ran after Other job was queued: tied to neither');
 });
 
 const report = (dispatch) => user(`──── From: RUN:RUN_1 (run:run_1) (status) ────\nSubject: worker_done\nDone.\n[Payload: {"taskId":"task_1","dispatchId":"${dispatch}"}]\n${RULE}`);

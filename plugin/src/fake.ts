@@ -62,7 +62,7 @@ export function fakeTeam(now = Date.now(), mail = 3): Team {
   })
   const kinds = ['handoff', 'question', 'status', 'reply'] as const
   return {
-    version: '0.28.0',
+    version: '0.28.1',
     at: now - 4_000,
     bots: [
       bot('demo Reviewer', 'demo', 'Waiting on demo Dev: fix the empty state', { lineKind: 'waiting', items: { open: 2, needsYou: 1 },

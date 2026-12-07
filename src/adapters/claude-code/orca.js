@@ -198,7 +198,7 @@ export function mailIn(text) {
 // `orca orchestration send --to bot:<name> --type handoff|question`, tied to the request whose message started the
 // turn it ran in (a handoff or question: its id; a reply: the request it answers). A worker's report (or question)
 // continues the turn that started or last instructed that worker. Any other prompt (the owner, Orca's own wake-ups,
-// a status) ends it, as does a prompt that carries two of these that disagree.
+// a status) ends it, as does a prompt that carries two of these that disagree, and so does any mail queued mid-turn.
 // `ids`: the messageId=msg_… lines the call printed (most calls cut them with `| tail -1`), exact; `sends`: each send
 // with a literal receiver and subject, for a match by receiver + subject + time when no id was printed.
 const SEND_SEG = /\borchestration\s+send\b([\s\S]*?)(?=\borchestration\s+send\b|$)/g;
@@ -268,7 +268,10 @@ export class BotMail {
     const a = rec?.attachment;
     if (a?.type !== 'queued_command') return;
     const p = a.prompt;
-    this.#add(typeof p === 'string' ? [p] : Array.isArray(p) ? p.filter((b) => b?.type === 'text').map((b) => b.text) : [], ts, true);
+    this.#add(typeof p === 'string' ? [p] : Array.isArray(p) ? p.filter((b) => b?.type === 'text').map((b) => b.text) : [], ts, false);
+    // mail queued mid-turn ends the turn: the earlier job's later sends would otherwise join the queued one
+    // (a missed link is safer than a false one)
+    this.turn = null;
   }
   onAssistant(rec, ts) {
     const c = rec?.message?.content;

@@ -66,7 +66,7 @@ export const circled = (n) => (n >= 1 && n <= 20 ? String.fromCodePoint(0x245f +
 /**
  * The picked work's connectors: each step's bars joined to the step before, an elbow from the earlier bar (where the
  * later one starts, or its end) across, down and across to the later bar's start. A bar's parent is the earlier
- * step's bar whose receiver sent it, else that step's first. Only the steps drawn as bars are joined.
+ * step's bar whose receiver sent it, else that step's first; one parent's bars in a step share one vertical trunk. Only the steps drawn as bars are joined.
  * @param {{ id, step: number, from, to, x0, x1, y }[]} bars y: the bar's middle
  * @returns {{ id, d: string }[]} id: the later bar's
  */
@@ -78,10 +78,16 @@ export function chainPaths(bars) {
   steps.forEach((n, i) => {
     if (!i) return;
     const prev = by.get(steps[i - 1]);
+    const kids = new Map(); // parent → its bars in this step: they share one trunk
     for (const b of by.get(n)) {
       const p = prev.find((q) => q.to === b.from) ?? prev[0];
-      const xs = Math.max(p.x0, Math.min(p.x1, b.x0)); const xm = (xs + b.x0) / 2;
-      out.push({ id: b.id, d: `M${xs} ${p.y}H${xm}V${b.y}H${b.x0}` });
+      if (!kids.has(p)) kids.set(p, []);
+      kids.get(p).push(b);
+    }
+    for (const [p, bs] of kids) {
+      const x0 = Math.min(...bs.map((b) => b.x0));
+      const xs = Math.max(p.x0, Math.min(p.x1, x0)); const xm = (xs + x0) / 2;
+      for (const b of bs) out.push({ id: b.id, d: `M${xs} ${p.y}H${xm}V${b.y}H${b.x0}` });
     }
   });
   return out;
