@@ -95,8 +95,9 @@ export function callGraph(sessions) {
   }
   // A newer request to the same bot about the same "[tag] #N" replaces the older ones ("new head …, test this one"),
   // and only it gets answered: its answer closes the older open ones too (`superseded`). Same sender, receiver and
-  // tag(s) and number only ("[ari] #149 …", "[ari] PR #149 …"); an untagged subject never matches.
-  const topic = (m) => /^((?:\[[^\]]*\]\s*)+)(?:\S+\s+)?(#\d+)(?!\d)/.exec(m.subject ?? '')?.slice(1).join('|').replace(/\s+/g, '');
+  // tag(s) and number only ("[ari] #149 …", "[ari] PR #149 …", "[ari] 리뷰: owner/repo#149"); an untagged subject
+  // never matches. The kind is not compared: an answered question closes an older handoff on the same key too.
+  const topic = (m) => /^((?:\[[^\]]*\]\s*)+)(?:\S+\s+)?(?:[\w.-]+\/[\w.-]+)?(#\d+)(?!\d)/.exec(m.subject ?? '')?.slice(1).join('|').replace(/\s+/g, '');
   const all = mail.filter((m) => (m.type === 'handoff' || m.type === 'question') && topic(m));
   for (const n of all.filter((m) => m.answer)) { // ponytail: O(n²) over tagged requests (a day's are a few hundred)
     for (const q of all) {

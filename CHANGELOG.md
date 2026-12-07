@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- A request that a newer one replaced no longer stays open for 24 h. When a bot sends a follow-up to the same bot about the same "[tag] #N" (or "[tag] PR #N"; for example "new head …, test this one") and the follow-up is answered, that answer also closes the older open requests from that sender to that bot with the same tag and number. In `GET /api/team` such a request has `closeBy: "superseded"`. A different number, a different tag, or a subject without a tag never matches, and an answer never closes a request sent after it. The receiver's bar ends, and the sender's "waiting on …" line goes away.
+- A request that a newer one replaced no longer stays open for 24 h. When a bot sends a follow-up to the same bot about the same "[tag] #N" (or "[tag] PR #N", or "[tag] 리뷰: owner/repo#N", so a re-sent review request counts; for example "new head …, test this one") and the follow-up is answered, that answer also closes the older open requests from that sender to that bot with the same tag and number. In `GET /api/team` such a request has `closeBy: "superseded"`. A different number, a different tag, or a subject without a tag never matches, and an answer never closes a request sent after it. A handoff and a question on the same key count as the same topic. The receiver's bar ends, and the sender's "waiting on …" line goes away.
 - A bot whose agent is not running no longer reads "Working: …" for a handoff it has not answered. Its line says "To answer: …" and is no longer lit as running, in the Team view too. Only a running agent's line says what it is doing.
 
 ## [0.26.0] - 2026-12-07

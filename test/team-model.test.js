@@ -98,6 +98,12 @@ test('closing (d): a newer request about the same "[tag] #N" closes the older op
   assert.equal(real('[agent-run-inspector] #149 Designer: 팀 보기 글자 막대·이전 시간', '[agent-run-inspector] #149 새 head 3151f45'), 'superseded');
   assert.equal(real('[th-news] PR #60 Designer: 수정', '[th-news] #60 새 head 1eefed1'), 'superseded', 'one word before #N');
   assert.equal(real('#149 Designer: a', '#149 new head'), undefined, 'untagged: never');
+  assert.equal(real('[ari] 리뷰: th-yong/ari#149', '[ari] 리뷰: th-yong/ari#149'), 'superseded', 'a re-sent review request on owner/repo#N');
+  assert.equal(real('[ari] #149 Designer: a', '[ari] 리뷰: th-yong/ari#149'), 'superseded', 'owner/repo#N is #N');
+  assert.equal(real('[ari] 리뷰: th-yong/ari#149', '[ari] 리뷰: th-yong/ari#150'), undefined, 'another PR');
+  const kinds = laneModel([bot('Reviewer', [msg('r', 'Designer', 'reply', 'yes', now - 60e3, { requestId: 'q2' })]),
+    bot('Designer', [msg('h1', 'Reviewer', 'handoff', '[x] #1 a', now - 20 * 60e3), msg('q2', 'Reviewer', 'question', '[x] #1 ready?', now - 10 * 60e3)])], now);
+  assert.equal(kinds.requests[0].closeBy, 'superseded', 'an answered question closes an older handoff too (kind not compared)');
   const later = laneModel([bot('Reviewer', [msg('r', 'Designer', 'reply', 'ok', now - 60e3, { requestId: 'h1' })]),
     bot('Designer', [msg('h1', 'Reviewer', 'handoff', '[x] #1 a', now - 20 * 60e3), msg('h2', 'Reviewer', 'handoff', '[x] #1 b', now - 10 * 60e3)])], now);
   assert.deepEqual(ids(later), [['h1', now - 60e3], ['h2', null]], 'an older answer never closes a newer request');
