@@ -60,6 +60,11 @@ export function placeCard({ bar, root, lanes, h, vh, vw = Infinity }) {
 // A bar whose label didn't fit (or lost to another) still says it: its <title> is the label, so hover shows it
 export const droppedTitle = (b, q, drop) => (!b.text || drop.has(`${b.id}:text`) ? q.label : null);
 
+/** The picked work's steps for the story: `bar`, its bar is in the window (a button that swaps the card); `on`, the card's. */
+export const storyRows = (w, requests, cardId) => w.steps.map((st) => ({ ...st, bar: requests.some((r) => r.id === st.id), on: st.id === cardId }));
+/** Where the card goes: a click or Enter picked its work, so it docks in the story; hover or focus floats it by its bar. */
+export const cardHome = (pinned, picked) => (pinned && picked ? 'story' : 'float');
+
 export function openBar(q, rows, live, tail) {
   if (!live) return { state: tail, tip: false };
   const busy = rows.find((r) => r.name === q.to)?.line?.kind === 'running';
@@ -101,7 +106,10 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
   const card = el('div', 'tl-card'); card.id = 'tl-card'; card.hidden = true;
   card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', S.team.card.label);
   const chips = el('div', 'tl-chips'); chips.setAttribute('role', 'toolbar'); chips.setAttribute('aria-label', S.team.works);
-  const story = el('div', 'tl-story'); story.setAttribute('aria-live', 'polite'); story.hidden = true;
+  // the story under the lanes: the picked work's steps, and beside them (under them when narrow) the clicked bar's card
+  const story = el('div', 'tl-story'); story.hidden = true;
+  const sMain = el('div', 'tl-s-main'); sMain.setAttribute('aria-live', 'polite');
+  const sWrap = el('div', 'tl-s-wrap'); sWrap.append(sMain); story.append(sWrap);
   root.append(chips, names, time, story, other, empty, card);
   // the pager sits in the flow's head, where a legend would be
   const pager = el('div', 'team-pager');
@@ -318,6 +326,11 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
       card.replaceChildren(...kids, foot);
     }
     card.hidden = false;
+    // picked by a click or Enter: the card sits in the story under the lanes, never over the picked bars
+    const docked = cardHome(pinned, picked != null) === 'story';
+    card.classList.toggle('docked', docked);
+    if (docked) { if (card.parentNode !== sWrap) sWrap.append(card); card.style.left = card.style.top = card.style.width = ''; return; }
+    if (card.parentNode !== root) root.append(card);
     // see placeCard; CSSOM only (the CSP)
     const r = g.querySelector('rect').getBoundingClientRect(); const box = root.getBoundingClientRect(); const lanes = time.getBoundingClientRect();
     const vw = document.documentElement.clientWidth;
@@ -330,11 +343,13 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     if (cardId !== id) { closeCard(); cardId = id; barOf(id)?.classList.add('hot'); barOf(id)?.setAttribute('aria-describedby', card.id); }
     pinned = pin || pinned;
     fillCard();
+    if (model) paintStory(); // the step in bold is the card's
   }
   function closeCard() {
     clearTimeout(openT); clearTimeout(closeT);
     if (cardId) { barOf(cardId)?.classList.remove('hot'); barOf(cardId)?.removeAttribute('aria-describedby'); }
     cardId = null; pinned = false; cardKey = ''; card.hidden = true; card.replaceChildren();
+    if (model) paintStory();
   }
   // the pointer left bar and card: close soon, unless pinned or its bar has focus (a tap focuses it)
   const soonClose = () => { clearTimeout(openT); if (!pinned && barOf(cardId) !== document.activeElement) { clearTimeout(closeT); closeT = setTimeout(closeCard, CLOSE_MS); } };
@@ -363,10 +378,10 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     const to = cardTab({ at: 'button', shift: e.shiftKey, pinned, hasNext: !!next });
     if (to) { e.preventDefault(); (to === 'bar' ? b : next).focus(); }
   });
-  root.addEventListener('keydown', (e) => { // Esc: the card closes and the pick clears, focus stays on its bar (or goes back to it from the card)
+  root.addEventListener('keydown', (e) => { // Esc: the card closes and the pick clears, focus stays on its bar (or goes back to it from the card or a step)
     if (e.key !== 'Escape' || (!cardId && picked == null)) return;
     e.preventDefault();
-    const g = barOf(cardId); const inCard = card.contains(document.activeElement);
+    const g = barOf(cardId); const inCard = card.contains(document.activeElement) || story.contains(document.activeElement); // the docked card, a step: both go
     closeCard(); pick(null); if (inCard) { returning = true; g?.focus(); returning = false; }
   });
   // ---- picking a work: no request, only the window's model drawn again ----
@@ -377,34 +392,38 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     const q = model?.requests.find((r) => r.id === id);
     if (!q) return;
     if (picked === q.work && cardId === id && pinned) { closeCard(); pick(null); return; }
-    openCard(id, true); pick(q.work);
+    const was = picked; picked = q.work; // first: the card docks in the story only with a work picked
+    openCard(id, true); if (was !== picked) repaint();
   }
   gBars.addEventListener('click', (e) => { const id = barAt(e.target); if (id && !moved) pickBar(id); });
-  time.addEventListener('click', (e) => { if (!barAt(e.target) && !moved) pick(null); }); // empty lane space
+  time.addEventListener('click', (e) => { if (!barAt(e.target) && !moved) { if (pinned) closeCard(); pick(null); } }); // empty lane space: the pick and its card
 
   const dur = (ms) => (ms < 60e3 ? '<1m' : ago(ms));
   let storyKey = '';
   function paintStory() {
     const w = picked != null ? model.works?.[picked] : null;
     story.hidden = !w;
-    if (!w) { if (storyKey) { storyKey = ''; story.replaceChildren(); } return; }
+    if (!w) { if (storyKey) { storyKey = ''; sMain.replaceChildren(); } return; }
     const { to, live } = model.window;
-    const key = JSON.stringify([w, live ? Math.floor(to / 60e3) : to]);
+    const key = JSON.stringify([w, live ? Math.floor(to / 60e3) : to, cardId]);
     if (key === storyKey) return;
     storyKey = key;
     const T = S.team.story;
     const name = (n) => model.rows.find((r) => r.name === n)?.label ?? n;
     const head = el('div', 'tl-s-head'); head.append(el('b', '', w.name), w.end == null ? T.open : T.done(dur(w.end - w.at)));
     const steps = el('ol', 'tl-s-steps'); steps.setAttribute('aria-label', T.label);
-    steps.append(...w.steps.map((st) => {
+    steps.append(...storyRows(w, model.requests, cardId).map((st) => {
       const li = el('li');
-      li.append(el('span', 'tl-s-n', circled(st.step)), el('span', 'num', clock(st.at)), ' · ', botDot(st.from), name(st.from), ' → ', botDot(st.to), name(st.to),
+      // a step with its bar in the window is a button: its card takes the place of the one shown, its line goes bold
+      const row = st.bar ? el('button', `tl-s-step${st.on ? ' on' : ''}`) : li;
+      if (st.bar) { row.type = 'button'; row.dataset.f = st.id; if (st.on) row.setAttribute('aria-current', 'step'); row.addEventListener('click', () => openCard(st.id, true)); li.append(row); }
+      row.append(el('span', 'tl-s-n', circled(st.step)), el('span', 'num', clock(st.at)), ' · ', botDot(st.from), name(st.from), ' → ', botDot(st.to), name(st.to),
         `: ${st.subject} · `, el('span', 'num', st.end == null ? dur(to - st.at) : dur(st.end - st.at)));
       return li;
     }));
     const kids = [head, steps];
     if (w.end != null && w.steps.some((st) => !st.expired)) kids.push(el('div', 'tl-s-end', T.back(name(w.from), clock(w.end))));
-    story.replaceChildren(...kids);
+    keepFocus(sMain, () => sMain.replaceChildren(...kids)); // a step just clicked keeps focus
   }
   // the works of the window as chips over the lanes, open ones first, on one row: the rest behind "+N"
   let allChips = false; let chipsKey = '';

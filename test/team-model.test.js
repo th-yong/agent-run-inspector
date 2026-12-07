@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { teamOf, botNow, laneModel, cardOf, readTeamView, saveTeamView, MAX_BARS, MAX_DOTS, REPORTS_MIN } from '../web/team-model.js';
-import { W_MS, PENDING_MS, callGraph } from '../web/bot-calls.js';
+import { W_MS, PENDING_MS, botHue, callGraph } from '../web/bot-calls.js';
 import { botLine } from '../web/bot-work.js';
 import { laneRows } from '../web/team-view.js';
 
@@ -201,4 +201,16 @@ test('card fields: an answer after a past window (`later`) is the card\'s reply;
   const m = laneModel([bot('Lead'), bot('Dev', [ask])], now, { from: t0 - 60e3, to: t0 + W_MS - 60e3 });
   assert.equal(m.requests[0].end, null);
   assert.deepEqual(m.requests[0].reply, { from: 'Dev', at: t0 + W_MS + 60e3, excerpt: 'Late.' });
+});
+
+test('a team\'s prefix: "Waiting on" names a bot of the same team short; colours go by the role; story steps drop [project] and Re:', () => {
+  const s = ['demo Lead', 'demo Designer', 'demo-arena QA'].map((n) => bot(n, [], { bot: `x-${n.split(' ')[0]}` }));
+  s[1].mail = [msg('q', 'demo Lead', 'question', 'Re: [demo] #12 Which width?', now - 5 * 60e3)];
+  s[2].mail = [msg('r', 'demo Lead', 'handoff', 'Smoke test', now - 4 * 60e3)];
+  const m = laneModel(s, now);
+  assert.equal(m.rows.find((r) => r.name === 'demo Lead').line.text, 'Waiting on demo-arena QA: Smoke test', 'another team: whole');
+  s[2].mail = [];
+  assert.equal(laneModel(s, now).rows.find((r) => r.name === 'demo Lead').line.text, 'Waiting on Designer: [demo] #12 Which width?', 'its own team: short');
+  assert.equal(m.works[m.requests.find((q) => q.id === 'q').work].steps[0].subject, '#12 Which width?', '#N stays');
+  assert.deepEqual(['demo Designer', 'demo Dev', 'demo Reviewer'].map(botHue), ['Designer', 'Dev', 'Reviewer'].map(botHue));
 });

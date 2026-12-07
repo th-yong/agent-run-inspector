@@ -26,10 +26,10 @@ const roleOrder = (name) => { const i = ORDER.indexOf(name.toLowerCase().split(/
 const keyOf = (m) => m.id ?? `${m.from}\u0000${m.to}\u0000${m.at}`;
 /** Line 2 of a bot's Work card and of its Team row (one function, so the two read the same): its agent at work
  *  first (`past`: its turn ended, so an agent still marked running is stale), else botState. */
-export function botNow(s, mail, now = Date.now(), past = false) {
+export function botNow(s, mail, now = Date.now(), past = false, nameOf) {
   const n = past || s.waiting ? null : nowOf(s.agents ?? []);
   if (n) return { kind: 'running', text: `${n.agent.depth > 0 ? `${n.agent.name} · ` : ''}${n.tool ?? S.home.thinking}${n.since ? ` · ${fmtDuration(now - n.since)}` : ''}` };
-  return s.bot ? botState(s.botName ?? s.bot, mail, s.items, now) : null;
+  return s.bot ? botState(s.botName ?? s.bot, mail, s.items, now, nameOf) : null;
 }
 
 /**
@@ -108,14 +108,14 @@ export function laneModel(sessions, now = Date.now(), { from: f, to: t } = {}) {
     const steps = w.steps.map(({ m, step }) => {
       const answered = m.answer && m.answer.at <= to ? m.answer : null;
       const end = answered ? answered.at : m.at + PENDING_MS < to ? m.at + PENDING_MS : null;
-      return { id: keyOf(m), step, from: m.from, to: m.to, kind: m.type, at: m.at, subject: shortSubject(m.subject ?? ''), end, ...(end != null && !answered ? { expired: true } : {}) };
+      return { id: keyOf(m), step, from: m.from, to: m.to, kind: m.type, at: m.at, subject: workName(shortSubject(m.subject ?? '')), end, ...(end != null && !answered ? { expired: true } : {}) };
     });
     const done = steps.every((x) => x.end != null);
     works[w.id] = { id: w.id, name: w.name, from: steps[0].from, at: steps[0].at, end: done ? Math.max(...steps.map((x) => x.end)) : null, steps };
   }
   return {
     window: { from, to, live },
-    rows: rows.map((r) => ({ ...r, line: botNow(r.session, mail, to, !live || r.session.status !== 'running'),
+    rows: rows.map((r) => ({ ...r, line: botNow(r.session, mail, to, !live || r.session.status !== 'running', (n) => { const b = rows.find((x) => x.name === n); return b && b.team === r.team ? b.label : n; }),
       reports: (got.get(r.name) ?? 0) >= REPORTS_MIN ? got.get(r.name) : 0 })),
     requests, dots, external: [...external].sort(compare), works,
   };

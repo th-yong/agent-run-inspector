@@ -912,6 +912,15 @@ body.mini { height: auto; background: var(--bg); }
 .tl-s-steps .bot-dot { width: 8px; height: 8px; margin: 0 4px 0 2px; }
 .tl-s-n { color: var(--text); margin-right: 6px; }
 .tl-s-end { margin-top: 6px; color: var(--text); }
+.tl-story { container-type: inline-size; }
+.tl-s-wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 16px; align-items: start; }
+@container (max-width: 760px) { .tl-s-wrap { grid-template-columns: minmax(0, 1fr); } }
+.tl-card.docked { position: static; width: 320px; max-width: 100%; box-shadow: none; }
+@container (max-width: 760px) { .tl-card.docked { width: auto; } }
+.tl-s-step { all: unset; box-sizing: border-box; display: block; width: 100%; cursor: pointer; border-radius: 4px; padding: 1px 2px; }
+.tl-s-step:hover { color: var(--text); }
+.tl-s-step.on { color: var(--text); font-weight: 600; }
+.tl-s-step:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
 .team-other { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; color: var(--team-muted); }
 .team-external { border: 1px dashed var(--line); padding: 3px 7px; border-radius: 99px; }
 .team-empty { grid-column: 1 / -1; height: 180px; display: grid; place-items: center; color: var(--muted); font-size: 13px; text-align: center; }

@@ -30,7 +30,7 @@ const since = (t) => `${new Date(t).toLocaleDateString('en-US', { month: 'short'
 const NAMED = ['lead', 'planner', 'dev', 'reviewer', 'qa', 'designer'];
 /** 0-5: the palette slot of a bot (stable: the same name always gets the same colour). */
 export function botHue(name = '') {
-  const i = NAMED.indexOf(name.toLowerCase());
+  const i = NAMED.indexOf(name.toLowerCase().split(/\s+/).at(-1)); // "demo Designer" is a Designer: the team's name first doesn't count
   if (i >= 0) return i;
   let h = 0;
   for (const c of name) h = (h * 31 + c.codePointAt(0)) >>> 0;
