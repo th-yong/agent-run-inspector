@@ -5,9 +5,11 @@
 // Launched with --background (at login), it starts with only the menu bar item. A click on the item
 // opens a panel with the mini view (?view=mini: running sessions and their agents); a right click shows
 // a text menu (running runs, Open, Check for Updates, Quit). The window opens from either, or from the Dock.
-// Updates: the latest GitHub release is checked every hour; "Update" runs "ari service update <version>"
-// (src/update.js) in a login shell: it installs that exact version, restarts the service, goes back on failure,
-// and reopens the app on the screen it showed (relaunch.json) with a notice.
+// Updates: the latest GitHub release is checked every hour against the running service's version (GET /api/meta),
+// not this shell's own; "Update" runs "ari service update <version> --from <service version>" (src/update.js) in a
+// login shell: it installs that exact version, restarts the service, goes back to the service's version on failure,
+// and reopens the app on the screen it showed (relaunch.json) with a notice. A shell on another version than an
+// up-to-date service (npm updated without "ari service install") offers "Rebuild App": "ari service install --no-open".
 // The panel is non-activating: showing it must not activate the app, because activation brings the
 // app's window in front of the user's other apps. It closes when it loses key (a click elsewhere).
 // Runs in the JXA engine, not Node (ObjC bridge: $.NSWindow, ...).
@@ -90,19 +92,23 @@ function startUrl(r) {
   return `${base().slice(0, -1)}${head}${head.includes('?') ? '&' : '?'}${q}${hash}`;
 }
 
-// GET /api/meta (signed in): the service answers with its version once it is up. Blocks up to 2 s.
-function serviceUp() {
+// GET /api/meta (signed in): the running service's version once it is up, else null. Blocks up to 2 s.
+function serviceVersion() {
+  if (!svc) svc = readService();
+  if (!svc) return null;
   const req = $.NSMutableURLRequest.requestWithURL($.NSURL.URLWithString(`${base()}api/meta`));
   req.setValueForHTTPHeaderField(`ari_${svc.port}=${svc.token}`, 'Cookie');
   req.timeoutInterval = 2;
   const data = $.NSURLConnection.sendSynchronousRequestReturningResponseError(req, Ref(), Ref());
-  if (!data || data.isNil()) return false;
+  if (!data || data.isNil()) return null;
   try {
-    return typeof JSON.parse(ObjC.unwrap($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding))).version === 'string';
+    const v = JSON.parse(ObjC.unwrap($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding))).version;
+    return typeof v === 'string' ? v : null;
   } catch (e) {
-    return false;
+    return null;
   }
 }
+const serviceUp = () => serviceVersion() !== null;
 
 // Loads the pages once the service answers (right after an update or a login it may still be starting: a page
 // requested then stays blank). Tries every second for a minute.
@@ -189,8 +195,9 @@ function fetchSessions() {
 
 // ---- updates: GitHub releases; "Update" runs npm and "ari service install", then reopens the app ----
 const plistValue = (k) => ObjC.unwrap($.NSBundle.mainBundle.objectForInfoDictionaryKey(k)) || '';
-const current = () => plistValue('CFBundleShortVersionString');
+const current = () => plistValue('CFBundleShortVersionString'); // this app shell's version, set by "ari service install"
 
+// <pure> plain JS, no ObjC: test/app-update.test.js runs this block in Node
 function isNewer(a, b) {
   const re = /^(\d+)\.(\d+)\.(\d+)$/;
   const x = re.exec(a || '');
@@ -199,6 +206,37 @@ function isNewer(a, b) {
   for (let i = 1; i <= 3; i++) if (+x[i] !== +y[i]) return +x[i] > +y[i];
   return false;
 }
+
+/**
+ * What to offer, from the app shell's version, the running service's (null: not answering) and the latest release.
+ * The service is what runs: an update is offered only when the release is newer than it, and goes back to it on
+ * failure (`from`). A shell that differs from the service (npm updated without "ari service install") gets a rebuild.
+ * With the service not answering there is no version to go back to: a newer release is reported, not installed.
+ */
+function updatePlan(app, service, latest) {
+  const split = Boolean(service) && service !== app;
+  const versions = split ? `App ${app} · Service ${service}` : service || app;
+  if (!service) return { action: isNewer(latest, app) ? 'no-service' : 'none', to: latest, versions };
+  if (isNewer(latest, service)) return { action: 'update', to: latest, from: service, versions };
+  return { action: split ? 'rebuild' : 'none', service, versions, known: Boolean(latest) }; // known: GitHub answered
+}
+
+/** The alert for a plan: [title, text, buttons]; null when there is nothing to offer. */
+function dialog(p) {
+  if (p.action === 'update') return [`Agent Run Inspector ${p.to} is available`, `You have ${p.versions}. Update now? It takes about a minute; the app reopens when it is done.`, ['Update', 'Later']];
+  if (p.action === 'rebuild') {
+    const state = p.known ? 'The service is already up to date; only the app needs rebuilding.' : 'The app and the service are on different versions; rebuilding puts the app on the service\'s.';
+    return [`Rebuild the app for Service ${p.service}?`, `${p.versions}. ${state} It takes a few seconds; the app reopens.`, ['Rebuild App', 'Later']];
+  }
+  if (p.action === 'no-service') return ['Can\'t update right now', `Agent Run Inspector ${p.to} is out, but the inspector service isn't answering. Start it again, then check for updates. Its log: ~/Library/Logs/agent-run-inspector.log`, ['OK']];
+  return null;
+}
+
+/** The menu bar item's right-click entry for a plan. */
+const menuTitle = (p) => (p.action === 'update' ? `Update to ${p.to}…` : p.action === 'rebuild' ? `Rebuild App for Service ${p.service}…` : 'Check for Updates…');
+// </pure>
+let serviceSeen = null; // the service's version at the last check (hourly, or a click): the menu reads it, never asks
+const plan = (v) => updatePlan(current(), (serviceSeen = serviceVersion()), v);
 
 /** The latest release's version, or null (offline, rate limit). Blocks up to 4 s. */
 function fetchLatest() {
@@ -244,8 +282,8 @@ function alert(title, text, buttons) {
 
 const sh = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
 
-function startUpdate(v) {
-  if (!/^\d+\.\d+\.\d+$/.test(v || '')) return;
+function startUpdate(v, from) {
+  if (!/^\d+\.\d+\.\d+$/.test(v || '') || !/^\d+\.\d+\.\d+$/.test(from || '')) return;
   // the screen to come back to: this page's path, query and hash (the updater keeps only those)
   const shown = web && web.URL && !web.URL.isNil() ? ObjC.unwrap(web.URL.absoluteString).replace(/^https?:\/\/[^/]+/, '') : '';
   // only when the updater itself cannot run; it reports its own failures after reopening the app
@@ -254,7 +292,7 @@ function startUpdate(v) {
     `export PATH=${sh(plistValue('ARINodeBin'))}:"$PATH"`,
     `LOG=${UPDATE_LOG.replace('~', '"$HOME"')}`,
     ': > "$LOG"',
-    `ari service update ${v} --from ${sh(current())}${shown ? ` --url ${sh(shown)}` : ''} >> "$LOG" 2>&1 || [ $? = 3 ] || /usr/bin/osascript -e ${sh(failed)}`, // 3: failed, rolled back, reported
+    `ari service update ${v} --from ${sh(from)}${shown ? ` --url ${sh(shown)}` : ''} >> "$LOG" 2>&1 || [ $? = 3 ] || /usr/bin/osascript -e ${sh(failed)}`, // 3: failed, rolled back, reported
   ].join('\n');
   const task = $.NSTask.alloc.init;
   task.launchPath = '/bin/zsh';
@@ -264,19 +302,41 @@ function startUpdate(v) {
   item.button.title = ' ↻';
 }
 
-function offerUpdate(v) {
-  if (alert(`Agent Run Inspector ${v} is available`, `You have ${current()}. Update now? It takes about a minute; the app reopens when it is done.`, ['Update', 'Later']) === 0) startUpdate(v);
+// The shell only: "ari service install" rebuilds this app on the installed service's version, then it reopens.
+function startRebuild() {
+  const app = ObjC.unwrap($.NSBundle.mainBundle.bundlePath);
+  const failed = `display alert "Agent Run Inspector could not rebuild the app" message "Run this in Terminal: ari service install. Details: ${UPDATE_LOG}"`;
+  const script = [
+    `export PATH=${sh(plistValue('ARINodeBin'))}:"$PATH"`,
+    `LOG=${UPDATE_LOG.replace('~', '"$HOME"')}`,
+    ': > "$LOG"',
+    `{ ari service install --no-open && /usr/bin/open ${sh(app)}; } >> "$LOG" 2>&1 || /usr/bin/osascript -e ${sh(failed)}`,
+  ].join('\n');
+  const task = $.NSTask.alloc.init;
+  task.launchPath = '/bin/zsh';
+  task.arguments = $(['-lc', script]);
+  task.launch; // keeps running when "ari service install" stops this app
+  updatingSince = Date.now();
+  item.button.title = ' ↻';
+}
+
+function offer(p) {
+  const d = dialog(p);
+  if (!d || alert(...d) !== 0) return;
+  if (p.action === 'update') startUpdate(p.to, p.from);
+  if (p.action === 'rebuild') startRebuild();
 }
 
 function checkForUpdates(manual) {
   const v = fetchLatest();
-  const ready = !isNewer(v, current()) || onNpm(v); // offer a newer version only once npm has it
+  const p = plan(v);
+  const ready = p.action !== 'update' || onNpm(v); // offer a newer version only once npm has it
   if (v && ready) latest = v;
   if (!manual) return;
-  if (!v) return alert('Could not check for updates', 'GitHub did not answer. Check the connection and try again.', ['OK']);
+  if (!v && p.action !== 'rebuild') return alert('Could not check for updates', 'GitHub did not answer. Check the connection and try again.', ['OK']);
   if (!ready) return alert(`Agent Run Inspector ${v} is almost ready`, 'It was just released and npm is still publishing it. Try again in a few minutes.', ['OK']);
-  if (isNewer(v, current())) return offerUpdate(v);
-  return alert('Agent Run Inspector is up to date', `Version ${current()} is the latest.`, ['OK']);
+  if (p.action !== 'none') return offer(p);
+  return alert('Agent Run Inspector is up to date', `Version ${p.versions} is the latest.`, ['OK']);
 }
 
 function menuItem(title, action, extra) {
@@ -304,7 +364,8 @@ function refresh() {
   }
   menu.addItem($.NSMenuItem.separatorItem);
   menu.addItem(menuItem('Open Agent Run Inspector', 'openApp:'));
-  menu.addItem(menuItem(isNewer(latest, current()) ? `Update to ${latest}…` : 'Check for Updates…', 'checkUpdates:'));
+  const p = updatePlan(current(), serviceSeen, latest); // no /api/meta request per redraw: the last check's version
+  menu.addItem(menuItem(menuTitle(p), 'checkUpdates:'));
   menu.addItem(menuItem('Quit', 'quitApp:'));
   rightMenu = menu;
 }
@@ -321,7 +382,7 @@ ObjC.registerSubclass({
     },
     'signInAgain:': { types: ['void', ['id']], implementation: () => { waiting = false; signIn(pendingRelaunch); } },
     'reloadWeb:': { types: ['void', ['id']], implementation: () => reloadIfBlank() },
-    'checkUpdates:': { types: ['void', ['id']], implementation: () => (isNewer(latest, current()) ? offerUpdate(latest) : checkForUpdates(true)) },
+    'checkUpdates:': { types: ['void', ['id']], implementation: () => { const p = plan(latest); return p.action !== 'none' ? offer(p) : checkForUpdates(true); } },
     'openRun:': { types: ['void', ['id']], implementation: (sender) => showWindow(ObjC.unwrap(sender.representedObject)) },
     'openApp:': { types: ['void', ['id']], implementation: () => showWindow(null) },
     'quitApp:': { types: ['void', ['id']], implementation: () => $.NSApplication.sharedApplication.terminate(null) },
