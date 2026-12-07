@@ -47,3 +47,26 @@ test('waits: one per asker, receivers merged in order, a hairline per open reque
   const w = waitLayout([q('a', 'Dev', 10, null), q('b', 'QA', 5, null), q('c', 'Dev', 3, null), q('d', 'QA', 30, 20)], o);
   assert.deepEqual(w, [{ row: 'Lead', names: ['Dev', 'QA'], lines: [{ id: 'a', x0: 500 }, { id: 'b', x0: 550 }, { id: 'c', x0: 570 }] }]);
 });
+
+test('labels never cross: open work and "waiting on" always win, closed labels keep a gap', async () => {
+  const { clearLabels } = await import('../web/lane-layout.js');
+  const box = (x0, x1, win = false, y0 = 0) => ({ x0, x1, y0, y1: y0 + 15, win });
+  // the Designer row: the open label moved left of its bar lands on the previous bar's "↩ Planner"
+  assert.deepEqual(clearLabels([box(300, 358), box(250, 400, true)]), [false, true]);
+  // the Reviewer row: "↩ Dev" under "waiting on QA"; the QA row: "Lead: Sm…" up against the open label
+  assert.deepEqual(clearLabels([box(500, 530), box(520, 600, true, 5), box(100, 160), box(162, 300, true)]), [false, true, false, true]);
+  // two closed labels 2 px apart: the first one given stays; another row (no vertical overlap) never collides
+  assert.deepEqual(clearLabels([box(0, 50), box(52, 90), box(52, 90, false, 20)]), [true, false, true]);
+  // made-up crowds: whatever is kept, no two kept boxes cross or come within the gap unless both win
+  let r = 7; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
+  for (let n = 0; n < 200; n++) {
+    const bs = Array.from({ length: 12 }, () => { const x0 = rnd() * 700; return box(x0, x0 + 20 + rnd() * 120, rnd() < 0.3, Math.floor(rnd() * 3) * 19); });
+    const keep = clearLabels(bs);
+    bs.forEach((b, i) => { if (b.win) assert.ok(keep[i], 'open work and waiting are always drawn'); });
+    const k = bs.filter((_, i) => keep[i]);
+    for (const a of k) for (const b of k) {
+      if (a === b || (a.win && b.win)) continue;
+      assert.ok(!(a.x0 < b.x1 + 4 && b.x0 < a.x1 + 4 && a.y0 < b.y1 && b.y0 < a.y1), 'two kept labels cross');
+    }
+  }
+});

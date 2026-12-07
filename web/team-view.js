@@ -9,7 +9,7 @@
 import { S } from './strings.js';
 import { laneModel } from './team-model.js';
 import { ago, botDot, botColor, W_MS } from './bot-calls.js';
-import { barLayout, fitText, laneRows as rowsOf, timeX, waitLayout } from './lane-layout.js';
+import { barLayout, clearLabels, fitText, laneRows as rowsOf, timeX, waitLayout } from './lane-layout.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const el = (tag, cls, text) => { const n = document.createElement(tag); n.className = cls; if (text !== undefined) n.textContent = text; return n; };
@@ -46,7 +46,8 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
   const label = el('span', 'tl-window num');
   const toNow = el('button', 'tl-now', S.team.toNow); toNow.type = 'button';
   const later = el('button', 'tl-page', '›'); later.type = 'button'; later.setAttribute('aria-label', S.team.later);
-  pager.append(earlier, label, toNow, later);
+  const retry = el('button', 'tl-now tl-retry', S.team.retry); retry.type = 'button'; retry.hidden = true;
+  pager.append(earlier, label, retry, toNow, later);
 
   let live = null; let model = null; // live: the newest poll's model; model: the one drawn (live, or a past window's)
   let ys = []; let height = 0; let shown = false;
@@ -143,47 +144,72 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
       at(dot, `d:${d.id}:t`, 'title', {}, d.title);
     }
     const byId = new Map(model.requests.map((q) => [q.id, q]));
+    // an open bar says its age while live; a past hour is frozen, so it says it was still open at the hour's end
+    const openTail = (q) => (live ? ago(Math.max(0, to - q.at)) : S.team.openAt(clock(to)));
     const shownReqs = model.requests.filter((q) => q.end == null || q.end >= from)
-      .map((q) => (q.end == null ? { ...q, label: `${q.label} · ${ago(Math.max(0, to - q.at))}` } : q));
-    const bars = barLayout(shownReqs, { x: X, left: L, right: R, cw: CW });
+      .map((q) => (q.end == null ? { ...q, label: `${q.label} · ${openTail(q)}` } : q));
+    const bars = barLayout(shownReqs, { x: X, left: L, right: R, cw: CW })
+      .filter((b) => y.has(byId.get(b.id).to) && y.has(byId.get(b.id).from));
+    // Every label's box first: open work and "waiting on …" always win; a closed bar's text or "↩ X" that would cross
+    // one (or sit within a few px of another closed label) is not drawn, its title still says it. Widths are estimated.
+    const boxes = []; const box = (x0, x1, y0, y1, win, what) => boxes.push({ x0, x1, y0, y1, win, what });
     // an open bar on a row's lower lane ends at now, where "waiting on …" sits: that text goes under its line instead
     const low = new Set(bars.filter((b) => b.open && b.lane === 1).map((b) => b.row));
+    const waits = [];
     for (const wt of waitLayout(model.requests, { x: X, left: L })) {
       if (!y.has(wt.row)) continue;
       const yw = y.get(wt.row) + ROW / 2 - 9;
-      for (const l of wt.lines) at(gWait, `w:${l.id}`, 'line', { x1: l.x0, x2: R, y1: yw, y2: yw, class: 'tl-wait', 'data-l': l.id });
       const text = fitText(S.team.waitingOn(wt.names.map((n) => labelOf.get(n) ?? n).join(', ')), Math.max(R - Math.min(...wt.lines.map((l) => l.x0)) - 6, 150), CW);
-      if (text) at(gWait, `wt:${wt.row}`, 'text', { x: R - 4, y: low.has(wt.row) ? yw + 11 : yw - 4, class: 'tl-wt', 'text-anchor': 'end' }, text);
+      const yt = low.has(wt.row) ? yw + 11 : yw - 4;
+      if (text) box(R - 4 - text.length * CW, R - 4, yt - 9, yt + 3, true);
+      waits.push({ wt, yw, yt, text });
+    }
+    const geo = bars.map((b) => {
+      const q = byId.get(b.id);
+      const top = y.get(q.to) - BAR - LANE_GAP / 2 + b.lane * (BAR + LANE_GAP);
+      if (b.open) box(b.x0, b.x1, top, top + BAR, true); // open work wins over closed labels near it
+      const w = b.text.length * CW;
+      if (b.text) box(b.place === 'left' ? b.x0 - 5 - w : b.x0 + 14, b.place === 'left' ? b.x0 - 5 : b.x0 + 14 + w, top, top + BAR, b.open, { b, k: 'text' });
+      return top;
+    });
+    // closed bars' own text before any "↩ X": the subject says more than who it went back to
+    bars.forEach((b, i) => { if (b.back) box(b.x1 + 4, b.x1 + 4 + b.back.length * CW, geo[i], geo[i] + BAR, false, { b, k: 'back' }); });
+    const drop = new Set();
+    clearLabels(boxes).forEach((k, i) => { if (!k && boxes[i].what) drop.add(`${boxes[i].what.b.id}:${boxes[i].what.k}`); });
+    for (const { wt, yw, yt, text } of waits) {
+      for (const l of wt.lines) at(gWait, `w:${l.id}`, 'line', { x1: l.x0, x2: R, y1: yw, y2: yw, class: 'tl-wait', 'data-l': l.id });
+      if (text) at(gWait, `wt:${wt.row}`, 'text', { x: R - 4, y: yt, class: 'tl-wt', 'text-anchor': 'end' }, text);
     }
     const tips = new Set();
-    for (const b of bars) {
+    bars.forEach((b, i) => {
       const q = byId.get(b.id);
-      if (!y.has(q.to) || !y.has(q.from)) continue;
-      const top = y.get(q.to) - BAR - LANE_GAP / 2 + b.lane * (BAR + LANE_GAP); const mid = top + BAR / 2; const k = `b:${q.id}`;
+      const top = geo[i]; const mid = top + BAR / 2; const k = `b:${q.id}`;
       const g = at(gBars, k, 'g', { class: `tl-bar k-${q.kind}${b.open ? ' open' : ''}`, 'data-l': q.id });
-      at(g, `${k}:t`, 'title', {}, S.team.barTitle(q.from, q.to, q.subject, b.open ? ago(Math.max(0, to - q.at)) : null, q.expired));
+      at(g, `${k}:t`, 'title', {}, S.team.barTitle(q.from, q.to, q.subject, b.open ? (live ? S.team.working(openTail(q)) : openTail(q)) : null, q.expired));
       const rect = at(g, `${k}:r`, 'rect', { x: b.x0, y: top, width: b.x1 - b.x0, height: BAR, rx: 4 });
       // CSSOM, not a style attribute: the app's CSP (default-src 'self') drops inline style attributes
       const fill = b.open ? `color-mix(in srgb, ${botColor(q.to)} 30%, transparent)` : '';
       if (rect.style.fill !== fill) { rect.style.fill = fill; rect.style.stroke = b.open ? botColor(q.to) : ''; }
       const dot = at(g, `${k}:d`, 'circle', { cx: b.x0 + 7, cy: mid, r: 3 });
       if (!dot.style.fill) dot.style.fill = botColor(q.from);
-      if (b.text) at(g, `${k}:l`, 'text', b.place === 'left' ? { x: b.x0 - 5, y: mid + 4, 'text-anchor': 'end', class: 'tl-bt on halo' }
+      if (b.text && !drop.has(`${b.id}:text`)) at(g, `${k}:l`, 'text', b.place === 'left' ? { x: b.x0 - 5, y: mid + 4, 'text-anchor': 'end', class: 'tl-bt on halo' }
         : { x: b.x0 + 14, y: mid + 4, class: `tl-bt${b.open ? ' on' : ''}` }, b.text);
-      if (b.back) at(g, `${k}:b`, 'text', { x: b.x1 + 4, y: mid + 4, class: 'tl-bt' }, b.back);
+      if (b.back && !drop.has(`${b.id}:back`)) at(g, `${k}:b`, 'text', { x: b.x1 + 4, y: mid + 4, class: 'tl-bt' }, b.back);
       if (b.open && !rm) { // the tip at now: a few pulses when the request first shows, then still
         tips.add(q.id);
         if (!pulses.has(q.id)) { const p = el('span', 'tl-cap'); p.style.background = botColor(q.to); pulses.set(q.id, p); glow.append(p); }
         const p = pulses.get(q.id); p.style.left = `${R - 3}px`; p.style.top = `${top}px`;
       }
-    }
+    });
     for (const [k, n] of kept) if (!used.has(k)) { n.remove(); kept.delete(k); }
     for (const [id, p] of pulses) if (!tips.has(id)) { p.remove(); pulses.delete(id); }
   }
 
   function paintPager() {
     const isLive = !past;
-    label.textContent = isLive ? S.team.live(Math.round(W_MS / 60e3)) : S.team.past(clock(past.from), clock(past.to));
+    const failed = !isLive && model?.failed && model.window.to === past.to; // a failed hour says so here, not like an empty one
+    label.textContent = isLive ? S.team.live(Math.round(W_MS / 60e3)) : (failed ? S.team.pastFailedWin : S.team.past)(clock(past.from), clock(past.to));
+    retry.hidden = !failed;
     toNow.hidden = isLive; later.disabled = isLive;
     earlier.disabled = !fetchWindow || (first != null && (past?.from ?? Date.now() - W_MS) <= first);
     root.classList.toggle('past', !isLive);
@@ -210,7 +236,10 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
   async function go(d) {
     if (d > 0 && earlier.disabled) return;
     const base = past?.to ?? Date.now();
-    const to = d === 0 ? Infinity : base - d * W_MS;
+    return open(d === 0 ? Infinity : base - d * W_MS);
+  }
+  /** The window ending at `to` (now or later: live). */
+  async function open(to) {
     dropTime();
     if (to >= Date.now() - 1000) { past = null; paintPager(); paint(); run(); return; }
     // ponytail: a past window is fetched again each time it is landed on; no cache, as the spec asks
@@ -231,6 +260,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
   earlier.addEventListener('click', () => void go(1));
   later.addEventListener('click', () => void go(-1));
   toNow.addEventListener('click', () => void go(0));
+  retry.addEventListener('click', () => { if (past) void open(past.to); });
   // drag the lanes right for earlier time, left for later: they follow at half speed, a sixth of the width turns the page
   let drag = null;
   time.addEventListener('pointerdown', (e) => {

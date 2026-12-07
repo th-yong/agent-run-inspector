@@ -66,3 +66,18 @@ export function waitLayout(requests, { x, left }) {
   }
   return [...rows.values()];
 }
+
+/**
+ * Labels that would cross one another. Boxes marked `win` (open work, "waiting on …") are always kept; every other box
+ * is kept, in the order given, only when it stays `gap` px clear of all the boxes kept so far. Dropped text still lives
+ * in its bar's title.
+ * @param {{ x0, x1, y0, y1, win?: boolean }[]} boxes
+ * @returns {boolean[]} keep, one per box
+ */
+export function clearLabels(boxes, gap = 4) {
+  const hit = (a, b) => a.x0 < b.x1 + gap && b.x0 < a.x1 + gap && a.y0 < b.y1 && b.y0 < a.y1;
+  const keep = boxes.map((b) => Boolean(b.win));
+  const kept = boxes.filter((b) => b.win);
+  boxes.forEach((b, i) => { if (!b.win && !kept.some((k) => hit(b, k))) { keep[i] = true; kept.push(b); } });
+  return keep;
+}
