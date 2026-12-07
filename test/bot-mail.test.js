@@ -12,7 +12,7 @@ const msg = ({ from = 'ORCA_SESSION_ID:AAAA (orca_session_id:aaaa)', kind = 'han
 
 test('a header with a bot request payload is one message: sender, kind, subject, its own id', () => {
   const t = msg({ payload: { botRequest: { from: 'Lead', kind: 'handoff: the job is yours now', answer: 'orca orchestration reply --id msg_0a1' } } });
-  assert.deepEqual(mailIn(t), [{ from: 'Lead', type: 'handoff', subject: 'Spec ready', id: 'msg_0a1' }]);
+  assert.deepEqual(mailIn(t), [{ from: 'Lead', type: 'handoff', subject: 'Spec ready', id: 'msg_0a1', body: 'Body line one.' }]);
   const q = msg({ kind: 'question', subject: 'Which port?', id: 'msg_0a2', payload: { botRequest: { from: 'Dev', kind: 'question: answer it' } } });
   assert.equal(mailIn(q)[0].type, 'question');
   const s = msg({ kind: 'status', id: 'msg_0a3', payload: { botRequest: { from: 'QA', kind: 'status: for your information' } } });
@@ -21,7 +21,19 @@ test('a header with a bot request payload is one message: sender, kind, subject,
 
 test('a reply (status header, botAnswer) is kind reply and names the request it answers', () => {
   const t = msg({ kind: 'status', subject: 'Re: Spec ready', id: 'msg_0b9', payload: { requestId: 'msg_0a1', botAnswer: { from: 'Dev', answers: 'your handoff' } } });
-  assert.deepEqual(mailIn(t), [{ from: 'Dev', type: 'reply', subject: 'Re: Spec ready', id: 'msg_0b9', requestId: 'msg_0a1' }]);
+  assert.deepEqual(mailIn(t), [{ from: 'Dev', type: 'reply', subject: 'Re: Spec ready', id: 'msg_0b9', requestId: 'msg_0a1', body: 'Body line one.' }]);
+});
+
+test('body: the text between Subject and the payload, spaces collapsed, cut at 200; none on a plain status', () => {
+  const long = msg({ payload: { botRequest: { from: 'Lead' } } }).replace('Body line one.', `First line.\n\n  ${'word '.repeat(60)}`);
+  const [m] = mailIn(long);
+  assert.equal(m.body.length, 200);
+  assert.ok(m.body.startsWith('First line. word word') && m.body.endsWith('…'));
+  assert.ok(!m.body.includes('Payload') && !m.body.includes('Reply'));
+  const st = msg({ kind: 'status', subject: 'FYI', payload: { botRequest: { from: 'QA' } } });
+  assert.equal(mailIn(st)[0].body, undefined);
+  const re = msg({ kind: 'status', subject: 'Re: Spec ready', payload: { botRequest: { from: 'QA' } } });
+  assert.equal(mailIn(re)[0].body, 'Body line one.'); // a status "Re: …" can close a request: the card shows it
 });
 
 test("Orca's own mail (From: ORCA:ITEMS) and a message with no bot payload are not bot mail", () => {
@@ -66,6 +78,14 @@ test('redaction hides a message subject, keeps who sent it and its kind', () => 
   assert.notEqual(live.sessions[0].mail[0].subject, 'secret plan');
   const one = r.apply('session', { summary: { id: 'a' }, spans: [], markers: [], mail });
   assert.notEqual(one.mail[0].subject, 'secret plan');
+  // the Team card's text: a body, an answer's body (Home's) and a later one's (a past window's) never leave
+  const carded = [{ ...mail[0], body: 'secret body', answer: { from: 'Dev', at: 2, body: 'secret answer' }, later: { from: 'Dev', at: 3, body: 'secret later' } }];
+  for (const mode of ['basic', 'strict']) {
+    const out = createRedactor({ mode }).apply('live', { sessions: [{ id: 'a', mail: carded }] }).sessions[0].mail[0];
+    assert.doesNotMatch(JSON.stringify(out), /secret/, mode);
+    assert.deepEqual([out.answer, out.later], [{ from: 'Dev', at: 2 }, { from: 'Dev', at: 3 }], mode);
+  }
+  assert.equal(createRedactor({ mode: 'off' }).apply('live', { sessions: [{ id: 'a', mail: carded }] }).sessions[0].mail[0].body, 'secret body');
 });
 
 test('a status with no id ([For your information …]) seen as an attachment and again as a prompt counts once', () => {

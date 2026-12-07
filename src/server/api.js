@@ -10,7 +10,7 @@ import { addHost, candidates as hostCandidates, dismiss as dismissHost } from '.
 import { orcaTargets, parseDest, sshAliases } from '../hosts/target.js';
 import { homeItems, itemsForDispatches } from '../orca-items.js';
 import { MAX_OPEN } from '../index/index.js';
-import { teamLanes, teamSummary } from './team.js';
+import { fitTeam, teamLanes, teamSummary } from './team.js';
 import { PENDING_MS } from '../../web/bot-calls.js';
 import { MSG } from '../strings.js';
 
@@ -134,24 +134,26 @@ export async function itemsForHome(runs, env, now = Date.now()) {
  */
 /**
  * A reply sits in the requester's session, which may not be on Home (it was last written yesterday): requests on
- * Home get `answer: { from, at }` from `more` (other sessions' mail lists). Pure; returns new sessions.
+ * Home get `answer: { from, at, body? }` from `more` (other sessions' mail lists). Pure; returns new sessions.
+ * `key`: the field set (a past Team window puts answers that came after it in `later`, leaving `answer` as it stood).
  */
-export function withAnswers(shown, more) {
+export function withAnswers(shown, more, key = 'answer') {
+  const brief = ({ from, at, body }) => ({ from, at, ...(body ? { body } : {}) }); // body: the Team card's reply excerpt
   const replies = new Map();
   const backs = []; // a status "Re: <a request's subject>" from its receiver to its sender answers it too (it has no requestId)
   for (const mail of more) for (const r of mail ?? []) {
-    if (r.type === 'reply' && r.requestId && !replies.has(r.requestId)) replies.set(r.requestId, { from: r.from, at: r.at });
+    if (r.type === 'reply' && r.requestId && !replies.has(r.requestId)) replies.set(r.requestId, brief(r));
     if (r.type === 'status' && r.to && r.subject?.startsWith('Re: ')) backs.push(r);
   }
   if (!replies.size && !backs.length) return shown;
   const answer = (s, m) => {
-    if (m.answer || m.type === 'reply' || m.type === 'status') return null;
+    if (m.answer || m[key] || m.type === 'reply' || m.type === 'status') return null;
     const a = m.id && replies.get(m.id);
     if (a) return a;
     const i = backs.findIndex((b) => b.from === (s.botName ?? s.bot) && b.to === m.from && b.at > m.at && b.subject === `Re: ${m.subject}`);
-    return i < 0 ? null : (({ from, at }) => ({ from, at }))(backs.splice(i, 1)[0]); // one status answers one request
+    return i < 0 ? null : brief(backs.splice(i, 1)[0]); // one status answers one request
   };
-  return shown.map((s) => (s.mail ? { ...s, mail: s.mail.map((m) => { const a = answer(s, m); return a ? { ...m, answer: a } : m; }) } : s));
+  return shown.map((s) => (s.mail ? { ...s, mail: s.mail.map((m) => { const a = answer(s, m); return a ? { ...m, [key]: a } : m; }) } : s));
 }
 
 /** The bots that sent requests on Home no reply on Home answers, each with its oldest such request's time. */
@@ -300,15 +302,18 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
     const open = all.filter((x) => x.lastWrite >= from && (x.start ?? 0) <= to)
       .sort((a, b) => b.lastWrite - a.lastWrite || a.id.localeCompare(b.id))
       .filter((x) => x.status === 'running' || (room > 0 && room--))
-      .map((x) => { const o = openSession(x.id); return o && { ...o.summary, mail: (o.mail ?? []).filter((m) => m.at >= from - PENDING_MS && m.at <= to) }; })
-      .filter(Boolean);
-    const ids = new Set(open.map((s) => s.id));
-    const roster = [...open, ...all.filter((x) => !ids.has(x.id))]; // every bot keeps its row
+      .map((x) => openSession(x.id)).filter(Boolean);
+    // a request's card tells its whole life: an answer that came after the window is `later` (the bars and lines
+    // still read the window as it stood). ponytail: only from the runs opened here
+    const after = open.map((o) => (o.mail ?? []).filter((m) => m.at > to).map((m) => ({ ...m, to: o.summary.botName ?? o.summary.bot })));
+    const cut = withAnswers(open.map((o) => ({ ...o.summary, mail: (o.mail ?? []).filter((m) => m.at >= from - PENDING_MS && m.at <= to) })), after, 'later');
+    const ids = new Set(cut.map((s) => s.id));
+    const roster = [...cut, ...all.filter((x) => !ids.has(x.id))]; // every bot keeps its row
     const body = redactor.apply('live', { sessions: roster });
     const lanes = teamLanes(body.sessions, Date.now(), { from, to });
     if (redactor.mode() === 'strict') for (const r of lanes.rows) if (r.line && r.line.kind !== 'running' && r.line.kind !== 'idle') r.line = { ...r.line, text: MSG.hidden };
     const starts = all.map((x) => x.start || x.lastWrite).filter((t) => Number.isFinite(t) && t > 0);
-    return { version: meta.version, at: Date.now(), lanes, first: starts.length ? Math.min(...starts) : null };
+    return fitTeam({ version: meta.version, at: Date.now(), lanes, first: starts.length ? Math.min(...starts) : null });
   }
   const onBatch = (events) => { teamDirty = true; return live.onBatch(events); };
 

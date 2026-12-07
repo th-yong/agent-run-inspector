@@ -3,7 +3,8 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { teamSummary, TEAM_MAIL_MAX } from '../src/server/team.js';
+import { teamSummary, fitTeam, TEAM_MAIL_MAX } from '../src/server/team.js';
+import { cardOf } from '../web/team-model.js';
 import { createApiHandler } from '../src/server/api.js';
 import { MAX_OPEN } from '../src/index/index.js';
 import { createRedactor } from '../src/model/redact.js';
@@ -152,7 +153,7 @@ function windowIndex() {
   const opened = [];
   const all = [
     bot('w-dev', 'Dev', { lastWrite: Date.now(), start: H0 - 3 * H, mail: [m('handoff', 'demo-team Lead', 'demo-team Dev', 'build it', H0 + 10 * M), m('handoff', 'demo-team Lead', 'demo-team Dev', 'later one', Date.now() - M)] }),
-    bot('w-lead', 'Lead', { lastWrite: Date.now(), start: H0 - 3 * H, mail: [m('reply', 'demo-team Dev', 'demo-team Lead', 'Re: build it', H0 + 2 * H, { requestId: `handoff-demo-team Lead-${H0 + 10 * M}` })] }),
+    bot('w-lead', 'Lead', { lastWrite: Date.now(), start: H0 - 3 * H, mail: [m('reply', 'demo-team Dev', 'demo-team Lead', 'Re: build it', H0 + 2 * H, { requestId: `handoff-demo-team Lead-${H0 + 10 * M}`, body: 'Built, PR open.' })] }),
     bot('w-old', 'Reviewer', { lastWrite: H0 - 2 * H, start: H0 - 9 * H, mail: [] }), // done before the window: never opened
   ];
   return {
@@ -169,6 +170,9 @@ test('/api/team?from=&to=: that window only, as it stood at its end; runs done b
   const t = await get(handler, `/api/team?from=${from}&to=${to}`);
   assert.deepEqual(t.lanes.window, { from, to, live: false });
   assert.deepEqual(t.lanes.requests.map((q) => [q.subject, q.end]), [['build it', null]], 'answered after the window: open in it; the later one is not in it');
+  assert.deepEqual(t.lanes.requests[0].reply, { from: 'demo-team Dev', at: from + 2 * H, excerpt: 'Built, PR open.' }, 'its card still tells the answer that came after');
+  assert.equal(cardOf(t.lanes.requests[0], t.lanes.window).back.edge, 'after');
+  assert.equal(t.lanes.rows.find((r) => r.name === 'demo-team Lead').line?.kind, 'waiting', 'line 2 reads the window as it stood');
   assert.deepEqual(t.lanes.rows.map((r) => r.name), ['demo-team Lead', 'demo-team Reviewer', 'demo-team Dev'], 'every bot keeps its row');
   assert.ok(!index.opened.includes('w-old'), 'a run last written before the window is not read');
   assert.equal(t.first, from - 9 * H);
@@ -202,4 +206,18 @@ test('/api/team?from=&to= in strict mode hides subjects and the lines that quote
   const t = await get(handler, `/api/team?from=${index.H0}&to=${index.H0 + H}`);
   assert.ok(!JSON.stringify(t).includes('build it'));
   handler.live.close();
+});
+
+test('/api/team at most 256 KiB: the oldest requests lose their body first, then their reply excerpt', () => {
+  const req = (i) => ({ id: `q${i}`, at: i, body: 'b'.repeat(200), reply: { from: 'Dev', at: i + 1, excerpt: 'r'.repeat(200) } });
+  const big = { lanes: { requests: Array.from({ length: 1000 }, (_, i) => req(1000 - i)) } }; // newest first
+  fitTeam(big);
+  const size = Buffer.byteLength(JSON.stringify(big));
+  assert.ok(size <= 256 * 1024, String(size));
+  const byAt = [...big.lanes.requests].sort((a, b) => a.at - b.at);
+  const cut = byAt.findIndex((q) => q.body);
+  assert.ok(cut > 0 && byAt.slice(cut).every((q) => q.body) && byAt.slice(0, cut).every((q) => !q.body), 'the oldest lose it');
+  assert.ok(byAt.every((q) => q.reply.excerpt), 'bodies were enough');
+  const small = { lanes: { requests: [req(1)] } };
+  assert.deepEqual(fitTeam(small), { lanes: { requests: [req(1)] } }, 'under the cap nothing changes');
 });

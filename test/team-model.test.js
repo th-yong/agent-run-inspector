@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { teamOf, laneModel, readTeamView, saveTeamView, MAX_BARS, MAX_DOTS, REPORTS_MIN } from '../web/team-model.js';
+import { teamOf, laneModel, cardOf, readTeamView, saveTeamView, MAX_BARS, MAX_DOTS, REPORTS_MIN } from '../web/team-model.js';
 import { W_MS, PENDING_MS, callGraph } from '../web/bot-calls.js';
 import { botLine } from '../web/bot-work.js';
 import { laneRows } from '../web/team-view.js';
@@ -127,4 +127,38 @@ test('view preference survives storage and fails safely to Work', () => {
   value = 'corrupt'; assert.equal(readTeamView(storage), 'work');
   const denied = { getItem() { throw Error('blocked'); }, setItem() { throw Error('blocked'); } };
   assert.equal(readTeamView(denied), 'work'); assert.doesNotThrow(() => saveTeamView('team', denied));
+});
+
+test('card fields: a request carries its body, run and answer; cardOf says Working, Waiting or Done and when', () => {
+  const t0 = now - 30 * 60e3;
+  const ask = msg('q1', 'Lead', 'handoff', 'Build it', t0, { body: 'The whole job.' });
+  const qn = msg('q2', 'Lead', 'question', 'Which port?', t0 + 60e3);
+  const reply = msg('r1', 'Dev', 'reply', 'Re: Build it', t0 + 12 * 60e3, { requestId: 'q1', body: 'Done in #1.' });
+  const m = laneModel([bot('Lead', [reply]), bot('Dev', [ask, qn])], now);
+  const [h, q] = m.requests;
+  assert.equal(h.body, 'The whole job.');
+  assert.equal(h.sid, 'Dev');
+  assert.deepEqual(h.reply, { from: 'Dev', at: t0 + 12 * 60e3, excerpt: 'Done in #1.' });
+  assert.equal(q.reply, undefined);
+  const live = m.window;
+  assert.deepEqual(cardOf(h, live, now), { state: 'done', expired: false, pulse: false, age: null, sent: { at: t0, edge: null },
+    back: { at: t0 + 12 * 60e3, took: '12m', edge: null, from: 'Dev', excerpt: 'Done in #1.' } });
+  assert.deepEqual([cardOf(q, live, now).state, cardOf(q, live, now).age, cardOf(q, live, now).pulse], ['waiting', '29m', false]);
+  const open = { ...h, reply: undefined };
+  assert.deepEqual([cardOf(open, live, now).state, cardOf(open, live, now).pulse], ['working', true], 'an open handoff pulses, live only');
+  assert.equal(cardOf(open, { from: t0 - W_MS, to: t0 + 60e3, live: false }, now).pulse, false, 'no pulse in a past hour');
+  const old = { ...open, at: now - PENDING_MS - 60e3 };
+  assert.deepEqual([cardOf(old, live, now).state, cardOf(old, live, now).expired, cardOf(old, live, now).sent.edge], ['done', true, 'before'], 'unanswered for 24 h: done, expired');
+  // a past hour: sent before it, answered after it
+  const past = { from: t0 + 60e3, to: t0 + 5 * 60e3, live: false };
+  const c = cardOf(h, past, now);
+  assert.deepEqual([c.sent.edge, c.back.edge, c.state], ['before', 'after', 'done']);
+});
+
+test('card fields: an answer after a past window (`later`) is the card\'s reply; the bar still ends as it stood', () => {
+  const t0 = now - 3 * W_MS;
+  const ask = msg('q1', 'Lead', 'handoff', 'Build it', t0, { later: { from: 'Dev', at: t0 + W_MS + 60e3, body: 'Late.' } });
+  const m = laneModel([bot('Lead'), bot('Dev', [ask])], now, { from: t0 - 60e3, to: t0 + W_MS - 60e3 });
+  assert.equal(m.requests[0].end, null);
+  assert.deepEqual(m.requests[0].reply, { from: 'Dev', at: t0 + W_MS + 60e3, excerpt: 'Late.' });
 });
