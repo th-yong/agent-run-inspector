@@ -25,7 +25,8 @@ export function fitText(s, px, cw) {
  * The label ("Sender: subject", "? " before a question) sits inside the bar; an open bar too short for it has it at
  * its left, right-aligned; with under 4 characters of room only the sender's dot is left. A closed (not expired)
  * bar is followed by "↩ Sender" when that fits before the right edge.
- * @param {{ id, from, to, kind, at, end: number|null, expired?: boolean, label: string }[]} requests `end`: closed at
+ * @param {{ id, from, to, kind, at, end: number|null, expired?: boolean, label: string, sender?: string }[]} requests `end`:
+ *   closed at; sender: how "↩" names the sender (default `from`)
  * @param {{ x: (t: number) => number, left: number, right: number, cw: number, pad?: number, leftMax?: number, back?: number }} o
  *   cw: px per label character; pad: px a bar's label needs besides its text (the dot); leftMax: widest label left of
  *   a bar; back: px room kept after a closed bar for its "↩ Sender"
@@ -38,7 +39,7 @@ export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 23
     const x0 = Math.max(left, x(q.at)); const x1 = Math.max(x0 + 3, open ? right : Math.min(right, x(q.end)));
     const lanes = ends.get(q.to) ?? [-Infinity, -Infinity]; ends.set(q.to, lanes);
     const lane = lanes[0] <= x0 + 1 ? 0 : 1;
-    const backText = !open && !q.expired ? `↩ ${q.from}` : '';
+    const backText = !open && !q.expired ? `↩ ${q.sender ?? q.from}` : '';
     const showBack = Boolean(backText) && x1 + 4 + backText.length * cw <= right;
     lanes[lane] = Math.max(lanes[lane], x1 + (showBack ? back : 0));
     let place = 'in'; let text = fitText(q.label, x1 - x0 - pad, cw);

@@ -48,7 +48,8 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
   const later = el('button', 'tl-page', '›'); later.type = 'button'; later.setAttribute('aria-label', S.team.later);
   pager.append(earlier, label, toNow, later);
 
-  let live = null; let model = null; // live: the newest poll's model; model: the one drawn (live, or a past window's) let ys = []; let height = 0; let shown = false;
+  let live = null; let model = null; // live: the newest poll's model; model: the one drawn (live, or a past window's)
+  let ys = []; let height = 0; let shown = false;
   let past = null; // { from, to } while a past window is shown
   let first = null; // the oldest time ARI has a record for (a past window's answer says)
   let asked = 0; // the newest window request: an older answer is dropped
@@ -141,18 +142,21 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
       const dot = at(gDots, `d:${d.id}`, 'circle', { cx: X(d.at), cy: y.get(d.from) + ROW / 2 - 5, r: 1.6, class: 'tl-dot' });
       at(dot, `d:${d.id}:t`, 'title', {}, d.title);
     }
+    const byId = new Map(model.requests.map((q) => [q.id, q]));
+    const shownReqs = model.requests.filter((q) => q.end == null || q.end >= from)
+      .map((q) => (q.end == null ? { ...q, label: `${q.label} · ${ago(Math.max(0, to - q.at))}` } : q));
+    const bars = barLayout(shownReqs, { x: X, left: L, right: R, cw: CW });
+    // an open bar on a row's lower lane ends at now, where "waiting on …" sits: that text goes under its line instead
+    const low = new Set(bars.filter((b) => b.open && b.lane === 1).map((b) => b.row));
     for (const wt of waitLayout(model.requests, { x: X, left: L })) {
       if (!y.has(wt.row)) continue;
       const yw = y.get(wt.row) + ROW / 2 - 9;
       for (const l of wt.lines) at(gWait, `w:${l.id}`, 'line', { x1: l.x0, x2: R, y1: yw, y2: yw, class: 'tl-wait', 'data-l': l.id });
-      const text = fitText(S.team.waitingOn(wt.names.map((n) => labelOf.get(n) ?? n).join(', ')), Math.max(R - Math.min(...wt.lines.map((l) => l.x0)) - 6, 90), CW);
-      if (text) at(gWait, `wt:${wt.row}`, 'text', { x: R - 4, y: yw - 4, class: 'tl-wt', 'text-anchor': 'end' }, text);
+      const text = fitText(S.team.waitingOn(wt.names.map((n) => labelOf.get(n) ?? n).join(', ')), Math.max(R - Math.min(...wt.lines.map((l) => l.x0)) - 6, 150), CW);
+      if (text) at(gWait, `wt:${wt.row}`, 'text', { x: R - 4, y: low.has(wt.row) ? yw + 11 : yw - 4, class: 'tl-wt', 'text-anchor': 'end' }, text);
     }
-    const byId = new Map(model.requests.map((q) => [q.id, q]));
     const tips = new Set();
-    const shownReqs = model.requests.filter((q) => q.end == null || q.end >= from)
-      .map((q) => (q.end == null ? { ...q, label: `${q.label} · ${ago(Math.max(0, to - q.at))}` } : q));
-    for (const b of barLayout(shownReqs, { x: X, left: L, right: R, cw: CW })) {
+    for (const b of bars) {
       const q = byId.get(b.id);
       if (!y.has(q.to) || !y.has(q.from)) continue;
       const top = y.get(q.to) - BAR - LANE_GAP / 2 + b.lane * (BAR + LANE_GAP); const mid = top + BAR / 2; const k = `b:${q.id}`;

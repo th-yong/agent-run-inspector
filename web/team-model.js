@@ -75,7 +75,7 @@ export function laneModel(sessions, now = Date.now(), { from: f, to: t } = {}) {
       const expires = m.at + PENDING_MS;
       const end = answered ? answered.at : expires < to ? expires : null;
       if (end != null && end < from) continue;
-      requests.push({ id: keyOf(m), from: m.from, to: m.to, kind: m.type, at: m.at, subject, end,
+      requests.push({ id: keyOf(m), from: m.from, to: m.to, kind: m.type, at: m.at, subject, end, sender: labelOf.get(m.from),
         label: `${m.type === 'question' ? '? ' : ''}${labelOf.get(m.from)}: ${subject}`,
         ...(answered ? { closeBy: answered.type === 'reply' ? 'reply' : 'status' } : end != null ? { expired: true } : {}) });
     } else if (m.at >= from && !m.closes && m.request?.answer !== m) dots.push(dotOf(m, subject));
