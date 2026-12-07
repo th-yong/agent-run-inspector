@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.27.3] - 2026-12-07
+
+### Fixed
+
+- Team view and Orca plugin (0.2.2): an answered bar's "↩ Sender" is no longer cut by the next bar ("↩ Designe"). The next bar on that row starts after the whole label, else takes the other lane; when both lanes are busy and a third bar would still cross an answered bar's words or "↩ Sender", those are left out whole (the card or sheet has them).
+- Orca plugin: no stray grey dots between the bars. Other messages (a status, a reply that answers nothing) were faint dots that, at the sidebar's 36 px rows, fell in a row's lower bar lane; the sidebar no longer draws them. The Team view keeps them below its bars.
+- Orca plugin and `GET /api/team`: "1 working" no longer stands over no open bar and "OPEN · 0". Working counts open handoffs to a bot whose agent runs, as the bars show them: a superseded request is closed, and an idle bot's open handoff is "to answer" (pending), not working. A bot that runs with no open handoff is not counted. The plugin counts this way with an older ARI too.
+
 ## [0.27.2] - 2026-12-07
 
 ### Fixed
@@ -653,7 +661,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.27.2...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.27.3...HEAD
+[0.27.3]: https://github.com/th-yong/agent-run-inspector/compare/v0.27.2...v0.27.3
 [0.27.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.27.1...v0.27.2
 [0.27.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.27.0...v0.27.1
 [0.27.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.26.1...v0.27.0

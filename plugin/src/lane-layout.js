@@ -24,24 +24,26 @@ export function fitText(s, px, cw) {
  * Two sub-lanes per row, filled greedily by start time; a third overlapping bar goes on lane 2 over the other.
  * The label ("Sender: subject", "? " before a question) sits inside the bar; an open bar too short for it has it at
  * its left, right-aligned; with under 4 characters of room only the sender's dot is left. A closed (not expired)
- * bar is followed by "↩ Sender" when that fits before the right edge.
+ * bar is followed by "↩ Sender" when that fits before the right edge; the next bar on its lane starts after it. A closed
+ * bar's label or "↩ Sender" that another bar on its lane would still cross (a third bar, two lanes full) is dropped
+ * whole (its sheet still says it), never cut.
  * @param {{ id, from, to, kind, at, end: number|null, expired?: boolean, label: string, sender?: string }[]} requests `end`:
  *   closed at; sender: how "↩" names the sender (default `from`)
- * @param {{ x: (t: number) => number, left: number, right: number, cw: number, pad?: number, leftMax?: number, back?: number }} o
+ * @param {{ x: (t: number) => number, left: number, right: number, cw: number, pad?: number, leftMax?: number }} o
  *   cw: px per label character; pad: px a bar's label needs besides its text (the dot); leftMax: widest label left of
- *   a bar; back: px room kept after a closed bar for its "↩ Sender"
+ *   a bar
  * @returns {{ id, row, lane, x0, x1, open: boolean, place: 'in'|'left'|'dot', text: string, back: string }[]}
  */
-export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 230, back = 44 }) {
+export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 230 }) {
   const ends = new Map(); // row -> [lane 1's end, lane 2's end]
-  return [...requests].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)).map((q) => {
+  const bars = [...requests].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)).map((q) => {
     const open = q.end == null;
     const x0 = Math.max(left, x(q.at)); const x1 = Math.max(x0 + 3, open ? right : Math.min(right, x(q.end)));
     const lanes = ends.get(q.to) ?? [-Infinity, -Infinity]; ends.set(q.to, lanes);
     const lane = lanes[0] <= x0 + 1 ? 0 : 1;
     const backText = !open && !q.expired ? `↩ ${q.sender ?? q.from}` : '';
     const showBack = Boolean(backText) && x1 + 4 + backText.length * cw <= right;
-    lanes[lane] = Math.max(lanes[lane], x1 + (showBack ? back : 0));
+    lanes[lane] = Math.max(lanes[lane], x1 + (showBack ? 4 + backText.length * cw : 0));
     let place = 'in'; let text = fitText(q.label, x1 - x0 - pad, cw);
     if (open && text !== q.label) {
       const room = Math.min(x0 - left - 8, leftMax);
@@ -51,6 +53,14 @@ export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 23
     if (!text) place = 'dot';
     return { id: q.id, row: q.to, lane, x0, x1, open, place, text, back: showBack ? backText : '' };
   });
+  // ponytail: O(n²) over a window's bars (at most MAX_BARS, 40)
+  const crossed = (b, x0, x1) => bars.some((o) => o !== b && o.row === b.row && o.lane === b.lane && o.x0 < x1 && x0 < o.x1);
+  for (const b of bars) {
+    if (b.open) continue;
+    if (b.back && crossed(b, b.x1, b.x1 + 4 + b.back.length * cw)) b.back = '';
+    if (b.text && crossed(b, b.x0, b.x1)) { b.text = ''; b.place = 'dot'; }
+  }
+  return bars;
 }
 
 /** The asker's rows while they wait: one per sender with open requests, the receivers merged ("waiting on Dev, QA"),

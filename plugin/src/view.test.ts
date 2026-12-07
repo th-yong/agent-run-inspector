@@ -4,6 +4,7 @@ import { assert, test } from 'orca/testing'
 import { fakeLanes, fakeTeam } from './fake'
 import { ago, busyOf, cardOf, lastHourOf, liveWindow, nameRows, openRequests, openTail, pageTo, problemOf, retryShown, SPAN, windowLabel } from './view'
 import { barLayout, timeX } from './lane-layout.js'
+import { countsOf, statusBarText, summary } from './text'
 
 const NOW = 10_000_000_000
 const M = 60_000
@@ -96,4 +97,18 @@ test("a bot's last hour: sent and got, newest first, a reply reads done; a messa
   assert.deepEqual(hour.map((m) => m.text), ['From demo Lead · handoff', 'To demo Reviewer · question', 'From demo Lead · status', 'To demo Reviewer · done'])
   assert.deepEqual(hour.map((m) => m.request), ['msg_r1', null, null, null])
   assert.equal(ago(59 * M), '59m')
+})
+
+test('the header counts what the lanes show: an idle bot\'s bar is to answer, a superseded or closed one counts nowhere', () => {
+  const team = fakeTeam(NOW) // open: Dev's handoff (Dev runs), a question, arena QA's handoff (its agent not running)
+  assert.deepEqual(countsOf(team), { working: 1, pending: 3, needsYou: 1 })
+  // Lead's agent runs but no bar is open to anyone at work (the owner's "1 working" over OPEN · 0)
+  const quiet = { ...team, counts: { working: 1, pending: 0, needsYou: 0 }, // pending: ARI's, superseded ones not counted bots: team.bots.map((b) => ({ ...b, running: b.name === 'demo Lead', lineKind: b.name === 'demo Lead' ? 'running' : 'idle' })),
+    lanes: { ...team.lanes!, requests: team.lanes!.requests.map((q) => ({ ...q, end: q.end ?? NOW - M, closeBy: 'superseded' as const })) } }
+  assert.equal(summary(countsOf(quiet)), 'Team idle')
+  assert.equal(statusBarText({ status: 'ok', team: quiet }), 'Team idle')
+  // the open handoff to Dev, Dev idle: to answer (pending), not working
+  const idle = { ...team, counts: { ...team.counts, working: 1 }, bots: team.bots.map((b) => ({ ...b, running: false, lineKind: 'idle' })) }
+  assert.equal(countsOf(idle).working, 0)
+  assert.deepEqual(countsOf({ ...team, lanes: undefined }), team.counts, 'no lanes (an older ARI): its own counts')
 })

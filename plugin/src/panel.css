@@ -59,7 +59,6 @@ button:focus-visible { outline: 2px solid var(--orca-ring, var(--ink)); outline-
 .name:hover { background: var(--soft); }
 .name .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .team { position: absolute; left: 0; font-size: 10px; color: var(--dim); line-height: 12px; text-transform: uppercase; letter-spacing: .04em; }
-.mdot { fill: var(--dim); }
 .wait { stroke: var(--dim); stroke-width: 1; stroke-dasharray: 2 3; }
 .svg .wt { font: italic 10.5px var(--orca-font-sans, system-ui, sans-serif); fill: var(--mute); }
 .bar { cursor: pointer; outline: none; }
@@ -73,7 +72,7 @@ button:focus-visible { outline: 2px solid var(--orca-ring, var(--ink)); outline-
 .svg .halo { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
 .glow { position: absolute; inset: 0; pointer-events: none; }
 .tip { position: absolute; width: 3px; height: 12px; border-radius: 1.5px; background: var(--c); will-change: opacity; animation: pulse 2.4s ease-in-out infinite; }
-.lanes.hl [data-l] { opacity: .15; } .lanes.hl [data-l].on { opacity: 1; } .lanes.hl .mdot { opacity: .15; }
+.lanes.hl [data-l] { opacity: .15; } .lanes.hl [data-l].on { opacity: 1; }
 .none-lanes { color: var(--mute); font-size: 12px; text-align: center; margin: -4px 0 6px; }
 @keyframes pulse { 50% { opacity: .35; } }
 
