@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { teamSummary, TEAM_MAIL_MAX } from '../src/server/team.js';
 import { createApiHandler } from '../src/server/api.js';
+import { MAX_OPEN } from '../src/index/index.js';
 import { createRedactor } from '../src/model/redact.js';
 import { startServer } from '../src/server/http.js';
 import { botState } from '../web/bot-work.js';
@@ -171,6 +172,15 @@ test('/api/team?from=&to=: that window only, as it stood at its end; runs done b
   assert.deepEqual(t.lanes.rows.map((r) => r.name), ['demo-team Lead', 'demo-team Reviewer', 'demo-team Dev'], 'every bot keeps its row');
   assert.ok(!index.opened.includes('w-old'), 'a run last written before the window is not read');
   assert.equal(t.first, from - 9 * H);
+  handler.live.close();
+});
+
+test('/api/team?from=&to= opens only what the session cache has room for beside Home\'s live set', async () => {
+  const index = windowIndex();
+  for (let i = 0; i < 30; i++) index.list().push(bot(`w-${i}`, `Bot${i}`, { lastWrite: index.H0 + 2 * H, start: index.H0, mail: [] }));
+  const handler = createApiHandler({ index });
+  await get(handler, `/api/team?from=${index.H0}&to=${index.H0 + H}`);
+  assert.equal(index.opened.length, MAX_OPEN - 2 - 8 - 8, 'MAX_OPEN less headroom, earlier today and Team (none running here)');
   handler.live.close();
 });
 

@@ -33,7 +33,7 @@ export const S = {
   },
   team: {
     view: 'Live flow view', work: 'Work', team: 'Team',
-    empty: 'No bot-to-bot messages in the last hour', emptyPast: 'No bot-to-bot messages in this hour', other: 'Other senders',
+    empty: 'No bot-to-bot messages in the last hour', emptyPast: 'No bot-to-bot messages in this hour', pastFailed: "Couldn't load this hour", other: 'Other senders',
     reports: (n) => `↙ ${n} reports · last 1h`, now: 'now',
     live: (min) => `Last ${min} min · live`, past: (from, to) => `${from}–${to} · past, frozen`, toNow: 'Back to now →',
     earlier: 'Earlier hour', later: 'Later hour', waitingOn: (names) => `waiting on ${names}`,

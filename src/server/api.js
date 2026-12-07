@@ -67,9 +67,9 @@ const MAIL_MAX = 300; // bot-to-bot messages per bot session Home gets (the newe
 const TEAM_OPEN_MAX = 8;
 const TEAM_MAX_AGE_MS = 30e3; // GET /api/team: at most this old
 const TEAM_MIN_AGE_MS = 15e3; // ...and not computed again sooner, however often a log file changes (each is a Home-sized read)
-const OPEN_HEADROOM = 2;
-const WINDOW_OPEN_MAX = 24; // runs a past Team window opens (the newest written in or after it)
-const WINDOW_MAX_MS = 6 * 60 * 60e3; // the longest window /api/team?from=&to= answers // leave room for session detail requests between Home polls
+const OPEN_HEADROOM = 2; // leave room for session detail requests between Home polls
+const WINDOW_OPEN_MAX = 24; // runs a past Team window opens at most (the newest written in or after it)...
+const WINDOW_MAX_MS = 6 * 60 * 60e3; // the longest window /api/team?from=&to= answers
 
 /** A session's newest calls for Home's event stream: what each was, who made it, when. */
 export function recentCalls(spans, max = 12) {
@@ -288,9 +288,18 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
    * opened), their mail cut to what the window can show. Not cached: a person turning a page asks for it once.
    */
   function teamWindow(from, to) {
-    const all = index.list().filter((x) => x.bot && !x.routine);
+    const list = index.list();
+    const all = list.filter((x) => x.bot && !x.routine);
+    // ...and only what the session cache has room for beside Home's live set (running, earlier today, Team's), so
+    // turning pages never pushes out the sessions the next Home or /api/team poll reads. Runs in that set are free.
+    const running = list.filter((x) => x.status === 'running').length;
+    let room = Math.max(0, Math.min(WINDOW_OPEN_MAX, MAX_OPEN - OPEN_HEADROOM - running - TODAY_MAX - TEAM_OPEN_MAX));
+    // ponytail: a run last written before `from` is not opened, so a request still open in the window whose
+    // receiver's run had already stopped has no bar there (its bot keeps its row); opening every run of the 24 h
+    // before `from` to find those would cost far more than the window
     const open = all.filter((x) => x.lastWrite >= from && (x.start ?? 0) <= to)
-      .sort((a, b) => b.lastWrite - a.lastWrite || a.id.localeCompare(b.id)).slice(0, WINDOW_OPEN_MAX)
+      .sort((a, b) => b.lastWrite - a.lastWrite || a.id.localeCompare(b.id))
+      .filter((x) => x.status === 'running' || (room > 0 && room--))
       .map((x) => { const o = openSession(x.id); return o && { ...o.summary, mail: (o.mail ?? []).filter((m) => m.at >= from - PENDING_MS && m.at <= to) }; })
       .filter(Boolean);
     const ids = new Set(open.map((s) => s.id));

@@ -52,7 +52,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
   let ys = []; let height = 0; let shown = false;
   let past = null; // { from, to } while a past window is shown
   let first = null; // the oldest time ARI has a record for (a past window's answer says)
-  let asked = 0; // the newest window request: an older answer is dropped
+  let busy = false; // a window is being fetched: one at a time, then the last one landed on if it moved meanwhile
   let timer = null; let ticks = 0;
   const nameRows = new Map(); const dividers = new Map();
   const pulses = new Map(); // request id -> its tip box
@@ -121,8 +121,8 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     const L = 4; const R = w - 10; const X = timeX(to, L, R, span);
     const y = new Map(model.rows.map((r, i) => [r.name, ys[i]]));
     const labelOf = new Map(model.rows.map((r) => [r.name, r.label]));
-    const none = !model.requests.length && !model.dots.length;
-    const key = `${w} ${height} ${ys.join()} ${none} ${live} ${clock(to)}`;
+    const none = Boolean(model.failed) || (!model.requests.length && !model.dots.length);
+    const key = `${w} ${height} ${ys.join()} ${none} ${model.failed} ${live} ${clock(to)}`;
     if (key !== axisKey) { // the axis changes with the size, the rows and the minute
       axisKey = key;
       svg.setAttribute('width', w); svg.setAttribute('height', height); svg.setAttribute('viewBox', `0 0 ${w} ${height}`);
@@ -133,7 +133,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
         svgEl('text', { x, y: HEAD - 10, class: 'tl-tick', 'text-anchor': i === 4 ? 'start' : i ? 'middle' : 'end' }, gAxis).textContent = live && !i ? S.team.now : clock(t);
       }
       for (const c of ys) svgEl('line', { x1: L, x2: R, y1: c + ROW / 2, y2: c + ROW / 2, class: 'tl-hair' }, gAxis);
-      if (none) svgEl('text', { x: (L + R) / 2, y: (HEAD + height) / 2, class: 'tl-none', 'text-anchor': 'middle' }, gAxis).textContent = live ? S.team.empty : S.team.emptyPast;
+      if (none) svgEl('text', { x: (L + R) / 2, y: (HEAD + height) / 2, class: 'tl-none', 'text-anchor': 'middle' }, gAxis).textContent = model.failed ? S.team.pastFailed : live ? S.team.empty : S.team.emptyPast;
     }
     used = new Set();
     const rm = reduced() || !live;
@@ -216,12 +216,17 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     // ponytail: a past window is fetched again each time it is landed on; no cache, as the spec asks
     past = { from: to - W_MS, to };
     stop(); paintPager();
-    const n = ++asked;
-    let got = null;
-    try { got = await fetchWindow(past); } catch { /* shown as nothing below */ }
-    if (n !== asked || !past) return;
-    first = got?.first ?? first;
-    show(withSid(got?.lanes ?? { window: { ...past, live: false }, rows: model?.rows ?? [], requests: [], dots: [], external: [] }));
+    if (busy) return; // fast swipes: the fetch under way finishes, then only the window landed on last is asked for
+    busy = true;
+    try {
+      for (let want = past; want; want = past !== want ? past : null) {
+        let got = null;
+        try { got = await fetchWindow(want); } catch { /* drawn as a failed window below */ }
+        if (past !== want) continue; // moved on (or back to now) meanwhile
+        first = got?.first ?? first;
+        show(withSid(got?.lanes ?? { window: { ...want, live: false }, rows: model?.rows ?? [], requests: [], dots: [], external: [], failed: true }));
+      }
+    } finally { busy = false; }
   }
   earlier.addEventListener('click', () => void go(1));
   later.addEventListener('click', () => void go(-1));

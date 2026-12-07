@@ -11,11 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The Team view reads without a legend. Each request (handoff or question) is a bar on the row of the bot doing it, from when it was sent, labelled "Lead: subject" ("? " for a question) with the sender's colour dot. Open, it is filled in that bot's colour (a question's border dashed), runs to now in bold with its age, and its tip pulses a few times when it first shows; a label that doesn't fit an open bar sits to its left. The asker's row says "waiting on Dev, QA" with a dotted line to now. Answered, the bar turns grey and ends with "↩ Lead"; an expired one just stops. Two bars fit on a row, and a third that overlaps goes over the second. Every other message is a faint dot on the sender's row. The vertical arrows, the ✓, the right-hand open-work column, "✓ Sent back to" and the legend are gone.
-- Earlier time in the Team view: drag the lanes right, scroll sideways, or press ‹ › to move an hour at a time. A past hour says "14:20–15:20 · past, frozen", its axis in clock times, and nothing in it moves or redraws; "Back to now →" returns. Only the hour you land on is read and drawn, and the one you left is dropped.
+- Earlier time in the Team view: drag the lanes right, scroll sideways, or press ‹ › to move an hour at a time. A past hour says "14:20–15:20 · past, frozen", its axis in clock times, and nothing in it moves or redraws; "Back to now →" returns. Only the hour you land on is read and drawn, one request at a time (fast swipes ask only for the last one), and the one you left is dropped. An hour that fails to load says "Couldn't load this hour".
 
 ### Added
 
-- `GET /api/team?from=&to=` (epoch ms, up to 6 hours): the Team view's swimlanes for that window, as it stood at its end (a request answered later is still open in it), and `first`, the oldest time a bot run starts. It reads only the bot runs written since the window's start. `GET /api/team` without them also has the live hour's `lanes`.
+- `GET /api/team?from=&to=` (epoch ms, up to 6 hours): the Team view's swimlanes for that window, as it stood at its end (a request answered later is still open in it), and `first`, the oldest time a bot run starts. It reads only the bot runs written since the window's start, no more than the session cache has room for beside Home's live set, so paging never pushes out what the next Home poll reads. `GET /api/team` without them also has the live hour's `lanes`.
 
 ## [0.24.0] - 2026-12-03
 
