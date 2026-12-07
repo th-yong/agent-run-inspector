@@ -15,7 +15,7 @@ export function fakeTeam(now = Date.now(), mail = 3): Team {
       bot('demo Dev', 'demo', 'Bash', { running: true, lineKind: 'running' }),
       bot('demo Planner', 'demo', '✓ sidebar spec ready · 12m'),
       bot('demo Lead', 'demo', 'Idle', { lineKind: 'idle' }),
-      bot('arena Designer', 'arena', 'Working: icon set', { lineKind: 'working' }),
+      bot('arena Designer', 'arena', 'To answer: icon set', { lineKind: 'working' }),
       bot('arena QA', 'arena', 'Idle', { lineKind: 'idle' })
     ],
     mail: Array.from({ length: mail }, (_, i) => ({

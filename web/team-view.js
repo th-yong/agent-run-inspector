@@ -39,12 +39,27 @@ export function pageTo(base, d, now) {
  * bar's left kept inside the view; above the bar when that is inside the lanes or below would run past the window's
  * bottom (`vh`), else below. `bar`, `root`, `lanes`: client rects; `h`: the card's height at that width.
  */
-export function placeCard({ bar, root, lanes, h, vh }) {
-  const w = Math.max(0, Math.min(CARD_W, root.width - 2 * CARD_GAP));
-  const left = Math.min(Math.max(bar.left, root.left + CARD_GAP), root.right - CARD_GAP - w) - root.left;
+export function placeCard({ bar, root, lanes, h, vh, vw = Infinity }) {
+  // the screen, not the view's box or the bar: a narrow window scrolls the lanes sideways past the view's own box
+  // (they overflow it), and a bar mostly scrolled off must not squeeze the card
+  const w = Math.max(0, Math.min(CARD_W, vw - 2 * CARD_GAP));
+  const left = Math.min(Math.max(bar.left, CARD_GAP), vw - CARD_GAP - w) - root.left;
   const up = bar.top - CARD_GAP - h; const down = bar.bottom + CARD_GAP;
   return { w, left, top: (up >= lanes.top || (down + h > vh && up >= 0) ? up : down) - root.top };
 }
+
+/**
+ * An open bar while live: "working 14m" with its tip pulsing when the bot it went to is at work (its row's line 2
+ * says running), else "to answer · 14m" and a still tip. A past hour: "open at 15:20", no tip (`rm` aside).
+ */
+export function openBar(q, rows, live, tail) {
+  if (!live) return { state: tail, tip: false };
+  const busy = rows.find((r) => r.name === q.to)?.line?.kind === 'running';
+  return { state: (busy ? S.team.working : S.team.toAnswer)(tail), tip: busy };
+}
+
+/** Focus on a bar opens its card, unless the card is already its own or focus is only coming back to it (Esc). */
+export const focusOpens = (id, cardId, returning) => !!id && id !== cardId && !returning;
 
 /**
  * Tab while a card is pinned (Enter): from its bar into the card's button, from the button (Shift+Tab) back to the
@@ -115,7 +130,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     n.line.textContent = reports && !busy ? reports : r.line?.text ?? '';
     n.line3.textContent = busy ? reports : '';
     n.line3.hidden = !n.line3.textContent;
-    n.line.classList.toggle('run', !(reports && !busy) && (r.line?.kind === 'working' || r.line?.kind === 'running'));
+    n.line.classList.toggle('run', !(reports && !busy) && r.line?.kind === 'running'); // lit only while its agent runs
     const all = [r.line?.text, reports].filter(Boolean).join(' · ');
     n.button.title = all;
     n.button.setAttribute('aria-label', (canOpenWork(r.sid) ? S.team.rowOpen : S.team.rowTimeline)(r.name, all));
@@ -226,8 +241,9 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
       const q = byId.get(b.id);
       const top = geo[i]; const mid = top + BAR / 2; const k = `b:${q.id}`;
       // no <title>: the card is its tooltip; a screen reader gets the same words as the label
+      const ob = b.open ? openBar(q, model.rows, !!live, openTail(q)) : null;
       const g = at(gBars, k, 'g', { class: `tl-bar k-${q.kind}${b.open ? ' open' : ''}${q.id === cardId ? ' hot' : ''}`, 'data-l': q.id, role: 'button', tabindex: 0,
-        'aria-label': S.team.barTitle(q.from, q.to, q.subject, b.open ? (live ? S.team.working(openTail(q)) : openTail(q)) : null, q.expired) });
+        'aria-label': S.team.barTitle(q.from, q.to, q.subject, ob?.state ?? null, q.expired) });
       const rect = at(g, `${k}:r`, 'rect', { x: b.x0, y: top, width: b.x1 - b.x0, height: BAR, rx: 4 });
       // CSSOM, not a style attribute: the app's CSP (default-src 'self') drops inline style attributes
       const fill = b.open ? `color-mix(in srgb, ${botColor(q.to)} 30%, transparent)` : '';
@@ -237,7 +253,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
       if (b.text && !drop.has(`${b.id}:text`)) at(g, `${k}:l`, 'text', b.place === 'left' ? { x: b.x0 - 5, y: mid + 4, 'text-anchor': 'end', class: 'tl-bt on halo' }
         : { x: b.x0 + 14, y: mid + 4, class: `tl-bt${b.open ? ' on' : ''}` }, b.text);
       if (b.back && !drop.has(`${b.id}:back`)) at(g, `${k}:b`, 'text', { x: b.x1 + 4, y: mid + 4, class: 'tl-bt' }, b.back);
-      if (b.open && !rm) { // the tip at now: a few pulses when the request first shows, then still
+      if (ob?.tip && !rm) { // the tip at now: a few pulses when the request first shows, then still; none for an idle bot
         tips.add(q.id);
         if (!pulses.has(q.id)) { const p = el('span', 'tl-cap'); p.style.background = botColor(q.to); pulses.set(q.id, p); glow.append(p); }
         const p = pulses.get(q.id); p.style.left = `${R - 3}px`; p.style.top = `${top}px`;
@@ -284,8 +300,9 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     card.hidden = false;
     // see placeCard; CSSOM only (the CSP)
     const r = g.querySelector('rect').getBoundingClientRect(); const box = root.getBoundingClientRect(); const lanes = time.getBoundingClientRect();
-    const w = placeCard({ bar: r, root: box, lanes, h: 0, vh: 0 }).w; card.style.width = `${w}px`;
-    const p = placeCard({ bar: r, root: box, lanes, h: card.offsetHeight, vh: window.innerHeight });
+    const vw = document.documentElement.clientWidth;
+    const w = placeCard({ bar: r, root: box, lanes, h: 0, vh: 0, vw }).w; card.style.width = `${w}px`;
+    const p = placeCard({ bar: r, root: box, lanes, h: card.offsetHeight, vh: window.innerHeight, vw });
     card.style.left = `${p.left}px`; card.style.top = `${p.top}px`;
   }
   function openCard(id, pin = false) {
@@ -311,7 +328,8 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
   gBars.addEventListener('pointerout', (e) => { if (barAt(e.relatedTarget) !== barAt(e.target) && !card.contains(e.relatedTarget)) soonClose(); });
   card.addEventListener('pointerenter', () => clearTimeout(closeT));
   card.addEventListener('pointerleave', (e) => { if (barAt(e.relatedTarget) !== cardId) soonClose(); });
-  gBars.addEventListener('focusin', (e) => { const id = barAt(e.target); if (id && id !== cardId) { pinned = false; openCard(id); } });
+  let returning = false; // Esc gives focus back to the bar: that focus must not open the card again
+  gBars.addEventListener('focusin', (e) => { const id = barAt(e.target); if (focusOpens(id, cardId, returning)) { pinned = false; openCard(id); } });
   gBars.addEventListener('focusout', (e) => { if (!pinned && !card.contains(e.relatedTarget) && !barAt(e.relatedTarget)) closeCard(); });
   gBars.addEventListener('keydown', (e) => {
     const id = barAt(e.target);
@@ -329,7 +347,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     if (e.key !== 'Escape' || !cardId) return;
     e.preventDefault();
     const g = barOf(cardId); const inCard = card.contains(document.activeElement);
-    closeCard(); if (inCard) g?.focus();
+    closeCard(); if (inCard) { returning = true; g?.focus(); returning = false; }
   });
 
   function paintPager() {

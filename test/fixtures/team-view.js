@@ -29,6 +29,12 @@ const REQ=[['Lead','Planner','handoff','Plan the release',56,41],['Planner','Dev
 ['demo-arena QA','demo-arena Builder','handoff','Fix the flaky test',18,9],['Lead','Reviewer','question','Ready for review?',52,50],['Lead','QA','handoff','Smoke test',58,46],['Planner','Reviewer','handoff','Review the plan',30,20],['Designer','Planner','question','Copy for the tooltip?',16,15]];
 for(const [f,t,k,sub,age,close] of REQ){const q=put(f,t,k,sub,age);if(close!=null)put(t,f,'reply','Re: '+sub,close,{requestId:q.id});}
 }
+if(new URLSearchParams(location.search).get('superseded')==='1'){ // a follow-up replaces a request; an idle bot owes an answer
+for(const x of S)x.mail=[];
+S[2].mail=[mail('Reviewer','handoff','[demo] #12 Designer: polish the empty state',42),mail('Reviewer','handoff','[demo] #12 new head 3f1c2aa, test this one',38)];
+S[3].mail=[mail('Designer','reply','Re: [demo] #12 new head 3f1c2aa, test this one',9,{requestId:S[2].mail[1].id})];
+S[5].mail=[mail('Lead','handoff','[demo] #13 QA: release checks',14)]; // QA's agent is not running: "To answer"
+}
 window.fixture={fail:new URLSearchParams(location.search).get('fail')==='1',sessions,empty:false,calls:[],opened:[],windows:[],reply(){S[3].mail.push(mail('Dev','reply','Re: Check focus order',0,{requestId:S[4].mail[1].id}));}};
 // earlier hours: the same made-up team, every message moved back by whole hours (an hour ago and before is "past")
 const pastWindow=async({from,to})=>{window.fixture.windows.push({from,to});if(window.fixture.fail)throw new Error('made-up failure');const back=Math.round((now-to)/3600000)*3600000;

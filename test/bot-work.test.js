@@ -30,7 +30,7 @@ test('botLine: an open handoff it got, then a request it waits on, then its last
   const sent = m('question', 'Dev', 'Designer', 'Work view rules', now - 2 * H);
   const reply = m('reply', 'Dev', 'Lead', 'Re: release done', now - 9 * 60e3);
   const items = [it('Plan the release', 'planned'), it('Finish the spec', 'working')];
-  assert.equal(botLine('Dev', [got, sent, reply], items, now), 'Working: [ari] memory fix #141');
+  assert.equal(botLine('Dev', [got, sent, reply], items, now), 'To answer: [ari] memory fix #141');
   assert.equal(botLine('Dev', [{ ...got, answer: reply }, sent, reply], items, now), 'Waiting on Designer: Work view rules');
   assert.equal(botLine('Dev', [{ ...sent, answer: reply }, reply], items, now), '✓ release done · 9m');
   assert.equal(botLine('Dev', [], items, now), 'Finish the spec');

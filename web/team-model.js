@@ -40,8 +40,9 @@ export function botNow(s, mail, now = Date.now(), past = false) {
  * @returns {{ window: { from, to, live }, rows: { name, label, team, divider, session, line, reports }[],
  *   requests: { id, from, to, kind, at, subject, label, end, closeBy?, expired?, sid, body?, reply?: { from, at, excerpt? } }[], dots: { id, from, to, kind, at, title }[], external: string[] }}
  *   rows: the biggest team first, each in role order (Lead … QA, then by name); `divider` on another team's first row.
- *   requests: sent by the window's end and not closed before its start; `end` is when it was answered (closeBy reply
- *   or status) or, unanswered for 24 h, when it expired (`expired`); null while open at the window's end. At most
+ *   requests: sent by the window's end and not closed before its start; `end` is when it was answered (closeBy reply,
+ *   status, or superseded: a newer request about the same "[tag] #N" was answered) or, unanswered for 24 h, when it
+ *   expired (`expired`); null while open at the window's end. At most
  *   MAX_BARS: past that the oldest closed ones become dots. label: "Sender: subject" ("? " first for a question;
  *   the view adds an open one's age). sid: the run it arrived in; body: its start; reply: its answer whenever it came
  *   (in a past window, after it too: `end` is the window's view), excerpt its start (see cardOf). dots: the window's other messages (a reply or status that closes a request is its
@@ -80,7 +81,7 @@ export function laneModel(sessions, now = Date.now(), { from: f, to: t } = {}) {
       requests.push({ id: keyOf(m), from: m.from, to: m.to, kind: m.type, at: m.at, subject, end, sender: labelOf.get(m.from), sid: m.sid,
         ...(m.body ? { body: m.body } : {}), ...(back ? { reply: { from: back.from, at: back.at, ...(back.body ? { excerpt: back.body } : {}) } } : {}),
         label: `${m.type === 'question' ? '? ' : ''}${labelOf.get(m.from)}: ${subject}`,
-        ...(answered ? { closeBy: answered.type === 'reply' ? 'reply' : 'status' } : end != null ? { expired: true } : {}) });
+        ...(answered ? { closeBy: m.superseded ? 'superseded' : answered.type === 'reply' ? 'reply' : 'status' } : end != null ? { expired: true } : {}) });
     } else if (m.at >= from && !m.closes && m.request?.answer !== m) dots.push(dotOf(m, subject));
   }
   requests.sort((a, b) => a.at - b.at);
