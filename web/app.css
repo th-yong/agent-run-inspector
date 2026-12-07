@@ -899,6 +899,7 @@ body.mini { height: auto; background: var(--bg); }
 /* a picked work (team-view.js pick): its bars numbered and joined, the rest at 25%, its steps told under the lanes */
 .tl-svg.picking .tl-bar:not(.in) > :not(.tl-back) { opacity: .25; } /* the backing stays opaque */
 .tl-svg.picking .tl-bar:not(.in) .tl-bt { fill: var(--team-muted); }
+.tl-svg.picking .tl-bt.halo:not(.in) { opacity: .25; } /* an open bar's words left of it, drawn over the boxes */
 .tl-chain { fill: none; stroke: var(--text); stroke-opacity: .7; stroke-width: 1.2; }
 .tl-chips { grid-column: 1 / -1; display: flex; flex-wrap: nowrap; gap: 6px; margin-bottom: 8px; overflow: hidden; }
 .tl-chips.all { flex-wrap: wrap; }
@@ -907,6 +908,25 @@ body.mini { height: auto; background: var(--bg); }
 .tl-chip.open { color: var(--text); }
 .tl-chip[aria-pressed="true"] { border-color: var(--text); color: var(--text); font-weight: 600; }
 .tl-chip:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+/* real traffic (team-view.js): a chip's name cut at 230 px, its "→5" and project whole and faint */
+.tl-chip { max-width: 230px; display: inline-flex; align-items: center; gap: 6px; }
+.tl-chip-t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tl-chip-n { flex: none; color: var(--faint); font: 11px var(--mono); }
+/* an idle stretch folded to a band ("⋯14m"), a box's " · 3m", a row's crowd as "+N" and its list in the card */
+.tl-fold { fill: var(--panel-2); }
+.tl-fold-t { font-size: 10px; fill: var(--faint); }
+.tl-tail { fill: var(--faint); font-weight: 400; }
+.tl-crowd { cursor: pointer; outline: none; }
+.tl-crowd rect { fill: var(--panel); stroke: var(--team-muted); stroke-dasharray: 2 2; }
+.tl-crowd.hot rect, .tl-crowd:focus-visible rect { stroke: var(--text); stroke-width: 2; stroke-dasharray: none; }
+.tl-crowd .tl-bt { fill: var(--team-muted); font-family: var(--mono); }
+.tl-svg.picking .tl-crowd { opacity: .25; }
+.tl-c-list { display: grid; gap: 2px; margin-top: 8px; max-height: 240px; overflow: auto; }
+.tl-c-item { all: unset; box-sizing: border-box; display: flex; gap: 4px; align-items: center; padding: 3px 4px; border-radius: 4px; cursor: pointer; font-size: 12.5px; white-space: nowrap; min-width: 0; }
+.tl-c-item:hover { background: var(--panel-2); }
+.tl-c-item:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+.tl-c-item .bot-dot { width: 8px; height: 8px; flex: none; }
+.tl-c-iname { margin-left: 6px; color: var(--text); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .tl-story { grid-column: 1 / -1; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; color: var(--team-muted); }
 .tl-s-head b { color: var(--text); font-weight: 600; }
 .tl-s-steps { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 3px; }

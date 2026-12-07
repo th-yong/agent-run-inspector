@@ -70,6 +70,26 @@ test('the same sender twice to one bot within a minute is two steps; another sen
   assert.deepEqual([...v.values()].map((x) => x.step), [1, 2]);
 });
 
+test('R4 a broadcast is one work: one sender, the same cleaned subject, other bots within 2 minutes of the first; one step', () => {
+  const to = (id, r, at, subject = '[ari] 부하 기준 다시 변경: 20', from = 'Lead') => msg(id, from, 'handoff', subject, at, { to: r });
+  const w = worksOf([to('a', 'Planner', 0), to('b', 'Designer', 3e3), to('c', 'Reviewer', 61e3, 'Re: 부하 기준 다시 변경: 20'), to('d', 'Dev', 119e3), to('e', 'QA', 121e3),
+    to('f', 'QA', 30e3, '부하 기준 다시 변경: 20', 'Planner'), to('g', 'Planner', 60e3, '부하 기준 변경: 10 → 12')]);
+  const of = Object.fromEntries([...w].map(([m, x]) => [m.id, [x.work.id, x.step]]));
+  assert.deepEqual([of.a, of.b, of.c, of.d], [['a', 1], ['a', 1], ['a', 1], ['a', 1]], 'within 2 min of the first, even past the 1-minute step');
+  assert.deepEqual(of.e, ['e', 1], 'past 2 minutes: a work of its own');
+  assert.deepEqual(of.f, ['f', 1], 'another sender: its own');
+  assert.deepEqual(of.g, ['g', 1], 'another subject: its own');
+  const again = worksOf([to('a', 'Dev', 0), to('b', 'Dev', 10e3)]); // the same bot twice: a resend, not a broadcast
+  assert.deepEqual([...again.values()].map((x) => x.work.id), ['a', 'b']);
+});
+
+test('R4/R5 in the lanes: one chip\'s work says how many bots it went to and its project; names are clean', () => {
+  const s = [bot('Lead'), ...['Planner', 'Designer', 'Dev'].map((n, i) => bot(n, [msg(`b${i}`, 'Lead', 'handoff', 'Re: [ari] 리뷰: acme/ari#156', now - 10 * M + i * 1e3)]))];
+  const m = laneModel(s, now);
+  assert.deepEqual(Object.values(m.works).map((w) => [w.name, w.to, w.project, w.steps.length]), [['리뷰 #156', 3, 'ari', 3]]);
+  assert.deepEqual(m.requests.map((q) => [q.label, q.step]), [['리뷰 #156', 1], ['리뷰 #156', 1], ['리뷰 #156', 1]]);
+});
+
 test('a work keeps its id in an earlier window, so a pick survives paging', () => {
   const live = laneModel(chain(), now);
   const past = laneModel(chain(), now, { from: now - 70 * M, to: now - 10 * M });

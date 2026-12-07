@@ -5,6 +5,7 @@ import { botState } from './bot-work.js';
 import { nowOf } from './mini.js';
 import { fmtDuration } from './format.js';
 import { S } from './strings.js';
+import { cleanTitle } from './lane-layout.js';
 
 const ORDER = ['lead', 'planner', 'designer', 'reviewer', 'dev', 'qa'];
 export const MAX_BARS = 40; // requests a window draws as bars; past this the oldest closed ones become dots (open ones stay)
@@ -40,9 +41,10 @@ export function botNow(s, mail, now = Date.now(), past = false, nameOf) {
  * @returns {{ window: { from, to, live }, rows: { name, label, team, divider, session, line, reports }[],
  *   requests: { id, from, to, kind, at, subject, label, end, closeBy?, expired?, sid, work, workName, step, body?, reply?: { from, at, excerpt? } }[],
  *   dots: { id, from, to, kind, at, title }[], external: string[],
- *   works: { [id]: { id, name, from, at, end: number|null, steps: { id, step, from, to, kind, at, subject, end, expired? }[] } } }}
+ *   works: { [id]: { id, name, from, at, end: number|null, to, project, steps: { id, step, from, to, kind, at, subject, end, expired? }[] } } }}
  *   rows: the biggest team first, each in role order (Lead … QA, then by name); `divider` on each team's first row
- *   when there are two teams or more. works: the works of the requests, as of the window's end.
+ *   when there are two teams or more. works: the works of the requests, as of the window's end; `to`: how many bots
+ *   its first step went to (a broadcast's "→5"), `project`: see projectOf.
  *   requests: sent by the window's end and not closed before its start; `end` is when it was answered (closeBy reply,
  *   status, or superseded: a newer request about the same "[tag] #N" was answered) or, unanswered for 24 h, when it
  *   expired (`expired`); null while open at the window's end. At most
@@ -111,7 +113,8 @@ export function laneModel(sessions, now = Date.now(), { from: f, to: t } = {}) {
       return { id: keyOf(m), step, from: m.from, to: m.to, kind: m.type, at: m.at, subject: workName(shortSubject(m.subject ?? '')), end, ...(end != null && !answered ? { expired: true } : {}) };
     });
     const done = steps.every((x) => x.end != null);
-    works[w.id] = { id: w.id, name: w.name, from: steps[0].from, at: steps[0].at, end: done ? Math.max(...steps.map((x) => x.end)) : null, steps };
+    works[w.id] = { id: w.id, name: w.name, from: steps[0].from, at: steps[0].at, end: done ? Math.max(...steps.map((x) => x.end)) : null, steps,
+      to: steps.filter((x) => x.step === 1).length, project: projectOf(w.steps[0].m.subject) };
   }
   return {
     window: { from, to, live },
@@ -123,16 +126,20 @@ export function laneModel(sessions, now = Date.now(), { from: f, to: t } = {}) {
 
 const ask = (m) => m.type === 'handoff' || m.type === 'question';
 const SAME_MS = 60e3; // one sender's requests this close to different bots are one step (sent at once)
-/** A work's name: its first request's subject without "Re:" and the "[project]" tags. */
-export const workName = (subject = '') => subject.replace(/^(re:\s*)+/i, '').replace(/^(\[[^\]]*\]\s*)+/, '').trim() || subject;
+const CAST_MS = 2 * 60e3; // one sender's same subject to several bots this close (from the first) is one work, one step
+/** A work's name: its first request's subject cleaned (lane-layout.js cleanTitle: no "Re:", "[project]", owner/repo). */
+export const workName = cleanTitle;
+/** The project a subject names: its "[project]" tag after "Re:", else the repo of an owner/repo#N in it; null: none. */
+export const projectOf = (subject = '') => /^(?:re:\s*)*\[([^\]]+)\]/i.exec(subject)?.[1] ?? /[\w.-]+\/([\w.-]+)#\d/.exec(subject)?.[1] ?? null;
 /**
  * Requests grouped into works (pure). A request joins: the work of the request it was sent while handling (`via`,
  * from the sender's own log; a reply joins its request by pairing already), unless the two already carry different
- * "[project] #N"; any request with the same "[project] #N" after "Re:"; else it is a work of its own. Never by a
+ * "[project] #N"; any request with the same "[project] #N" after "Re:"; then a broadcast: one sender's request with
+ * the same cleaned subject to another bot within 2 minutes of the first; else it is a work of its own. Never by a
  * similar subject.
  * @returns {Map<object, { step: number, work: { id, name, steps: { m, step }[] } }>} per request message; id: the
  *   first request's id (the same in every window), steps numbered by send time, a sender's requests to several bots
- *   at once sharing one number
+ *   at once (within a minute, or a broadcast's 2) sharing one number
  */
 export function worksOf(mail) {
   const reqs = mail.filter(ask).sort((a, b) => a.at - b.at || compare(keyOf(a), keyOf(b)));
@@ -155,13 +162,21 @@ export function worksOf(mail) {
   // the same turn, starting #150 starts a second work)
   const clash = (a, b) => { const x = tagsOf.get(root(a)); const y = tagsOf.get(root(b)); return x?.size && y?.size && ![...x].some((t) => y.has(t)); };
   for (const m of reqs) { const p = m.via && byId.get(m.via); if (p && !clash(m, p)) join(m, p); }
+  // then a broadcast: one sender's same cleaned subject to other bots within CAST_MS of the first is that one's work
+  const casts = new Map(); // sender + name -> { m: the first, to: its receivers }
+  for (const m of reqs) {
+    const name = cleanTitle(m.subject ?? ''); if (!name) continue;
+    const k = `${m.from}\u0000${name}`; const c = casts.get(k);
+    if (c && m.at - c.m.at <= CAST_MS && !c.to.has(m.to)) { c.to.add(m.to); if (!clash(m, c.m)) join(m, c.m); } else casts.set(k, { m, to: new Set([m.to]) });
+  }
   const out = new Map(); const works = new Map();
   for (const m of reqs) {
     const r = root(m);
     let w = works.get(r);
     if (!w) { w = { id: keyOf(r), name: workName(r.subject), steps: [], group: null, n: 0 }; works.set(r, w); }
     const g = w.group;
-    if (!(g && m.from === g.from && m.at - g.at <= SAME_MS && !g.to.has(m.to))) { w.n += 1; w.group = { from: m.from, at: m.at, to: new Set() }; }
+    const near = g && m.at - g.at <= (cleanTitle(m.subject ?? '') === g.name ? CAST_MS : SAME_MS);
+    if (!(near && m.from === g.from && !g.to.has(m.to))) { w.n += 1; w.group = { from: m.from, at: m.at, name: cleanTitle(m.subject ?? ''), to: new Set() }; }
     w.group.to.add(m.to);
     w.steps.push({ m, step: w.n });
     out.set(m, { step: w.n, work: w });

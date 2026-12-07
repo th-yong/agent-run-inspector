@@ -41,6 +41,20 @@ const a=mail('Lead','handoff','Sidebar plugin',40);S[4].mail=[a];
 const b=mail('Dev','handoff','Review the sidebar',26,{via:a.id});S[3].mail=[b];S[4].mail.push(mail('Reviewer','reply','Re: Review the sidebar',16,{requestId:b.id}));
 S[5].mail=[mail('Reviewer','handoff','Test the sidebar',15,{via:b.id})];S[2].mail=[mail('Reviewer','question','Check the sidebar spacing',14.8,{via:b.id})];
 }
+if(new URLSearchParams(location.search).get('real')==='1'){ // real-traffic shape (made up): bursts, broadcasts, mostly under a minute, idle stretches
+for(const x of S)x.mail=[];const at=Object.fromEntries(names.map((n,i)=>[n,S[i]]));
+const ask=(age,from,to,subject,took,type='handoff')=>[].concat(to).forEach((t,i)=>{const q=mail(from,type,subject,age-i*0.05);at[t].mail.push(q);if(took!=null)at[from].mail.push(mail(t,'reply','Re: '+subject,age-i*0.05-took,{requestId:q.id}));});
+const team=['Planner','Designer','Reviewer','Dev','QA'];
+ask(58.8,'Reviewer','Dev','[demo] #156 후속 2건',.4);ask(57,'Dev','Reviewer','Re: [demo] #156 후속 2건',.6);
+ask(56.2,'Reviewer',['QA','Designer'],'리뷰: acme/demo#156',.5);ask(55.6,'Lead',team,'부하 기준 변경: 10 → 12',.3);
+ask(54.4,'Lead',team,'부하 기준 다시 변경: 20',.3);ask(53.8,'Designer','Reviewer','Re: 리뷰: acme/demo#156',.2);
+ask(53.6,'Planner','Dev','[demo] #156 문구 확인',.2);ask(53.5,'QA','Dev','[demo] #156 재현 순서',.2);ask(53.4,'Designer','Dev','[demo] #156 여백 확인',.2);ask(53.3,'Lead','Dev','[demo] #156 일정',.2);
+ask(44.9,'Dev','Reviewer','[demo] #157 B안 구현',.5);ask(42.6,'Reviewer','QA','리뷰: acme/demo#157',4.6);ask(40.4,'Lead','Designer','[demo] 업데이트 창 버전 표시',1.2,'question');
+ask(30.2,'Reviewer','Designer','[demo] #157 디자인 확인',6.5);ask(29.9,'Reviewer','QA','리뷰: acme/demo#157 재확인',3.4);
+ask(23.6,'Designer','Dev','[demo] #157 blocking 1건',.8);ask(22.5,'Dev','Reviewer','Re: [demo] #157 blocking 1건',.4);
+ask(14.8,'Dev','Reviewer','[demo] #157 새 head 6ce00d9',.3);ask(14,'Reviewer','QA','리뷰: acme/demo#157 재확인 2',2.1);ask(13.7,'Reviewer','Designer','[demo] #157 디자인 재확인',3);
+ask(7.2,'Lead','Designer','[demo] B안 실데이터 개선');ask(5.9,'Lead','Dev','[demo] Team view B 후속');ask(2.7,'Planner','QA','[demo] 테스트 계획 확인',.2,'question');
+}
 window.fixture={fail:new URLSearchParams(location.search).get('fail')==='1',sessions,empty:false,calls:[],opened:[],windows:[],reply(){S[3].mail.push(mail('Dev','reply','Re: Check focus order',0,{requestId:S[4].mail[1].id}));}};
 // earlier hours: the same made-up team, every message moved back by whole hours (an hour ago and before is "past")
 const pastWindow=async({from,to})=>{window.fixture.windows.push({from,to});if(window.fixture.fail)throw new Error('made-up failure');const back=Math.round((now-to)/3600000)*3600000;
