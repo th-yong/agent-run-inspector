@@ -1,0 +1,517 @@
+// The Team panel: a summary line, the Team view's swimlanes shrunk to the sidebar (15 minutes, now at the right),
+// the requests still open, and detail screens for a bot and a work item. Each request is a bar on the row of the bot
+// it went to, labelled "Sender: subject": open, filled in that bot's colour and running to now; closed, grey and
+// ending in "↩ Sender". The asker's row says "waiting on …". Every other message is a faint dot. No legend.
+// A tap on a bar (or Enter) opens its sheet under the lanes, from what the window brought (no request of its own).
+// Earlier time: ‹ ›, dragging the lanes right, or a sideways swipe; only the window landed on is fetched and drawn.
+// Data comes from the worker (src/worker.ts), which asks Agent Run Inspector; what to show is src/view.ts, the bar
+// geometry ARI's own lane-layout.js. Motion: live, the lanes are drawn again every 5 s and an open bar's tip pulses
+// while its bot is at it; a past window, reduced motion and a hidden page are still.
+// CSP rule as in ARI: no style attributes, only CSSOM (el.style.x).
+import type { Lanes, Team, TeamState, TeamWindow } from './protocol'
+import { summary } from './text'
+import { barLayout, clearLabels, fitText, laneRows, timeX, waitLayout } from './lane-layout.js'
+import { ago, busyOf, cardOf, hm, ITEM_STATUS, lastHourOf, liveWindow, OPEN_SHOWN, openRequests, openTail, pageTo, problemOf, SPAN, STATE_WORDS, windowLabel } from './view'
+
+const SVG = 'http://www.w3.org/2000/svg'
+const ROW = 36; const HEAD = 18; const DIVIDER = 14 // px (the Designer's rules)
+const BAR = 12; const LANE_GAP = 4; const CW = 6.2; const LEFT_MAX = 150 // px: a bar, between its two lanes, a label character
+const PAINT_MS = 5_000
+const WHEEL = 120 // sideways scroll that turns a page
+const INSTALL = 'https://github.com/th-yong/agent-run-inspector#readme'
+const MARK: Record<string, string> = { handoff: '▸', question: '?', status: '·', reply: '↩' }
+const KIND: Record<string, string> = { handoff: 'Handoff', question: 'Question' }
+
+type El = HTMLElement
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text?: string): HTMLElementTagNameMap[K] => {
+  const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n
+}
+const svgEl = (tag: string, attrs: Record<string, string | number> = {}, parent?: Element): SVGElement => {
+  const n = document.createElementNS(SVG, tag) as SVGElement
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v))
+  parent?.append(n)
+  return n
+}
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+const hueOf = (name: string) => state.team?.bots.find((b) => b.name === name)?.color ?? 0
+const dot = (name: string) => { const d = el('span', `dot c-${hueOf(name)}`); d.setAttribute('aria-hidden', 'true'); return d }
+const labelOf = (lanes: Lanes | null, name: string) => lanes?.rows.find((r) => r.name === name)?.label ?? name
+const who = (lanes: Lanes | null, name: string) => [dot(name), labelOf(lanes, name)] as const
+
+let state: TeamState = { status: 'loading', team: null }
+const root = (document.getElementById('root') ?? document.body) as El
+const main = el('div', 'main'); const detail = el('div', 'detail'); detail.hidden = true
+root.append(main, detail)
+
+// ---- open in ARI (a press: the frame lets openExternal run only inside one) ----
+async function openAri(s?: string): Promise<void> {
+  try {
+    const { url } = await orca.plugin.request('ari.openUrl', s ? { s } : {})
+    if (url) await orca.shell?.openExternal(url)
+  } catch {
+    // ponytail: a refused or failed open stays silent, as in v0
+  }
+}
+const openButton = (s?: string) => {
+  const b = el('button', 'ari', 'Open in Agent Run Inspector ↗'); b.type = 'button'
+  b.addEventListener('click', () => void openAri(s))
+  return b
+}
+
+// ---- main screen: problem box, summary, pager, lanes, sheet, open list ----
+const box = el('div', 'box'); const boxTitle = el('b'); const boxBody = el('span'); box.append(boxTitle, boxBody)
+const empty = el('div', 'empty')
+const live = el('div', 'live') // what goes .45 and still when the data is old
+const sum = el('div', 'sum'); const sumText = el('b'); const sumAge = el('span'); sum.append(sumText, sumAge)
+const pager = el('div', 'pager')
+const earlier = el('button', 'page', '‹'); earlier.type = 'button'; earlier.setAttribute('aria-label', 'Earlier 15 minutes')
+const winLabel = el('span', 'win')
+const toNow = el('button', 'now', 'Now →'); toNow.type = 'button'
+const later = el('button', 'page', '›'); later.type = 'button'; later.setAttribute('aria-label', 'Later 15 minutes')
+pager.append(earlier, winLabel, toNow, later)
+const lanes = el('div', 'lanes')
+const names = el('div', 'names')
+const time = el('div', 'time'); const stage = el('div', 'stage') // stage: what a drag moves
+const svg = svgEl('svg', { class: 'svg' }) as SVGSVGElement
+const hide = { 'aria-hidden': 'true' } // only the bars are for a screen reader: buttons that open their sheet
+const gAxis = svgEl('g', hide, svg); const gDots = svgEl('g', hide, svg); const gWait = svgEl('g', hide, svg); const gBars = svgEl('g', {}, svg)
+const gWaitText = svgEl('g', hide, svg)
+const glow = el('div', 'glow') // the pulsing tips: HTML boxes (an animated SVG element repaints its whole SVG)
+stage.append(svg, glow); time.append(stage); lanes.append(names, time)
+const noneText = el('div', 'none-lanes')
+const sheet = el('div', 'sheet'); sheet.id = 'sheet'; sheet.hidden = true
+sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-label', 'Request detail')
+const openHead = el('h4'); const openList = el('div', 'list'); const showAll = el('button', 'more'); showAll.type = 'button'
+const nothing = el('div', 'none', 'Nothing open')
+live.append(sum, pager, lanes, noneText, sheet, openHead, openList, showAll, nothing, openButton())
+main.append(box, empty, live)
+
+let all = false // "Show all N" pressed
+showAll.addEventListener('click', () => { all = true; paint() })
+
+// ---- the window shown: live (the newest team, cut to 15 minutes) or one earlier window, fetched once ----
+let past: { from: number; to: number } | null = null
+let pastLanes: Lanes | null = null // the past window's data: dropped on leaving it
+let failed = false // the past window could not be read
+let first: number | null = null // the oldest time ARI has a record for (a past window's answer says)
+let busyFetch = false
+const still = () => state.status !== 'ok' // off or sign-in: the last data, dimmed and frozen at its own time
+function model(): Lanes | null {
+  if (past) return pastLanes ?? { window: { ...past, live: false }, rows: state.team?.lanes?.rows ?? [], requests: [], dots: [], external: [] }
+  const L = state.team?.lanes
+  if (!L) return null
+  const m = liveWindow(L, still() ? state.team!.at : Date.now())
+  return still() ? { ...m, window: { ...m.window, live: false } } : m
+}
+
+// a list row pointed at or focused lights its request in the lanes, the rest go to .15
+let hl: string | null = null
+function setHl(id: string | null): void {
+  hl = id
+  lanes.classList.toggle('hl', Boolean(id))
+  lanes.querySelectorAll('[data-l]').forEach((n) => n.classList.toggle('on', n.getAttribute('data-l') === id))
+}
+openList.addEventListener('pointerover', (e) => { const r = (e.target as Element).closest<El>('[data-l]'); if (r) setHl(r.dataset.l ?? null) })
+openList.addEventListener('pointerleave', () => { if (!openList.contains(document.activeElement)) setHl(null) })
+openList.addEventListener('focusin', (e) => setHl((e.target as Element).closest<El>('[data-l]')?.dataset.l ?? null))
+openList.addEventListener('focusout', (e) => { if (!openList.contains(e.relatedTarget as Node | null)) setHl(null) })
+
+// The SVG keeps its elements by key and only moves what moved: a 5 s repaint rebuilds nothing that stayed
+const kept = new Map<string, Element>(); let used = new Set<string>()
+function at(layer: Element, key: string, tag: string, attrs: Record<string, string | number>, text?: string): Element {
+  let n = kept.get(key)
+  if (!n) { n = svgEl(tag, {}, layer); kept.set(key, n) }
+  used.add(key)
+  for (const [k, v] of Object.entries(attrs)) { const s = String(v); if (n.getAttribute(k) !== s) n.setAttribute(k, s) }
+  if (text !== undefined && n.textContent !== text) n.textContent = text
+  return n
+}
+const nameButtons = new Map<string, HTMLButtonElement>()
+const tipBoxes = new Map<string, El>()
+let axisKey = ''
+function dropLanes(): void { // a window left: nothing of it stays
+  closeSheet()
+  for (const n of kept.values()) n.remove()
+  kept.clear(); axisKey = ''
+  for (const t of tipBoxes.values()) t.remove()
+  tipBoxes.clear()
+}
+
+function paintNames(m: Lanes, ys: number[]): void {
+  const kids: El[] = []
+  m.rows.forEach((r, i) => {
+    let b = nameButtons.get(r.name)
+    if (!b) {
+      b = el('button', 'name'); b.type = 'button'
+      b.append(el('span', 'dot'), el('span', 'label'))
+      b.addEventListener('click', () => show({ kind: 'bot', name: r.name }, b!))
+      nameButtons.set(r.name, b)
+    }
+    b.firstElementChild!.className = `dot c-${hueOf(r.name)}`
+    b.lastElementChild!.textContent = r.label
+    b.title = r.name
+    b.style.top = `${ys[i] - ROW / 2}px`
+    kids.push(b)
+    if (r.divider) {
+      const t = el('div', 'team', r.team); t.style.top = `${ys[i] - ROW / 2 - DIVIDER}px`; kids.push(t)
+    }
+  })
+  if (names.children.length !== kids.length || kids.some((k, i) => names.children[i] !== k)) names.replaceChildren(...kids)
+}
+
+function paintLanes(m: Lanes): void {
+  const w = time.clientWidth
+  const { ys, height } = laneRows(m.rows, { row: ROW, head: HEAD, divider: DIVIDER })
+  lanes.style.height = `${height}px`
+  paintNames(m, ys)
+  if (!w) return
+  const { from, to, live: isLive } = m.window
+  const L = 2; const R = w - 4; const X = timeX(to, L, R, SPAN)
+  const y = new Map(m.rows.map((r, i) => [r.name, ys[i]]))
+  const key = `${w} ${height} ${ys.join()} ${isLive} ${hm(to)}`
+  if (key !== axisKey) { // the axis changes with the size, the rows and the minute
+    axisKey = key
+    svg.setAttribute('width', String(w)); svg.setAttribute('height', String(height)); svg.setAttribute('viewBox', `0 0 ${w} ${height}`)
+    gAxis.replaceChildren()
+    for (let i = 0; i <= 3; i++) {
+      const t = to - (SPAN * i) / 3; const x = X(t)
+      svgEl('line', { x1: x, x2: x, y1: HEAD - 4, y2: height - 2, class: 'grid' }, gAxis)
+      svgEl('text', { x, y: HEAD - 7, class: 'axis', 'text-anchor': i === 3 ? 'start' : i ? 'middle' : 'end' }, gAxis).textContent = isLive && !i ? 'now' : hm(t)
+    }
+    m.rows.forEach((_, i) => svgEl('line', { x1: L, x2: R, y1: ys[i] + ROW / 2, y2: ys[i] + ROW / 2, class: 'base' }, gAxis))
+  }
+  used = new Set()
+  const rm = reduced() || !isLive
+  for (const d of m.dots) {
+    if (!y.has(d.from) || d.at < from) continue
+    const c = at(gDots, `d:${d.id}`, 'circle', { cx: X(d.at), cy: y.get(d.from)! + ROW / 2 - 5, r: 1.6, class: 'mdot' })
+    at(c, `d:${d.id}:t`, 'title', {}, d.title)
+  }
+  const byId = new Map(m.requests.map((q) => [q.id, q]))
+  const shownReqs = m.requests.filter((q) => q.end == null || q.end >= from).map((q) => (q.end == null ? { ...q, label: `${q.label} · ${openTail(q, m.window)}` } : q))
+  const bars = barLayout(shownReqs, { x: X, left: L, right: R, cw: CW, leftMax: LEFT_MAX, back: 30 })
+    .filter((b) => y.has(byId.get(b.id)!.to) && y.has(byId.get(b.id)!.from))
+  // labels that would cross: open work and "waiting on …" win, a closed bar's words give way (its sheet says them)
+  const boxes: { x0: number; x1: number; y0: number; y1: number; win: boolean; what?: string }[] = []
+  const waits = waitLayout(m.requests, { x: X, left: L }).filter((wt) => y.has(wt.row)).map((wt) => {
+    const yw = y.get(wt.row)! + ROW / 2 - 7
+    const text = fitText(`waiting on ${wt.names.map((n) => labelOf(m, n)).join(', ')}`, Math.min(R - L - 4, Math.max(R - Math.min(...wt.lines.map((l) => l.x0)) - 6, 90)), CW)
+    if (text) boxes.push({ x0: R - 4 - text.length * CW, x1: R - 4, y0: yw - 13, y1: yw - 1, win: true })
+    return { wt, yw, text }
+  })
+  const geo = bars.map((b) => {
+    const top = y.get(b.row)! - BAR - LANE_GAP / 2 + b.lane * (BAR + LANE_GAP)
+    if (b.open) boxes.push({ x0: b.x0, x1: b.x1, y0: top, y1: top + BAR, win: true })
+    const tw = b.text.length * CW
+    if (b.text) boxes.push({ x0: b.place === 'left' ? b.x0 - 5 - tw : b.x0 + 13, x1: b.place === 'left' ? b.x0 - 5 : b.x0 + 13 + tw, y0: top, y1: top + BAR, win: b.open, what: `${b.id}:text` })
+    return top
+  })
+  bars.forEach((b, i) => { if (b.back) boxes.push({ x0: b.x1 + 4, x1: b.x1 + 4 + b.back.length * CW, y0: geo[i], y1: geo[i] + BAR, win: false, what: `${b.id}:back` }) })
+  const drop = new Set<string>()
+  clearLabels(boxes).forEach((k, i) => { if (!k && boxes[i].what) drop.add(boxes[i].what!) })
+  for (const { wt, yw, text } of waits) {
+    for (const l of wt.lines) at(gWait, `w:${l.id}`, 'line', { x1: l.x0, x2: R, y1: yw, y2: yw, class: 'wait', 'data-l': l.id })
+    if (text) at(gWaitText, `wt:${wt.row}`, 'text', { x: R - 4, y: yw - 3, class: 'wt', 'text-anchor': 'end' }, text)
+  }
+  const tips = new Set<string>()
+  bars.forEach((b, i) => {
+    const q = byId.get(b.id)!
+    const top = geo[i]; const mid = top + BAR / 2; const k = `b:${q.id}`
+    const busy = busyOf(state.team, q.to)
+    const st = b.open ? (isLive ? `${busy ? 'working' : 'to answer ·'} ${openTail(q, m.window)}` : openTail(q, m.window)) : null
+    const g = at(gBars, k, 'g', { class: `bar k-${q.kind} c-${hueOf(q.to)}${b.open ? ' open' : ''}${q.id === sheetId ? ' hot' : ''}`, 'data-l': q.id, role: 'button', tabindex: 0,
+      'aria-label': `${q.from} asked ${q.to}: ${q.subject} · ${st ?? (q.expired ? 'expired unanswered' : `done, sent back to ${q.from}`)}`, 'aria-controls': 'sheet' })
+    at(g, `${k}:r`, 'rect', { x: b.x0, y: top, width: b.x1 - b.x0, height: BAR, rx: 3.5 })
+    at(g, `${k}:d`, 'circle', { cx: b.x0 + 6, cy: mid, r: 2.6, class: `c-${hueOf(q.from)}` })
+    const tk = `${k}:l`
+    if (b.text && !drop.has(`${b.id}:text`)) at(g, tk, 'text', b.place === 'left' ? { x: b.x0 - 5, y: mid + 3.5, 'text-anchor': 'end', class: 'bt on halo' }
+      : { x: b.x0 + 13, y: mid + 3.5, class: `bt${b.open ? ' on' : ''}` }, b.text)
+    if (b.back && !drop.has(`${b.id}:back`)) at(g, `${k}:b`, 'text', { x: b.x1 + 4, y: mid + 3.5, class: 'bt' }, b.back)
+    if (b.open && isLive && busy && !rm) { // the tip at now, while its bot is at it; none for an idle bot or in the past
+      tips.add(q.id)
+      let t = tipBoxes.get(q.id)
+      if (!t) { t = el('span', `tip c-${hueOf(q.to)}`); t.dataset.l = q.id; tipBoxes.set(q.id, t); glow.append(t) }
+      t.style.left = `${R - 3}px`; t.style.top = `${top}px`
+    }
+  })
+  for (const [k, n] of kept) if (!used.has(k)) { n.remove(); kept.delete(k) }
+  for (const [id, t] of tipBoxes) if (!tips.has(id)) { t.remove(); tipBoxes.delete(id) }
+  noneText.hidden = !failed && m.requests.length + m.dots.length > 0
+  noneText.textContent = failed ? "Couldn't load this window" : isLive ? 'No bot-to-bot messages in the last 15 minutes' : 'No bot-to-bot messages in this window'
+  setHl(hl)
+  if (sheetId) { if (bars.some((b) => b.id === sheetId)) fillSheet(); else closeSheet() }
+}
+
+// ---- the sheet: one request's whole life, under the lanes; another bar swaps it, × or Esc closes it ----
+let sheetId: string | null = null; let sheetKey = ''
+const barOf = (id: string | null) => (id ? kept.get(`b:${id}`) as SVGGElement | undefined : undefined)
+function fillSheet(): void {
+  const m = model()
+  const q = m?.requests.find((r) => r.id === sheetId)
+  if (!m || !q) { closeSheet(); return }
+  const c = cardOf(q, m.window, still() ? state.team!.at : Date.now(), busyOf(state.team, q.to))
+  const key = JSON.stringify([q, c])
+  if (key === sheetKey) return // the age ticks once a minute: the sheet is built again only when what it says changed
+  sheetKey = key
+  const dim = (edge: string | null) => (edge ? [el('span', 'edge', ` · ${edge} this window`)] : [])
+  const x = el('button', 'x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.addEventListener('click', () => closeSheet(true))
+  const head = el('div', 'hd'); head.append(...who(m, q.from), ' → ', ...who(m, q.to), el('span', 'kd', KIND[q.kind] ?? q.kind))
+  const st = el('div', `st ${c.state}${c.pulse && !reduced() ? ' pulse' : ''}`); st.append(el('i'), c.state === 'done' ? 'Done' : STATE_WORDS[c.state as 'working'](c.age!))
+  const kids: Node[] = [x, head, st, el('div', 'ti', q.subject)]
+  if (q.body) kids.push(el('div', 'bd', q.body))
+  const tm = el('div', 'tm'); tm.append('Sent ', el('b', '', hm(q.at)), ...dim(c.sent.edge))
+  if (c.back) tm.append(' → back ', el('b', '', hm(c.back.at)), ` · ${c.back.took}`)
+  else tm.append(c.expired ? ' · no reply' : ' · no reply yet')
+  kids.push(tm)
+  if (c.back) {
+    const rp = el('div', 'rp'); const h = el('div', 'rh', `↩ ${labelOf(m, c.back.from)} replied ${hm(c.back.at)}`); h.append(...dim(c.back.edge)); rp.append(h)
+    if (c.back.excerpt) rp.append(el('div', 'rx', c.back.excerpt))
+    kids.push(rp)
+  }
+  kids.push(openButton(q.sid))
+  sheet.replaceChildren(...kids)
+}
+function openSheet(id: string): void {
+  if (sheetId !== id) { barOf(sheetId)?.classList.remove('hot'); sheetId = id; sheetKey = ''; barOf(id)?.classList.add('hot') }
+  sheet.hidden = false
+  fillSheet()
+}
+function closeSheet(refocus = false): void {
+  const g = barOf(sheetId)
+  g?.classList.remove('hot')
+  sheetId = null; sheetKey = ''; sheet.hidden = true; sheet.replaceChildren()
+  if (refocus && g?.isConnected) g.focus()
+}
+const barAt = (n: EventTarget | null) => (n as Element | null)?.closest?.('.bar')?.getAttribute('data-l') ?? null
+gBars.addEventListener('click', (e) => { const id = barAt(e.target); if (id && !dragged) openSheet(id) })
+gBars.addEventListener('keydown', (e) => {
+  const id = barAt(e.target)
+  if (id && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openSheet(id) }
+})
+
+// ---- paging: ‹ ›, Now →, drag (half speed, a sixth of the width turns), sideways swipe ----
+function paintPager(m: Lanes | null): void {
+  winLabel.textContent = m ? (failed && past ? `${hm(past.from)}–${hm(past.to)} · couldn't load` : windowLabel(m.window)) : ''
+  toNow.hidden = !past; later.disabled = !past
+  earlier.disabled = still() || (first != null && (past?.from ?? Date.now() - SPAN) <= first)
+  live.classList.toggle('past', Boolean(past))
+}
+async function go(d: number): Promise<void> {
+  if (d > 0 && earlier.disabled) return
+  const now = Date.now()
+  const to = pageTo(past?.to ?? now, d, now)
+  dropLanes(); pastLanes = null; failed = false
+  if (!Number.isFinite(to)) { past = null; paint(); run(); return }
+  // ponytail: a past window is fetched again each time it is landed on; no cache, as the spec asks
+  past = { from: to - SPAN, to }
+  stop(); paint()
+  if (busyFetch) return // fast turns: the fetch under way finishes, then only the window landed on last is asked for
+  busyFetch = true
+  try {
+    for (let want = past; want; want = past !== want ? past : null) {
+      let got: TeamWindow | null = null
+      try { got = await orca.plugin.request('team.window', want) } catch { /* drawn as a failed window below */ }
+      if (past !== want) continue // moved on (or back to now) meanwhile
+      first = got?.first ?? first
+      pastLanes = got?.lanes ? { ...got.lanes, window: { ...want, live: false } } : null
+      failed = !got
+      paint()
+    }
+  } finally { busyFetch = false }
+}
+earlier.addEventListener('click', () => void go(1))
+later.addEventListener('click', () => void go(-1))
+toNow.addEventListener('click', () => void go(0))
+let drag: { x: number; dx: number } | null = null; let dragged = false
+time.addEventListener('pointerdown', (e) => { if (e.button === 0 && !still()) { drag = { x: e.clientX, dx: 0 }; dragged = false } })
+time.addEventListener('pointermove', (e) => {
+  if (!drag) return
+  drag.dx = e.clientX - drag.x
+  if (Math.abs(drag.dx) > 3 && !dragged) { dragged = true; time.setPointerCapture?.(e.pointerId) }
+  stage.style.transform = dragged ? `translateX(${drag.dx * 0.5}px)` : ''
+})
+const endDrag = () => {
+  if (!drag) return
+  const { dx } = drag; drag = null; stage.style.transform = ''
+  const turn = time.clientWidth / 6
+  if (dx > turn) void go(1); else if (dx < -turn && past) void go(-1)
+  setTimeout(() => { dragged = false }) // the click that ends a drag opens no sheet
+}
+time.addEventListener('pointerup', endDrag); time.addEventListener('pointercancel', endDrag)
+let wheel = 0
+time.addEventListener('wheel', (e) => {
+  if (still() || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
+  e.preventDefault(); wheel += e.deltaX
+  if (wheel < -WHEEL) { wheel = 0; void go(1) } else if (wheel > WHEEL) { wheel = 0; if (past) void go(-1) }
+}, { passive: false })
+
+// ---- the open list (live): one row per request, a press opens its sheet ----
+const listRows = new Map<string, HTMLButtonElement>()
+function paintList(team: Team, now: number): void {
+  const open = openRequests(team)
+  openHead.textContent = `Open · ${open.length}`
+  const shown = all ? open : open.slice(0, OPEN_SHOWN)
+  const rows = shown.map((q) => {
+    let r = listRows.get(q.id)
+    if (!r) {
+      r = el('button', `row k-${q.kind}`); r.type = 'button'
+      r.dataset.l = q.id
+      r.setAttribute('aria-controls', 'sheet')
+      r.addEventListener('click', () => { if (past) void go(0); openSheet(q.id) })
+      listRows.set(q.id, r)
+    }
+    const t = el('span', 't'); t.append(...who(team.lanes!, q.from), ' → ', ...who(team.lanes!, q.to))
+    r.replaceChildren(el('i', '', MARK[q.kind]), t, el('span', 'a', ago(now - q.at)), el('span', 's', q.subject))
+    r.title = `${q.from} → ${q.to} · ${q.kind}: ${q.subject}`
+    return r
+  })
+  for (const id of [...listRows.keys()]) if (!shown.some((q) => q.id === id)) listRows.delete(id)
+  if (openList.children.length !== rows.length || rows.some((r, i) => openList.children[i] !== r)) openList.replaceChildren(...rows)
+  showAll.hidden = all || open.length <= OPEN_SHOWN
+  showAll.textContent = `Show all ${open.length}`
+  nothing.hidden = open.length > 0
+}
+
+function paint(): void {
+  const s = state
+  const p = problemOf(s)
+  box.hidden = !p
+  if (p) {
+    box.className = `box ${p.tone}`
+    boxTitle.textContent = p.title
+    const [before, after] = p.mono ? p.body.split(p.mono) : [p.body]
+    boxBody.replaceChildren(before, ...(p.mono ? [el('code', '', p.mono), after] : []))
+    boxBody.hidden = !p.body
+  }
+  empty.hidden = s.status !== 'missing' && !(s.status === 'loading' && !s.team)
+  if (s.status === 'missing') {
+    const a = el('button', 'link', 'How to install ↗'); a.type = 'button'
+    a.addEventListener('click', () => void orca.shell?.openExternal(INSTALL).catch(() => {}))
+    empty.replaceChildren(el('div', '', "Agent Run Inspector isn't installed"), el('div', 'hint', 'Install it (npm i -g agent-run-inspector), then run: ari service install'), a)
+  } else if (s.status === 'loading') empty.replaceChildren(el('div', '', 'Loading the team…'))
+  const team = s.team
+  live.hidden = !team?.lanes || s.status === 'missing' || s.status === 'update'
+  if (live.hidden || !team) return
+  live.classList.toggle('frozen', still())
+  sumText.textContent = still() ? `Last known: ${summary(team.counts)}` : summary(team.counts)
+  sumAge.textContent = `updated ${ago(Date.now() - team.at) === 'now' ? 'just now' : `${ago(Date.now() - team.at)} ago`}`
+  const m = model()
+  paintPager(m)
+  if (m) paintLanes(m)
+  paintList(team, still() ? team.at : Date.now())
+}
+
+function update(next: TeamState): void {
+  state = next
+  if (still() && past) { past = null; pastLanes = null; dropLanes() } // ARI went away: back to its last live data
+  paint() // a past window keeps its own lanes; the summary and the open list follow
+  if (screen) paintDetail() // a bot's detail follows the data
+}
+
+// ---- detail screens: a bot, a work item; ← and Esc go back, to the row that opened it ----
+type Screen = { kind: 'bot'; name: string } | { kind: 'item'; bot: string; number: number | null; title: string }
+let screen: Screen | null = null
+let opener: El | null = null
+const back: { screen: Screen; opener: El | null }[] = []
+
+function show(next: Screen, from: El): void {
+  if (screen) back.push({ screen, opener })
+  screen = next; opener = from
+  main.hidden = true; detail.hidden = false
+  paintDetail()
+  detail.querySelector<El>('.back')?.focus()
+}
+function goBack(): void {
+  const prev = back.pop()
+  const to = opener
+  screen = prev?.screen ?? null; opener = prev?.opener ?? null
+  main.hidden = Boolean(screen); detail.hidden = !screen
+  if (screen) paintDetail(); else paint()
+  if (to?.isConnected) to.focus()
+}
+/** From a bot's last hour back to the lanes, with that request's sheet open. */
+function toSheet(id: string): void {
+  screen = null; opener = null; back.length = 0
+  main.hidden = false; detail.hidden = true
+  if (past) void go(0)
+  paint(); openSheet(id); sheet.querySelector<El>('.x')?.focus()
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return
+  if (screen) { e.preventDefault(); goBack() } else if (sheetId) { e.preventDefault(); closeSheet(sheet.contains(document.activeElement) || barAt(document.activeElement) === sheetId) }
+})
+
+function bar(title: string | (string | Node)[]): El {
+  const b = el('div', 'top'); const btn = el('button', 'back', '←'); btn.type = 'button'
+  btn.setAttribute('aria-label', 'Back'); btn.addEventListener('click', goBack)
+  const t = el('b'); t.append(...(Array.isArray(title) ? title : [title]))
+  b.append(btn, t)
+  return b
+}
+const h4 = (t: string) => el('h4', '', t)
+function kv(pairs: [string, (string | Node)[] | string, string?][]): El {
+  const dl = el('dl', 'kv')
+  for (const [k, v, cls] of pairs) { const dd = el('dd', cls ?? ''); dd.append(...(Array.isArray(v) ? v : [v])); dl.append(el('dt', '', k), dd) }
+  return dl
+}
+
+function paintDetail(): void {
+  const team = state.team
+  if (!screen) return
+  const L = team?.lanes ?? null
+  const name = screen.kind === 'bot' ? screen.name : screen.bot
+  const b = team?.bots.find((x) => x.name === name)
+  if (screen.kind === 'item') {
+    const n = screen.number
+    const it = b?.work?.find((i) => i.number === n) ?? { number: n, title: screen.title, status: '', text: '' }
+    detail.replaceChildren(bar('Item'), el('div', 'subj', `${it.number != null ? `#${it.number} ` : ''}${it.title}`),
+      kv([['Status', [el('span', `st-i st-${it.status}`), ITEM_STATUS[it.status] ?? it.status]], ['Bot', [...who(L, name)]], ...(it.text ? [['', it.text, 'muted'] as [string, string, string]] : [])]),
+      openButton(b?.sid))
+    return
+  }
+  const kids: Node[] = [bar([...who(L, name)])]
+  if (b) {
+    const line = el('div', 'line2'); if (b.lineKind === 'running') line.append(el('span', 'pulse')); line.append(b.line); kids.push(line)
+    const work = b.work ?? []
+    kids.push(h4(`Items · ${b.items.open} open`))
+    if (!work.length) kids.push(el('div', 'muted', 'None'))
+    for (const i of work) {
+      const r = el('button', 'item'); r.type = 'button'
+      r.append(el('span', `st-i st-${i.status}`), el('span', '', `${i.number != null ? `#${i.number} ` : ''}${i.title}`), el('span', 's', i.text))
+      r.addEventListener('click', () => show({ kind: 'item', bot: name, number: i.number, title: i.title }, r))
+      kids.push(r)
+    }
+    kids.push(h4('Last hour'))
+    const hour = team ? lastHourOf(team, name) : []
+    if (!hour.length) kids.push(el('div', 'muted', 'No messages'))
+    for (const m of hour) {
+      const r = el(m.request ? 'button' : 'div', `row k-${m.kind}`)
+      if (r instanceof HTMLButtonElement) { r.type = 'button'; r.addEventListener('click', () => toSheet(m.request!)) }
+      r.append(el('i', '', MARK[m.kind] ?? '·'), el('span', 't', m.text), el('span', 'a', m.age), el('span', 's', m.subject))
+      kids.push(r)
+    }
+  }
+  kids.push(openButton(b?.sid))
+  detail.replaceChildren(...kids)
+}
+
+// ---- data and the clock: a live window is drawn again every 5 s; a past one, a hidden page: nothing runs ----
+let timer: ReturnType<typeof setInterval> | undefined
+function run(): void { if (!timer && !past && !document.hidden) timer = setInterval(() => { if (!screen) paint() }, PAINT_MS) }
+function stop(): void { clearInterval(timer); timer = undefined }
+document.addEventListener('visibilitychange', () => {
+  document.documentElement.classList.toggle('paused', document.hidden)
+  if (document.hidden) stop(); else { run(); if (!screen) paint() }
+})
+new ResizeObserver(() => { axisKey = ''; if (!screen) paint() }).observe(time)
+
+orca.plugin.on('team.changed', update)
+void orca.plugin.request('team.get').then(update, () => {})
+void (async () => { // while this page is open the worker asks ARI every 15 s: keep one watch request open
+  for (;;) {
+    let pause = 1_000
+    try { await orca.plugin.request('team.watch', undefined, { timeoutMs: 110_000 }) } catch { pause = 5_000 } // the worker is restarting
+    await new Promise((r) => setTimeout(r, pause))
+  }
+})()
+run()

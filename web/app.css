@@ -878,7 +878,7 @@ body.mini { height: auto; background: var(--bg); }
 .tl-c-kind { font-size: 11.5px; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; line-height: 17px; flex: none; }
 .tl-c-st { margin-left: auto; font-weight: 600; white-space: nowrap; display: flex; align-items: center; gap: 5px; flex: none; }
 .tl-c-st i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.tl-c-st.working { color: var(--team-live); } .tl-c-st.waiting { color: var(--team-warn); } .tl-c-st.done { color: var(--team-muted); }
+.tl-c-st.working { color: var(--team-live); } .tl-c-st.answer { color: inherit; } .tl-c-st.waiting { color: var(--team-warn); } .tl-c-st.done { color: var(--team-muted); }
 .tl-c-st.pulse i { will-change: opacity; animation: tl-c-pulse 2.4s ease-in-out infinite; }
 @keyframes tl-c-pulse { 50% { opacity: .3; } }
 @media (prefers-reduced-motion: reduce) { .tl-c-st.pulse i { animation: none; } }

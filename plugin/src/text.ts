@@ -1,7 +1,7 @@
 // Words both the status bar (worker) and the panel use.
 import type { Team, TeamState } from './protocol'
 
-export const MIN_ARI = '0.23.0' // the first Agent Run Inspector with GET /api/team
+export const MIN_ARI = '0.27.0' // the first Agent Run Inspector whose GET /api/team has the bars and each bot's run and items
 
 /** "3 working · ○2 pending", "3 working", or "Team idle". */
 export function summary(counts: Team['counts']): string {

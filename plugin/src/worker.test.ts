@@ -54,7 +54,7 @@ test('ok: sends the Bearer token without Origin, hands the team on, and keeps th
   assert.deepEqual(r.state.team, team)
   assert.equal(r.ari.seen[0].authorization, `Bearer ${TOKEN}`)
   assert.equal(r.ari.seen[0].origin, undefined)
-  assert.deepEqual(bar(r.host), ['1 working · ○2 pending · Needs you'])
+  assert.deepEqual(bar(r.host), ['1 working · ○3 pending · Needs you'])
   const everything = JSON.stringify([r.worker.logs, r.worker.posts, r.host.data(), r.host.calls, r.state])
   assert.ok(!everything.includes(TOKEN), 'the token stays in the worker')
   assert.deepEqual(r.host.data().storage.last, team, 'the last team is kept for when ARI is off')
@@ -62,10 +62,10 @@ test('ok: sends the Bearer token without Origin, hands the team on, and keeps th
   await r.done()
 })
 
-test('the open link signs in once and names the bot; it is the only answer with the token', async () => {
+test('the open link signs in once and names the run; it is the only answer with the token', async () => {
   const r = await run({ token: TOKEN }, () => [200, JSON.stringify(fakeTeam())])
-  const { url } = await r.worker.request('ari.openUrl', { bot: 'demo Dev' })
-  assert.equal(url, `http://127.0.0.1:${r.ari.port}/?bot=demo+Dev&t=${TOKEN}`)
+  const { url } = await r.worker.request('ari.openUrl', { s: 'run-0001' })
+  assert.equal(url, `http://127.0.0.1:${r.ari.port}/?s=run-0001&t=${TOKEN}`)
   await r.done()
 })
 
@@ -102,5 +102,31 @@ test('update: an ARI before /api/team turns the header away but takes the cookie
   const r = await run({ token: TOKEN }, () => [404, ''])
   assert.equal(r.state.status, 'update')
   assert.deepEqual(bar(r.host), ['ARI update'])
+  await r.done()
+})
+
+test('update: a 0.23 to 0.26 ARI answers /api/team without the lanes or the bots\' items; its team is kept, its version shown', async () => {
+  const { lanes, ...old } = fakeTeam()
+  const r = await run({ token: TOKEN }, () => [200, JSON.stringify({ ...old, version: '0.24.0' })])
+  assert.equal(r.state.status, 'update')
+  assert.equal(r.state.ariVersion, '0.24.0')
+  assert.equal(r.state.team?.counts.working, 1)
+  await r.done()
+  const t = fakeTeam()
+  const r26 = await run({ token: TOKEN }, () => [200, JSON.stringify({ ...t, version: '0.26.1', bots: t.bots.map(({ work, sid, ...b }) => b) })])
+  assert.equal(r26.state.status, 'update')
+  assert.equal(r26.state.ariVersion, '0.26.1')
+  await r26.done()
+})
+
+test('team.window: asks ARI for one earlier window with the token, and only for a window ARI takes', async () => {
+  const win = { lanes: fakeTeam(1_000_000).lanes, first: 5 }
+  const r = await run({ token: TOKEN }, (req) => (req.url === '/api/team?from=100000&to=1000000' ? [200, JSON.stringify(win)] : req.url === '/api/team' ? [200, JSON.stringify(fakeTeam())] : [500, '']))
+  assert.deepEqual(await r.worker.request('team.window', { from: 100_000, to: 1_000_000 }), win)
+  assert.equal(r.ari.seen.at(-1)?.authorization, `Bearer ${TOKEN}`)
+  assert.equal(await r.worker.request('team.window', { from: 0, to: 900_000 }), null, 'ARI did not answer 200')
+  const before = r.ari.seen.length
+  for (const [from, to] of [[5, 1], [0, 7 * 60 * 60_000], [0.5, 120_000], [-1, 120_000]]) assert.equal(await r.worker.request('team.window', { from, to }), null, `${from}-${to}`)
+  assert.equal(r.ari.seen.length, before, 'a bad window never reaches ARI')
   await r.done()
 })

@@ -221,3 +221,13 @@ test('/api/team at most 256 KiB: the oldest requests lose their body first, then
   const small = { lanes: { requests: [req(1)] } };
   assert.deepEqual(fitTeam(small), { lanes: { requests: [req(1)] } }, 'under the cap nothing changes');
 });
+
+test("teamSummary: each bot's run (sid) and its listed work items, each message's id (the plugin's bot detail)", () => {
+  const t = teamSummary(body(), { now });
+  const rev = t.bots.find((x) => x.name === 'demo-team Reviewer');
+  assert.equal(rev.sid, 's-rev');
+  assert.deepEqual(rev.work.map((i) => [i.title, i.status]), [['Review the panel', 'needs_you']]);
+  assert.ok(typeof rev.work[0].text === 'string' && rev.work[0].text);
+  assert.deepEqual(rev.items, { open: 1, needsYou: 1 }, 'the counts the 0.23 plugin reads stay');
+  assert.ok(t.mail.every((x) => x.id), 'each message has its id');
+});

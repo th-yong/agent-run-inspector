@@ -271,7 +271,8 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     const q = model?.requests.find((r) => r.id === cardId);
     const g = barOf(cardId);
     if (!q || !g) { closeCard(); return; }
-    const c = cardOf(q, model.window);
+    // the card tells how the request stands now: working only while its bot's agent runs (the newest live rows)
+    const c = cardOf(q, model.window, Date.now(), (live ?? model).rows.find((r) => r.name === q.to)?.line?.kind === 'running');
     const key = JSON.stringify([q, c]);
     if (key !== cardKey) { // the age ticks once a minute: the card is built again only when what it says changed
       cardKey = key;

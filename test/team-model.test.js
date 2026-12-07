@@ -182,6 +182,9 @@ test('card fields: a request carries its body, run and answer; cardOf says Worki
   const open = { ...h, reply: undefined };
   assert.deepEqual([cardOf(open, live, now).state, cardOf(open, live, now).pulse], ['working', true], 'an open handoff pulses, live only');
   assert.equal(cardOf(open, { from: t0 - W_MS, to: t0 + 60e3, live: false }, now).pulse, false, 'no pulse in a past hour');
+  // its bot not at it (no agent running): "To answer", still, as its bar says
+  assert.deepEqual([cardOf(open, live, now, false).state, cardOf(open, live, now, false).pulse, cardOf(open, live, now, false).age], ['answer', false, '30m']);
+  assert.equal(cardOf(q, live, now, false).state, 'waiting', 'a question waits either way');
   const old = { ...open, at: now - PENDING_MS - 60e3 };
   assert.deepEqual([cardOf(old, live, now).state, cardOf(old, live, now).expired, cardOf(old, live, now).sent.edge], ['done', true, 'before'], 'unanswered for 24 h: done, expired');
   // a past hour: sent before it, answered after it

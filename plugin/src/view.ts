@@ -1,0 +1,97 @@
+// What the panel shows, as data (pure: no DOM), so `orca plugin test` reads it in Node. src/panel.ts draws it.
+import type { Lanes, Request, Team, TeamState } from './protocol'
+import { MIN_ARI } from './text'
+
+export const SPAN = 15 * 60_000 // the sidebar's window (ARI's Team view: an hour)
+export const OPEN_SHOWN = 5 // open-work rows before "Show all N"
+export const MAX_DOTS = 100 // faint dots a window draws at most, the newest (the sidebar's element budget)
+export const LAST_HOUR = 60 * 60_000
+const PENDING_MS = 24 * 60 * 60_000 // ARI's: unanswered this long, a request is expired
+
+/** "now", then 5m, 3h, 2d (ARI's bot-calls.js ago). */
+export function ago(ms: number): string {
+  const m = Math.floor(Math.max(0, ms) / 60_000)
+  return m < 1 ? 'now' : m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h` : `${Math.floor(m / 1440)}d`
+}
+const two = (n: number) => String(n).padStart(2, '0')
+/** 16:20 */
+export const hm = (t: number) => { const d = new Date(t); return `${two(d.getHours())}:${two(d.getMinutes())}` }
+
+/** The live hour ARI sent, cut to the last SPAN at `now`: what ended before it goes, the newest MAX_DOTS dots stay. */
+export function liveWindow(lanes: Lanes, now: number): Lanes {
+  const from = now - SPAN
+  return { ...lanes, window: { from, to: now, live: true }, requests: lanes.requests.filter((q) => q.end == null || q.end >= from),
+    dots: lanes.dots.filter((d) => d.at >= from).slice(-MAX_DOTS) }
+}
+
+/** The window a page turn lands on: `d` windows earlier (1), later (-1) or now (0) from the one ending at `base`.
+ *  Infinity is live: now, and any window that would still overlap the live one (ARI's team-view.js pageTo). */
+export function pageTo(base: number, d: number, now: number): number {
+  const to = base - d * SPAN
+  return d === 0 || to > now - SPAN ? Infinity : to
+}
+
+/** "Last 15 min · live", "16:00–16:15 · past". */
+export const windowLabel = (w: Lanes['window']) => (w.live ? `Last ${Math.round(SPAN / 60_000)} min · live` : `${hm(w.from)}–${hm(w.to)} · past`)
+
+/** Whether `name`'s agent runs now (its Work line says so): an open handoff to it is worked on, not only "to answer". */
+export const busyOf = (team: Team | null, name: string) => team?.bots.find((b) => b.name === name)?.lineKind === 'running'
+
+/**
+ * What a bar's sheet says (ARI's web/team-model.js cardOf): the request's whole life, whichever window shows it.
+ * state: 'working' (an open handoff its bot's agent is at), 'answer' (one it is not at: "To answer"), 'waiting' (an
+ * open question), 'done' (answered, or unanswered for 24 h). `pulse` only while live and working. A time outside
+ * the window has `edge` 'before' or 'after' ("· before this window").
+ */
+export function cardOf(q: Request, { from, to, live }: Lanes['window'], now: number, busy: boolean) {
+  const r = q.reply
+  const expired = !r && now - q.at > PENDING_MS
+  const state = r || expired ? 'done' : q.kind === 'question' ? 'waiting' : busy ? 'working' : 'answer'
+  const edge = (t: number) => (t < from ? 'before' : t > to ? 'after' : null)
+  return {
+    state, expired, pulse: live && state === 'working', age: state === 'done' ? null : ago(now - q.at),
+    sent: { at: q.at, edge: edge(q.at) },
+    back: r ? { at: r.at, took: r.at - q.at < 60_000 ? '<1m' : ago(r.at - q.at), edge: edge(r.at), from: r.from, excerpt: r.excerpt ?? null } : null
+  }
+}
+export const STATE_WORDS = { working: (a: string) => `Working · ${a}`, answer: (a: string) => `To answer · ${a}`, waiting: (a: string) => `Waiting · ${a}`, done: () => 'Done' }
+
+/** An open bar's tail while live: "· 14m"; a past window is frozen: "· open at 16:15". */
+export const openTail = (q: Request, w: Lanes['window']) => (w.live ? ago(w.to - q.at) : `open at ${hm(w.to)}`)
+
+/** The requests still open (live), the newest first: the list under the lanes. */
+export const openRequests = (team: Team): Request[] =>
+  (team.lanes?.requests ?? []).filter((q) => q.end == null).sort((a, b) => b.at - a.at)
+
+/** `mono`: the part of `body` set in mono. */
+export type Problem = { tone: 'neutral' | 'warning'; title: string; body: string; mono?: string }
+/** The box over the lanes when ARI is off, refuses the token or is too old (v0's words). */
+export function problemOf(s: TeamState, now = Date.now()): Problem | null {
+  switch (s.status) {
+    case 'off':
+      return { tone: 'neutral', title: "Agent Run Inspector isn't running", body: s.team ? `Last data ${ago(now - s.team.at) === 'now' ? 'just now' : `${ago(now - s.team.at)} ago`}` : '' }
+    case 'signin':
+      return { tone: 'warning', title: "⚠ Can't sign in to Agent Run Inspector", body: 'Its token changed. Run ari service install again, then wait a few seconds.', mono: 'ari service install' }
+    case 'update':
+      return { tone: 'neutral', title: `Update Agent Run Inspector to ${MIN_ARI}+`, body: `Team view needs ${MIN_ARI}${s.ariVersion ? ` · you have ${s.ariVersion}` : ''}` }
+    default:
+      return null
+  }
+}
+
+/** A bot's last hour, for its detail: what it sent and got, the newest first. `request`: a bar's id its sheet opens. */
+export function lastHourOf(team: Team, name: string, now = Date.now()) {
+  const bars = new Set((team.lanes?.requests ?? []).map((q) => q.id))
+  return team.mail
+    .filter((m) => (m.from === name || m.to === name) && now - m.at <= LAST_HOUR)
+    .sort((a, b) => b.at - a.at)
+    .map((m) => {
+      const out = m.from === name
+      const kind = m.kind === 'reply' ? 'done' : m.kind
+      return { kind: m.kind, other: out ? m.to : m.from, text: `${out ? 'To' : 'From'} ${out ? m.to : m.from} · ${kind}`, subject: m.subject, age: ago(now - m.at),
+        request: m.id && bars.has(m.id) ? m.id : null }
+    })
+}
+
+/** The status mark of a work item, as the Work view marks it. */
+export const ITEM_STATUS: Record<string, string> = { needs_you: 'Needs you', working: 'In progress', planned: 'Planned', done: 'Done', canceled: 'Canceled' }

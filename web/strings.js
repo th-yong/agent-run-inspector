@@ -43,7 +43,7 @@ export const S = {
     rowOpen: (name, line) => `${name}, ${line}. Open in Work view`, rowTimeline: (name, line) => `${name}, ${line}. Open its timeline`,
     card: { // a bar's detail card
       label: 'Request detail', kind: { handoff: 'Handoff', question: 'Question' },
-      working: (age) => `Working · ${age}`, waiting: (age) => `Waiting · ${age}`, done: 'Done',
+      working: (age) => `Working · ${age}`, answer: (age) => `To answer · ${age}`, waiting: (age) => `Waiting · ${age}`, done: 'Done',
       sent: 'Sent', back: 'back', noReplyYet: 'no reply yet', noReply: 'no reply',
       replied: (who, t) => `↩ ${who} replied ${t}`, before: '· before this hour', after: '· after this hour',
       open: 'Open in run timeline →', esc: 'Esc to close',

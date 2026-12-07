@@ -105,14 +105,15 @@ const dotOf = (m, subject) => ({ id: keyOf(m), from: m.from, to: m.to, kind: m.t
 
 /**
  * What a bar's detail card says (pure): the request's whole life, whichever window shows it.
- * state: 'working' (an open handoff), 'waiting' (an open question), 'done' (answered, or unanswered for 24 h:
- * `expired`); `age` since it was sent, while open. `pulse` only while live. A time outside the window has
- * `edge` 'before' or 'after' ("· before this hour"). `back`: the answer's time and how long it took.
+ * state: 'working' (an open handoff its bot is at: `busy`, its agent runs now), 'answer' (an open handoff its bot
+ * is not at: "To answer", as its bar says), 'waiting' (an open question), 'done' (answered, or unanswered for 24 h:
+ * `expired`); `age` since it was sent, while open. `pulse` only while live and working. A time outside the window
+ * has `edge` 'before' or 'after' ("· before this hour"). `back`: the answer's time and how long it took.
  */
-export function cardOf(q, { from, to, live }, now = Date.now()) {
+export function cardOf(q, { from, to, live }, now = Date.now(), busy = true) {
   const r = q.reply;
   const expired = !r && now - q.at > PENDING_MS;
-  const state = r || expired ? 'done' : q.kind === 'question' ? 'waiting' : 'working';
+  const state = r || expired ? 'done' : q.kind === 'question' ? 'waiting' : busy ? 'working' : 'answer';
   const edge = (t) => (t < from ? 'before' : t > to ? 'after' : null);
   return {
     state, expired, pulse: live && state === 'working', age: state === 'done' ? null : ago(Math.max(0, now - q.at)),
