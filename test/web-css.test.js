@@ -20,3 +20,12 @@ test('every @media / @keyframes / @container block starts at the top level (a mi
 test('the Team story\'s steps and docked card stay one unit on a wide screen (content width capped)', () => {
   assert.match(css, /\.tl-s-wrap \{[^}]*max-width: 960px/);
 });
+
+test('Team bars: an opaque backing under every bar (web and plugin), kept opaque when the bar is dimmed, so a connector passes behind', () => {
+  const plugin = readFileSync(new URL('../plugin/src/panel.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(css, /\.tl-svg \.tl-bar rect\.tl-back \{ fill: var\(--panel\)/);
+  assert.match(plugin, /\.svg \.bar rect\.back \{ fill: var\(--bg\)/);
+  assert.match(css, /\.picking \.tl-bar:not\(\.in\) > :not\(\.tl-back\) \{ opacity/);
+  assert.match(plugin, /\.picking \.bar:not\(\.in\) > :not\(\.back\) \{ opacity/);
+  assert.doesNotMatch(css + plugin, /\.picking \.(tl-)?bar:not\(\.in\) \{ opacity/, 'a dimmed group would make its backing see-through');
+});

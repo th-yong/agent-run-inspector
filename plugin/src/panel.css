@@ -63,6 +63,7 @@ button:focus-visible { outline: 2px solid var(--orca-ring, var(--ink)); outline-
 .svg .wt { font: italic 10.5px var(--orca-font-sans, system-ui, sans-serif); fill: var(--mute); }
 .bar { cursor: pointer; outline: none; }
 .bar rect { fill: var(--bar); }
+.svg .bar rect.back { fill: var(--bg); stroke: none !important; } /* opaque under the tint: a connector passes behind the bar */
 .bar.open rect { fill: color-mix(in srgb, var(--c) 30%, transparent); stroke: var(--c); stroke-width: 1; }
 .bar.open.k-question rect { stroke-dasharray: 3 2; }
 .bar circle { fill: var(--c); }
@@ -77,7 +78,7 @@ button:focus-visible { outline: 2px solid var(--orca-ring, var(--ink)); outline-
 @keyframes pulse { 50% { opacity: .35; } }
 
 /* a picked work: its bars numbered and joined, the rest at 25% (panel.ts pickBar) */
-.svg.picking .bar:not(.in) { opacity: .25; }
+.svg.picking .bar:not(.in) > :not(.back) { opacity: .25; } /* the backing stays opaque */
 .svg.picking .bar:not(.in) .bt { fill: var(--dim); }
 .chain { fill: none; stroke: var(--ink); stroke-opacity: .7; stroke-width: 1.2; }
 /* the sheet: the picked work's steps, then a bar's whole request, under the lanes */

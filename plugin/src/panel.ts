@@ -14,7 +14,7 @@
 // CSP rule as in ARI: no style attributes, only CSSOM (el.style.x).
 import type { Lanes, Request, Team, TeamState, TeamWindow } from './protocol'
 import { countsOf, summary } from './text'
-import { barLayout, chainPaths, circled, clearLabels, fitText, keepFocus, laneRows, timeX, waitLayout } from './lane-layout.js'
+import { barLayout, chainPaths, circled, clearLabels, fitText, keepFocus, laneRows, laneTaken, timeX, waitLayout } from './lane-layout.js'
 import { ago, busyOf, cardOf, hm, ITEM_STATUS, lastHourOf, liveWindow, nameIn, nameRows, OPEN_SHOWN, openGroups, openRequests, openTail, pageTo, problemOf, retryShown, SPAN, STATE_WORDS, storyOf, windowLabel } from './view'
 
 const SVG = 'http://www.w3.org/2000/svg'
@@ -206,9 +206,15 @@ function paintLanes(m: Lanes): void {
   const boxes: { x0: number; x1: number; y0: number; y1: number; win: boolean; what?: string }[] = []
   const waits = waitLayout(m.requests, { x: X, left: L }).filter((wt) => y.has(wt.row)).map((wt) => {
     const yw = y.get(wt.row)! + ROW / 2 - 7
-    const text = fitText(`waiting on ${wt.names.map((n) => nameIn(m.rows, m.rows.find((r) => r.name === wt.row)?.team ?? null, n)).join(', ')}`, Math.min(R - L - 4, Math.max(R - Math.min(...wt.lines.map((l) => l.x0)) - 6, 90)), CW)
-    if (text) boxes.push({ x0: R - 4 - text.length * CW, x1: R - 4, y0: yw - 13, y1: yw - 1, win: true })
-    return { wt, yw, text }
+    let text = fitText(`waiting on ${wt.names.map((n) => nameIn(m.rows, m.rows.find((r) => r.name === wt.row)?.team ?? null, n)).join(', ')}`, Math.min(R - L - 4, Math.max(R - Math.min(...wt.lines.map((l) => l.x0)) - 6, 90)), CW)
+    // the text sits over the lower lane: with a bar there it goes to the upper lane, or (a bar there too) is left out;
+    // the open list says it
+    const x0 = R - 4 - text.length * CW; const x1 = R - 4
+    const lane = (n: number) => laneTaken(bars, wt.row, n, x0, x1)
+    let yt = yw - 3
+    if (text && lane(1)) { if (lane(0)) text = ''; else yt = y.get(wt.row)! - LANE_GAP / 2 - BAR / 2 + 3.5 }
+    if (text) boxes.push({ x0, x1, y0: yt - 10, y1: yt + 2, win: true })
+    return { wt, yw, yt, text }
   })
   const geo = bars.map((b) => {
     const top = y.get(b.row)! - BAR - LANE_GAP / 2 + b.lane * (BAR + LANE_GAP)
@@ -219,9 +225,9 @@ function paintLanes(m: Lanes): void {
   })
   const drop = new Set<string>()
   clearLabels(boxes).forEach((k, i) => { if (!k && boxes[i].what) drop.add(boxes[i].what!) })
-  for (const { wt, yw, text } of waits) {
+  for (const { wt, yw, yt, text } of waits) {
     for (const l of wt.lines) at(gWait, `w:${l.id}`, 'line', { x1: l.x0, x2: R, y1: yw, y2: yw, class: 'wait', 'data-l': l.id })
-    if (text) at(gWaitText, `wt:${wt.row}`, 'text', { x: R - 4, y: yw - 3, class: 'wt', 'text-anchor': 'end' }, text)
+    if (text) at(gWaitText, `wt:${wt.row}`, 'text', { x: R - 4, y: yt, class: 'wt', 'text-anchor': 'end' }, text)
   }
   const tips = new Set<string>()
   bars.forEach((b, i) => {
@@ -233,6 +239,7 @@ function paintLanes(m: Lanes): void {
       'aria-label': `${q.label} · ${q.from} → ${q.to} · ${KIND[q.kind] ?? q.kind} · ${q.subject} · ${hm(q.at)} · ${st ?? (q.expired ? 'expired unanswered' : `done, sent back to ${q.from}`)}`,
       'aria-controls': 'sheet', 'aria-pressed': String(inWork(q)) })
     at(g, `${k}:t`, 'title', {}, `${q.label} · ${q.from} → ${q.to} · ${KIND[q.kind] ?? q.kind} · ${q.subject} · ${hm(q.at)}`)
+    at(g, `${k}:u`, 'rect', { x: b.x0, y: top, width: b.x1 - b.x0, height: BAR, rx: 3.5, class: 'back' }) // opaque: a connector passes behind
     at(g, `${k}:r`, 'rect', { x: b.x0, y: top, width: b.x1 - b.x0, height: BAR, rx: 3.5 })
     if (b.dot) at(g, `${k}:d`, 'circle', { cx: b.x0 + 6, cy: mid, r: 2.6, class: `c-${hueOf(q.from)}` })
     const tk = `${k}:l`
@@ -247,7 +254,7 @@ function paintLanes(m: Lanes): void {
   })
   svg.classList.toggle('picking', picked != null)
   if (picked != null) {
-    const mine = bars.flatMap((b, i) => { const q = byId.get(b.id)!; return inWork(q) ? [{ ...b, step: q.step ?? 1, from: q.from, to: q.to, y: geo[i] + BAR / 2 }] : [] })
+    const mine = bars.flatMap((b, i) => { const q = byId.get(b.id)!; return inWork(q) ? [{ ...b, step: q.step ?? 1, from: q.from, to: q.to, y: geo[i] + BAR / 2, y0: geo[i], y1: geo[i] + BAR }] : [] })
     for (const c of chainPaths(mine)) at(gChain, `c:${c.id}`, 'path', { d: c.d, class: 'chain' })
     if (reopen && !sheetId) { const first = mine.sort((a, b) => a.x0 - b.x0)[0]; if (first) openSheet(first.id) }
   }

@@ -64,12 +64,16 @@ export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 23
 export const circled = (n) => (n >= 1 && n <= 20 ? String.fromCodePoint(0x245f + n) : `(${n})`);
 
 /**
- * The picked work's connectors: each step's bars joined to the step before, an elbow from the earlier bar (where the
- * later one starts, or its end) across, down and across to the later bar's start. A bar's parent is the earlier
- * step's bar whose receiver sent it, else that step's first; one parent's bars in a step share one vertical trunk. Only the steps drawn as bars are joined.
- * @param {{ id, step: number, from, to, x0, x1, y }[]} bars y: the bar's middle
+ * The picked work's connectors: each step's bars joined to the step before. A line starts and ends on a bar's edge,
+ * never inside it: from the earlier bar's right end when it ended before the step (across, down, across), else from
+ * its top or bottom edge (the side facing the later bar) just left of the step's start; it ends at the later bar's
+ * left end. One parent's bars in a step share that vertical trunk. A bar's parent is the earlier step's bar whose
+ * receiver sent it, else that step's first. Only the steps drawn as bars are joined. The lines are drawn under the
+ * bars, whose opaque backing hides a line that crosses another row.
+ * @param {{ id, step: number, from, to, x0, x1, y, y0, y1 }[]} bars y: the bar's middle; y0, y1: its top and bottom
  * @returns {{ id, d: string }[]} id: the later bar's
  */
+const TRUNK = 4; // px: a trunk from a bar still open stands this far left of the step's start
 export function chainPaths(bars) {
   const by = new Map();
   for (const b of [...bars].sort((p, q) => p.x0 - q.x0)) { if (!by.has(b.step)) by.set(b.step, []); by.get(b.step).push(b); }
@@ -86,12 +90,20 @@ export function chainPaths(bars) {
     }
     for (const [p, bs] of kids) {
       const x0 = Math.min(...bs.map((b) => b.x0));
-      const xs = Math.max(p.x0, Math.min(p.x1, x0)); const xm = (xs + x0) / 2;
-      for (const b of bs) out.push({ id: b.id, d: `M${xs} ${p.y}H${xm}V${b.y}H${b.x0}` });
+      if (p.x1 <= x0) { // p ended first: from its right end
+        const xm = (p.x1 + x0) / 2;
+        for (const b of bs) out.push({ id: b.id, d: `M${p.x1} ${p.y}H${xm}V${b.y}H${b.x0}` });
+        continue;
+      }
+      const xt = Math.min(p.x1 - 2, Math.max(p.x0 + 2, x0 - TRUNK)); // p still runs under the step: from its edge
+      for (const b of bs) out.push({ id: b.id, d: `M${xt} ${b.y < p.y ? p.y0 : p.y1}V${b.y}H${b.x0}` });
     }
   });
   return out;
 }
+
+/** Whether any of `bars` ({ row, lane, x0, x1 }) on `row`'s `lane` reaches into x0…x1 (where "waiting on …" would sit). */
+export const laneTaken = (bars, row, lane, x0, x1) => bars.some((b) => b.row === row && b.lane === lane && b.x0 < x1 && x0 < b.x1);
 
 /** How `name` reads beside `here`'s row: its row label (no team) in the same team, its full name in another. */
 export function nameBeside(rows, here, name) {

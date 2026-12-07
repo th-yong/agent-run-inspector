@@ -1,7 +1,7 @@
 // The bar layout the Team view and the plugin share (web/lane-layout.js), with made-up requests.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { barLayout, chainPaths, circled, fitText, keepFocus, laneRows, nameBeside, timeX, waitLayout } from '../web/lane-layout.js';
+import { barLayout, chainPaths, circled, fitText, keepFocus, laneRows, laneTaken, nameBeside, timeX, waitLayout } from '../web/lane-layout.js';
 
 const M = 60e3; const END = 1_000_000_000;
 const x = timeX(END, 0, 600, 60 * M); // 10 px a minute
@@ -38,21 +38,72 @@ test('step numbers: ① … ⑳, then (21)', () => {
   assert.deepEqual([circled(1), circled(3), circled(20), circled(21)], ['①', '③', '⑳', '(21)']);
 });
 
-test('connectors: each step joined to the step before, from the bar whose receiver sent it, as an elbow; one parent\'s bars share a trunk', () => {
+test('connectors: each step joined to the step before, from the bar whose receiver sent it; one parent\'s bars share a trunk', () => {
+  const bar = (id, step, from, to, x0, x1, y) => ({ id, step, from, to, x0, x1, y, y0: y - 7, y1: y + 7 });
   const bars = [
-    { id: 'a', step: 1, from: 'Lead', to: 'Planner', x0: 10, x1: 200, y: 20 },
-    { id: 'b', step: 2, from: 'Planner', to: 'Designer', x0: 60, x1: 90, y: 50 }, // sent while a was open
-    { id: 'c', step: 3, from: 'Planner', to: 'QA', x0: 120, x1: 150, y: 80 },
-    { id: 'd', step: 3, from: 'Planner', to: 'Dev', x0: 121, x1: 160, y: 110 }, // the same step: one sender, at once
+    bar('a', 1, 'Lead', 'Planner', 10, 200, 20),
+    bar('b', 2, 'Planner', 'Designer', 60, 90, 50), // sent while a was open
+    bar('c', 3, 'Planner', 'QA', 120, 150, 80),
+    bar('d', 3, 'Planner', 'Dev', 121, 160, 110), // the same step: one sender, at once
   ];
   assert.deepEqual(chainPaths(bars), [
-    { id: 'b', d: 'M60 20H60V50H60' }, // overlap: straight down where b starts
-    { id: 'c', d: 'M90 50H105V80H120' }, // b ended at 90: across, down, across
-    { id: 'd', d: 'M90 50H105V110H121' }, // c's trunk at x 105: one vertical, not two 0.5px apart
+    { id: 'b', d: 'M56 27V50H60' }, // a still open: from its bottom edge just left of b, down, into b's left end
+    { id: 'c', d: 'M90 50H105V80H120' }, // b ended at 90: from its right end, across, down, across
+    { id: 'd', d: 'M90 50H105V110H121' }, // c's trunk at x 105: one vertical, not two
   ]);
   assert.deepEqual(chainPaths([bars[0], bars[2]]).map((p) => p.id), ['c'], 'a step with no bar here is skipped over');
   assert.deepEqual(chainPaths([bars[0]]), []);
 });
+
+// A connector's segments: [x0, y0, x1, y1] from its path (M x y, then H x / V y).
+const segs = (d) => {
+  const out = []; let x; let y;
+  for (const [, c, n] of d.matchAll(/([MHV])\s*([-\d.]+(?:\s+[-\d.]+)?)/g)) {
+    const [a, b] = n.split(/\s+/).map(Number);
+    if (c === 'M') { x = a; y = b; } else if (c === 'H') { out.push([x, y, a, y]); x = a; } else { out.push([x, y, x, a]); y = a; }
+  }
+  return out;
+};
+const inside = ([x0, y0, x1, y1], r) => Math.max(x0, x1) > r.x0 && Math.min(x0, x1) < r.x1 && Math.max(y0, y1) > r.y0 && Math.min(y0, y1) < r.y1;
+for (const [size, G] of [['web', { row: 60, bar: 15, gap: 4, cw: 6.4, text: 14 }], ['plugin 320', { row: 36, bar: 12, gap: 4, cw: 6.2, text: 13 }]]) {
+  test(`connectors (${size}): start on the earlier bar's edge, end at the later bar's left end, never through a picked bar's words`, () => {
+    // the #158 QA case: ① Lead → Dev open across the hour, ② Dev → Reviewer (the row above) under it, ③ to Designer
+    // (above) and QA (below Dev: its trunk crosses Dev's row, behind ①'s body)
+    const rowY = { Designer: 1, Reviewer: 2, Dev: 3, QA: 4 };
+    const mk = (id, step, from, to, x0, x1, text, lane = 0) => {
+      const c = rowY[to] * G.row; const y0 = c - G.bar - G.gap / 2 + lane * (G.bar + G.gap);
+      return { id, step, from, to, x0, x1, y0, y1: y0 + G.bar, y: y0 + G.bar / 2, text };
+    };
+    const bars = [
+      mk('a', 1, 'Lead', 'Dev', 40, 300, '① Sidebar plugin · 40m'),
+      mk('b', 2, 'Dev', 'Reviewer', 120, 180, '② Sidebar plugin'),
+      mk('c', 3, 'Reviewer', 'QA', 200, 300, '③ Sidebar plugin · 15m'),
+      mk('d', 3, 'Reviewer', 'Designer', 202, 300, '③ ? Sidebar plugin · 14m'),
+      mk('e', 2, 'Dev', 'Reviewer', 60, 110, '② Sidebar plugin'), // ② sent while ① ran, starting under its words
+    ];
+    const words = bars.map((b) => ({ id: b.id, x0: b.x0 + G.text, x1: Math.min(b.x1, b.x0 + G.text + b.text.length * G.cw), y0: b.y0, y1: b.y1 }));
+    for (const set of [bars.slice(0, 4), [bars[0], bars[4]]]) {
+      const paths = chainPaths(set);
+      assert.equal(paths.length, set.length - 1);
+      for (const p of paths) {
+        const b = set.find((x) => x.id === p.id); const ss = segs(p.d);
+        const [sx, sy] = ss[0]; const [, , ex, ey] = ss.at(-1);
+        assert.deepEqual([ex, ey], [b.x0, b.y], `${p.id} ends at its bar's left end`);
+        const par = set.find((x) => x.step === b.step - 1 && x.to === b.from);
+        const onEdge = (sx === par.x1 && sy === par.y) || ((sy === par.y0 || sy === par.y1) && sx >= par.x0 && sx <= par.x1);
+        assert.ok(onEdge, `${p.id} starts on ${par.id}'s edge, not inside it: ${p.d}`);
+        for (const s of ss) {
+          assert.ok(!inside(s, par) && !inside(s, b), `${p.id} never runs inside its own bars: ${p.d}`);
+          for (const w of words.filter((x) => set.some((y) => y.id === x.id))) {
+            // a line may pass behind another bar's body (its opaque backing hides it), never across the words of the
+            // bars it joins
+            if (w.id === par.id || w.id === b.id) assert.ok(!inside(s, w), `${p.id} crosses ${w.id}'s words: ${p.d}`);
+          }
+        }
+      }
+    }
+  });
+}
 
 test('names beside a row: short in its own team, whole from another', () => {
   const rows = [{ name: 'demo Lead', label: 'Lead', team: 'demo' }, { name: 'demo Dev', label: 'Dev', team: 'demo' }, { name: 'arena Lead', label: 'Lead', team: 'arena' }];
@@ -130,4 +181,12 @@ test('keepFocus: a rebuilt box gives focus back to the new element with the same
   assert.equal(doc.activeElement, outside);
   doc.activeElement = kids[0];
   keepFocus(box, () => { kids = [node('w9')]; }); // its work left the window: nothing to focus, no throw
+});
+
+test('"waiting on …" gives way to a bar under it: a lane is taken where a bar of that row and lane reaches into the text', () => {
+  const bars = [{ row: 'QA', lane: 1, x0: 200, x1: 300 }, { row: 'QA', lane: 0, x0: 10, x1: 50 }, { row: 'Dev', lane: 1, x0: 0, x1: 400 }];
+  assert.equal(laneTaken(bars, 'QA', 1, 250, 320), true, 'the lower lane under the text: it moves up');
+  assert.equal(laneTaken(bars, 'QA', 0, 250, 320), false, 'the upper lane is free there');
+  assert.equal(laneTaken(bars, 'QA', 1, 300, 320), false, 'a bar that ends where the text starts');
+  assert.equal(laneTaken(bars, 'Lead', 1, 0, 400), false, 'another row\'s bar');
 });

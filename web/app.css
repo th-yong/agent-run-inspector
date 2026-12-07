@@ -855,6 +855,7 @@ body.mini { height: auto; background: var(--bg); }
 .tl-tick { font: 11px var(--mono); fill: var(--team-muted); }
 .tl-none { font-size: 13px; fill: var(--team-muted); }
 .tl-bar rect { fill: var(--team-bar); stroke: none; }
+.tl-svg .tl-bar rect.tl-back { fill: var(--panel); stroke: none !important; } /* opaque under the tint: a connector passes behind the bar */
 .tl-bar.open rect { stroke-width: 1; } .tl-bar.open.k-question rect { stroke-dasharray: 3 2; }
 .tl-bt { font: 500 11.5px var(--sans, system-ui, sans-serif); fill: var(--team-bartx); }
 .tl-bt.on { font-weight: 650; fill: var(--text); }
@@ -895,7 +896,7 @@ body.mini { height: auto; background: var(--bg); }
 .tl-c-open:focus-visible, .tl-window:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .tl-c-esc { font-size: 11.5px; color: var(--faint); }
 /* a picked work (team-view.js pick): its bars numbered and joined, the rest at 25%, its steps told under the lanes */
-.tl-svg.picking .tl-bar:not(.in) { opacity: .25; }
+.tl-svg.picking .tl-bar:not(.in) > :not(.tl-back) { opacity: .25; } /* the backing stays opaque */
 .tl-svg.picking .tl-bar:not(.in) .tl-bt { fill: var(--team-muted); }
 .tl-chain { fill: none; stroke: var(--text); stroke-opacity: .7; stroke-width: 1.2; }
 .tl-chips { grid-column: 1 / -1; display: flex; flex-wrap: nowrap; gap: 6px; margin-bottom: 8px; overflow: hidden; }

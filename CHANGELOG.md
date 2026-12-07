@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.2] - 2026-12-07
+
+### Fixed
+
+- Team view and Orca plugin (0.3.2): a picked work's connectors no longer strike through bar text. A line starts on the earlier bar's edge (its right end, or its top or bottom edge when it is still open under the next step) and ends at the later bar's left end, never inside a bar. Every bar has an opaque backing, dimmed bars included, so a line that crosses another row passes behind that bar. Since 0.28.0 a line could start in the middle of a still-open bar and cross its words.
+- Orca plugin: "waiting on …" moves up to the upper lane when a bar on the lower lane sits under it, or is left out when both lanes are taken (the open list says it). Team view: the same check now moves the text below its line for any bar on the lower lane, not only an open one.
+
 ## [0.28.1] - 2026-12-07
 
 ### Fixed
@@ -691,7 +698,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.28.1...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.28.2...HEAD
+[0.28.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.28.1...v0.28.2
 [0.28.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.28.0...v0.28.1
 [0.28.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.27.3...v0.28.0
 [0.27.3]: https://github.com/th-yong/agent-run-inspector/compare/v0.27.2...v0.27.3
