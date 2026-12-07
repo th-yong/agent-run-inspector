@@ -45,6 +45,21 @@ test('(3) the same "[project] #N" after "Re:" is one work; a similar subject wit
   assert.equal(m.works.a.name, '#12 Retry button');
 });
 
+test('a "Re:" request with no turn joins the work it answers: the same subject once "Re:" goes, what its sender got', () => {
+  const w = worksOf([
+    msg('a', 'Lead', 'handoff', 'Ship the sidebar', 0, { to: 'Dev' }),
+    msg('b', 'Dev', 'handoff', 'Re: Ship the sidebar', 10 * M, { to: 'Lead' }), // back to the sender, a later turn: no via
+    msg('c', 'Dev', 'question', 'Re: Re: Ship the sidebar', 20 * M, { to: 'QA' }), // Dev got it: joins too
+    msg('d', 'QA', 'handoff', 'Re: Ship the sidebar', 30 * M, { to: 'Lead' }), // QA got c ("Re: Re:" aside, the same)
+    msg('e', 'Lead', 'handoff', 'Re: Ship the sidebar now', 40 * M, { to: 'Dev' }), // a similar subject: its own
+    msg('f', 'Planner', 'handoff', 'Re: Ship the sidebar', 50 * M, { to: 'Lead' }), // Planner never got it: its own
+  ]);
+  assert.deepEqual([...w.values()].map((x) => [x.work.id, x.step]), [['a', 1], ['a', 2], ['a', 3], ['a', 4], ['e', 1], ['f', 1]]);
+  const v = worksOf([msg('a', 'Lead', 'handoff', 'Ship', 0, { to: 'Dev' }), msg('x', 'Lead', 'handoff', 'Other', 1, { to: 'Dev' }),
+    msg('b', 'Dev', 'handoff', 'Re: Ship', 10, { to: 'Lead', via: 'x' })]); // a turn to go by: it wins
+  assert.equal(v.get([...v.keys()][2]).work.id, 'x');
+});
+
 test('sent while handling joins across "#N" only when one side has none: wrapping up #149 and starting #150 in one turn is two works', () => {
   const w = worksOf([
     msg('a', 'Lead', 'handoff', 'Spec the lanes', 0, { to: 'Dev' }),
@@ -120,6 +135,12 @@ test('sentVia: no id printed (| tail -1): receiver, sender and subject within 2 
   assert.equal(sentVia([run('Planner', [], sent), run('QA', [got('m1', 'Planner', 'Build it', 100_000)])]).size, 0, 'another receiver (a fan-out of one subject)');
   assert.equal(sentVia([run('Planner', [], sent), run('Dev', [got('m1', 'Lead', 'Build it', 100_000)])]).size, 0, 'another sender');
   assert.equal(sentVia([run('Planner', [], sent), run('Dev', [got('m1', 'Planner', 'Build it now', 100_000)])]).size, 0, 'a similar subject');
+});
+
+test('sentVia: the receiver\'s subject and the send\'s match with "Re:" aside', () => {
+  const sent = [{ at: 100_000, in: 'h1', sends: [{ to: 'Lead', subject: 'Re: Build it' }] }];
+  assert.deepEqual([...sentVia([run('Dev', [], sent), run('Lead', [got('m1', 'Dev', 'Build it', 101_000)])])], [['m1', 'h1']]);
+  assert.deepEqual([...sentVia([run('Dev', [], [{ ...sent[0], sends: [{ to: 'Lead', subject: 'Build it' }] }]), run('Lead', [got('m1', 'Dev', 'RE: Build it', 101_000)])])], [['m1', 'h1']]);
 });
 
 test('sentVia: the same subject sent twice is ambiguous both ways and left to the other rules', () => {

@@ -6,6 +6,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.29.1] - 2026-12-08
+
+### Fixed
+
+- Team view: at 420 px no closed box is left only its dot. A box shrunk near now keeps 3 characters and "…" (44 px at least); a box at now with both lanes full goes into the row's "+N" instead of over the older box; an open bar or a picked box that would start over a lane's boxes starts after each one's first few characters and any "+N"; a box that would still be left a dot joins the "+N" on its lane (or becomes one). An open bar right after a "+N" keeps its words: the "+N" moves left, the box before it keeping a few characters, and open work takes the free lane with more room for its words. Open words left of a bar stop half a character earlier, so they no longer touch the box before them.
+- Team view: a "+N" shows every picked step it holds ("+4 ③④", each once, in order), its box as wide as that, and each step's connector ends there. Before, only the first picked step in it showed.
+- Team view (server-side grouping, `worksOf`): a "Re:" request with no turn to go by joins the work it answers: the newest earlier request its sender got with the same subject once "Re:" goes, from its receiver first (exact, never a similar subject). The turn it was sent in still wins (a messageId, then the send matched by receiver and subject), and that match now compares subjects with "Re:" aside. Before, a reply sent as a handoff in a later turn was a work and a chip of its own.
+- Team view: the picked work's boxes get room first. With a work picked, its closed boxes are not folded into "+N" (unless one would be left only its dot) or shrunk, and the closed boxes beside them are cut instead; a picked open bar's words cut the boxes under them too. At 760 px a picked step's words show whole (up to the 170 px box).
+- The Orca plugin is unchanged: `lane-layout.js` takes these as a `keep` option and a request's `mark`, which only the Team view passes (the plugin's copy stays byte-identical).
+
 ## [0.29.0] - 2026-12-07
 
 ### Changed
@@ -714,7 +724,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.29.0...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.29.1...HEAD
+[0.29.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.29.0...v0.29.1
 [0.29.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.28.2...v0.29.0
 [0.28.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.28.1...v0.28.2
 [0.28.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.28.0...v0.28.1
