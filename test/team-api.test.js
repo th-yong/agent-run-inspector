@@ -10,7 +10,7 @@ async function requestTeam(query, mode='off') {
   all.push({id:'ancient',bot:'demo-team-idle',botName:'Idle',status:'ok',lastWrite:now-3*86400e3});
   all.push({id:'yesterday',bot:'demo-team-night',botName:'Night',status:'ok',lastWrite:now-23*3600e3});
   const opened=[];
-  const index={list:()=>all,open(id){opened.push(id);return {summary:all.find(s=>s.id===id),spans:[],mail:[{id:`q-${id}`,from:'Bot0',type:'question',at:now-1000,subject:'Private subject'}]};}};
+  const index={list:()=>all,open(id){opened.push(id);return {summary:all.find(s=>s.id===id),spans:[],mail:[{id:`q-${id}`,from:'Bot0',type:'question',at:now-1000,subject:'Private subject',body:'Card text'}]};}};
   const handler=createApiHandler({index,redactor:createRedactor({mode})});
   let body;
   const res={writeHead(){},end(text){body=JSON.parse(text);},setHeader(){}};
@@ -26,10 +26,12 @@ test('Team opt-in supplies the bot roster beyond Work cap, including yesterday a
   assert.ok(!opened.includes('ancient'));
   assert.ok(!body.bots.some(b=>b.id==='older'));
   assert.equal(body.bots.find(b=>b.id==='ancient').mail,undefined);
+  assert.equal(body.today[0].mail[0].body,'Card text','the Team cards read it');
 });
 test('Work requests do not open bot logs beyond their existing eight sessions',async()=>{
   const {body,opened}=await requestTeam('');
   assert.equal(body.bots,undefined);
+  assert.ok(body.today[0].mail.length && !JSON.stringify(body).includes('Card text'),'Work polls carry no message bodies');
   assert.ok(!opened.includes('bot11') && !opened.includes('yesterday') && !opened.includes('ancient'));
 });
 test('Team bots follow strict redaction for paths, titles and mail subjects',async()=>{

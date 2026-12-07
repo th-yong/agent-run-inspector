@@ -77,6 +77,7 @@ export function fitTeam(body, max = TEAM_BYTES_MAX) {
       delete o[k];
     }
   }
+  // ponytail: over max even bare (subjects, lanes) goes out as is: the card stays whole; cut whole requests if one ever does
   return body;
 }
 

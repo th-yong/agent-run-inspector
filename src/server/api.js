@@ -222,9 +222,11 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
     // items they did (the menu bar does without both)
     const runs = [...sessions, ...today].map((s) => { const o = openSession(s.id); return { s, o, spans: o?.spans ?? [] }; });
     const itemLists = await itemsForHome(runs, env); // one sqlite3 call for the whole page
+    // a message's body (up to 200 chars) is for the Team view's cards only: the menu bar and Work go without it
+    const bare = (mail) => (withTeam ? mail : mail.map(({ body: _, ...m }) => m));
     const home = runs.map(({ s, o, spans }, n) => {
       const items = itemLists[n];
-      const mail = s.bot ? (o?.mail ?? []).slice(-MAIL_MAX) : []; // bot-to-bot messages this bot received
+      const mail = s.bot ? bare((o?.mail ?? []).slice(-MAIL_MAX)) : []; // bot-to-bot messages this bot received
       const tasks = new Map(spans.filter((x) => x.kind === 'agent' && typeof x.task === 'string' && x.task).map((x) => [x.id, x.task.slice(0, 300)]));
       return { ...s, agents: s.agents.map((a) => (tasks.has(a.id) ? { ...a, task: tasks.get(a.id) } : a)), ...(items.length ? { items } : {}), ...(mail.length ? { mail } : {}) };
     });
@@ -241,7 +243,7 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
       if (!(newest.get(x.botName)?.lastWrite >= x.lastWrite)) newest.set(x.botName, x);
     }
     const replySessions = new Map([...newest.values()].map(x => [x.id, openSession(x.id)]));
-    const more = [...replySessions.values()].map(o => o?.mail?.map((m) => ({ ...m, to: o.summary.botName ?? o.summary.bot }))); // `to`: whose session
+    const more = [...replySessions.values()].map(o => o?.mail && bare(o.mail).map((m) => ({ ...m, to: o.summary.botName ?? o.summary.bot }))); // `to`: whose session
     const body = withWaitingBots(withAnswers(liveHome, more), withAnswers(todayHome, more));
     if (withTeam) {
       // Team needs the whole roster for stable positions and idle peers, not just Work's eight lanes.
