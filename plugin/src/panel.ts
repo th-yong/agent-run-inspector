@@ -256,7 +256,7 @@ function fillSheet(): void {
   const dim = (edge: string | null) => (edge ? [el('span', 'edge', ` · ${edge} this window`)] : [])
   const x = el('button', 'x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.addEventListener('click', () => closeSheet(true))
   const head = el('div', 'hd'); head.append(...who(m, q.from), ' → ', ...who(m, q.to), el('span', 'kd', KIND[q.kind] ?? q.kind))
-  const st = el('div', `st ${c.state}${c.pulse && !reduced() ? ' pulse' : ''}`); st.append(el('i'), c.state === 'done' ? 'Done' : STATE_WORDS[c.state as 'working'](c.age!))
+  const st = el('div', `st ${c.state}${c.pulse && !reduced() ? ' beat' : ''}`); st.append(el('i'), c.state === 'done' ? 'Done' : STATE_WORDS[c.state as 'working'](c.age!))
   const kids: Node[] = [x, head, st, el('div', 'ti', q.subject)]
   if (q.body) kids.push(el('div', 'bd', q.body))
   const tm = el('div', 'tm'); tm.append('Sent ', el('b', '', hm(q.at)), ...dim(c.sent.edge))

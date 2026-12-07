@@ -84,7 +84,7 @@ button:focus-visible { outline: 2px solid var(--orca-ring, var(--ink)); outline-
 .sheet .st { margin-top: 4px; font-weight: 600; display: flex; align-items: center; gap: 5px; }
 .sheet .st i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .st.working { color: var(--run); } .st.waiting { color: var(--warn); } .st.done { color: var(--mute); }
-.st.pulse i { animation: pulse 2.4s ease-in-out infinite; }
+.st.beat i { animation: pulse 2.4s ease-in-out infinite; }
 .ti { font-size: 13.5px; font-weight: 600; line-height: 1.35; margin: 8px 0 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .bd { color: var(--mute); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .tm { font: 11.5px var(--mono); color: var(--mute); margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--edge); }
@@ -127,6 +127,6 @@ button.row { cursor: pointer; } button.row:hover, button.row:focus-visible, .row
 .st-needs_you { box-shadow: inset 0 0 0 1.5px var(--question); } .st-working { background: #e0894a; }
 .st-planned { border: 1.4px solid var(--dim); } .st-done { background: var(--reply); } .st-canceled { background: var(--dim); }
 
-@media (prefers-reduced-motion: reduce) { .tip, .pulse, .st.pulse i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .tip, .pulse, .st.beat i { animation: none; } }
 .past .tip { display: none; }
 :root.paused * { animation-play-state: paused !important; }
