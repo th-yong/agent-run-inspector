@@ -6,8 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.27.2] - 2026-12-07
+
 ### Fixed
 
+- Mac app: the update check compares the release against the service that is actually running (GET /api/meta), not the app shell's own version. After npm was updated without "ari service install" (shell 0.25.0, service 0.27.0), the app no longer says "0.27.0 is available / You have 0.25.0". It asks "Rebuild the app for Service 0.27.0?" with "App 0.25.0 · Service 0.27.0" (also when the shell is the newer one) and offers "Rebuild App", which runs "ari service install --no-open" and reopens the app; it says the service is up to date only when GitHub answered. The right-click menu reads "Rebuild App for Service 0.27.0…". When a newer release is out and shell and service differ, the update dialog shows both versions.
+- Mac app: a failed update goes back to the running service's version, not the shell's, so it can no longer downgrade the service. With the service not answering, the app says "Can't update right now" instead of offering an update, and the menu reads "Check for Updates…".
 - A sub-agent or teammate written in the same millisecond as a list or parse no longer reads as idle: a file's mtime keeps sub-millisecond digits that the clock drops, so it looked a fraction of a millisecond "in the future" and was skipped. This also made `test/turn-ended.test.js` fail in about 1 run in 15.
 
 ## [0.27.1] - 2026-12-07
@@ -649,7 +653,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.27.1...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.27.2...HEAD
+[0.27.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.27.1...v0.27.2
 [0.27.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.27.0...v0.27.1
 [0.27.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.26.1...v0.27.0
 [0.26.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.26.0...v0.26.1
