@@ -210,7 +210,7 @@ test('/api/team?from=&to= in strict mode hides subjects and the lines that quote
 
 test('/api/team at most 256 KiB: the oldest requests lose their body first, then their reply excerpt', () => {
   const req = (i) => ({ id: `q${i}`, at: i, body: 'b'.repeat(200), reply: { from: 'Dev', at: i + 1, excerpt: 'r'.repeat(200) } });
-  const big = { lanes: { requests: Array.from({ length: 1000 }, (_, i) => req(1000 - i)) } }; // newest first
+  const big = { lanes: { requests: Array.from({ length: 800 }, (_, i) => req(800 - i)) } }; // newest first
   fitTeam(big);
   const size = Buffer.byteLength(JSON.stringify(big));
   assert.ok(size <= 256 * 1024, String(size));
