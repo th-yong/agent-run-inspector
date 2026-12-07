@@ -21,7 +21,7 @@ export const S = {
     itemAgo: (status, t) => (t === 'now' ? `${status} just now` : `${status} ${t} ago`),
     moreItems: (n, parts) => [`+${n} more`, ...parts].join(' · '),
     moreOf: { working: (n) => `${n} in progress`, planned: (n) => `${n} planned`, done: (n) => `${n} done`, canceled: (n) => `${n} canceled` },
-    work: { working: (t) => `Working: ${t}`, waitingOn: (who, t) => `Waiting on ${who}: ${t}`, result: (t, when) => `✓ ${t} · ${when}` },
+    work: { working: (t) => `To answer: ${t}`, waitingOn: (who, t) => `Waiting on ${who}: ${t}`, result: (t, when) => `✓ ${t} · ${when}` },
     itemEarlier: (n) => `${n} earlier ${n === 1 ? 'event' : 'events'}`, itemOpen: 'Click to open its whole timeline',
     done: (n) => `+${n} more done`, more: (n) => `+${n} more working`,
     ended: { ok: '✓ Done', error: '▲ Failed', cancelled: 'Stopped', unknown: 'Ended' },

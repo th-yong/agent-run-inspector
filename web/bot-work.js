@@ -43,7 +43,7 @@ export function itemText(i, now) {
 
 /**
  * The card's line under a bot's name when none of its agents is at work (that one comes first, see nowOf): a
- * handoff it got and has not answered ("Working: …"), a request it sent that is not answered ("Waiting on X: …"),
+ * handoff it got and has not answered ("To answer: …": its agent is not at work, so not "Working"), a request it sent that is not answered ("Waiting on X: …"),
  * its last reply or status ("✓ … · 9m"), its first open item's title, else Idle.
  * @param {string} bot the bot's name as the messages say it
  * @param {object[]} mail every message on the page, paired (callGraph(...).mail)

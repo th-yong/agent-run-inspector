@@ -61,7 +61,8 @@ export function initialsOf(name = '') {
  * sits in the answerer's session: a pair is found only when both sessions are given.
  * @returns {{ mail: object[], edges: { key, from, to, kind, msgs, counts }[], replies: number, paired: number }}
  *   mail: each message with `sid` and `to` (the receiving bot); a request has `answer` (its reply, or a status that
- *   answers it: see below) once paired, a reply has `request`, such a status `closes`. edges: one per sender → receiver, oldest message first, most messages first; a paired
+ *   answers it: see below) once paired (`superseded`: the newer request whose answer closed it), a reply has `request`,
+ *   such a status `closes`. edges: one per sender → receiver, oldest message first, most messages first; a paired
  *   reply is no edge (it shows under its request), a reply whose request is not here is.
  */
 export function callGraph(sessions) {
@@ -91,6 +92,16 @@ export function callGraph(sessions) {
     if (st.type !== 'status' || !st.subject?.startsWith('Re: ')) continue;
     const q = asks.find((m) => !m.answer && m.from === st.to && m.to === st.from && m.at < st.at && `Re: ${m.subject}` === st.subject);
     if (q) { q.answer = st; st.closes = q; }
+  }
+  // A newer request to the same bot about the same "[tag] #N" replaces the older ones ("new head …, test this one"),
+  // and only it gets answered: its answer closes the older open ones too (`superseded`). Same sender, receiver and
+  // tag and number only; a bare "#N" never matches a tagged one.
+  const topic = (m) => m.subject?.match(/^(?:\[[^\]]*\]\s*)?#\d+(?!\d)/)?.[0];
+  const all = mail.filter((m) => (m.type === 'handoff' || m.type === 'question') && topic(m));
+  for (const n of all.filter((m) => m.answer)) { // ponytail: O(n²) over tagged requests (a day's are a few hundred)
+    for (const q of all) {
+      if (!q.answer && q.at < n.at && q.from === n.from && q.to === n.to && topic(q) === topic(n)) { q.answer = n.answer; q.superseded = n; }
+    }
   }
   const groups = new Map();
   for (const m of mail) {

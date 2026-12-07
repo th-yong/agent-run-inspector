@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { teamOf, laneModel, cardOf, readTeamView, saveTeamView, MAX_BARS, MAX_DOTS, REPORTS_MIN } from '../web/team-model.js';
+import { teamOf, botNow, laneModel, cardOf, readTeamView, saveTeamView, MAX_BARS, MAX_DOTS, REPORTS_MIN } from '../web/team-model.js';
 import { W_MS, PENDING_MS, callGraph } from '../web/bot-calls.js';
 import { botLine } from '../web/bot-work.js';
 import { laneRows } from '../web/team-view.js';
@@ -25,13 +25,21 @@ test('rows: every bot in role order, another team below a divider without its pr
   assert.deepEqual(m.rows.map((r) => r.label), ['Lead', 'Planner', 'Designer', 'Reviewer', 'Dev', 'QA', 'QA', 'Builder']);
   assert.deepEqual(m.rows.map((r) => r.divider), [false, false, false, false, false, false, true, false]);
   const dev = m.rows.find((r) => r.name === 'Dev');
-  assert.equal(dev.line.text, 'Working: Build the Team view');
+  assert.equal(dev.line.text, 'To answer: Build the Team view');
   assert.equal(dev.line.text, botLine('Dev', callGraph(s).mail, [], now), 'the same function as the Work card');
   assert.equal(m.rows.find((r) => r.name === 'QA').line.text, 'Idle');
   const { ys, height } = laneRows(m.rows);
   assert.equal(ys[1] - ys[0], 60);
   assert.equal(ys[6] - ys[5], 60 + 22, 'a gap above another team');
   assert.ok(height > ys.at(-1) + 30);
+});
+
+test('line 2: an idle bot owes its open handoff ("To answer"), never "Working"; a running agent says what it does', () => {
+  const s = bot('Dev', [msg('h', 'Lead', 'handoff', 'Build it', now - 5 * 60e3)]);
+  const mail = callGraph([bot('Lead'), s]).mail;
+  assert.deepEqual(botNow(s, mail, now), { kind: 'working', text: 'To answer: Build it' });
+  const busy = { ...s, agents: [{ name: 'main', depth: 0, status: 'running', now: 'Bash', nowStart: now - 60e3 }] };
+  assert.deepEqual([botNow(busy, mail, now).kind, botNow(busy, mail, now).text.split(' · ')[0]], ['running', 'Bash']);
 });
 
 const ids = (m) => m.requests.map((q) => [q.id, q.end]);
@@ -75,6 +83,25 @@ test('closing (c): unanswered for 24 h a request expires there (no ↩); an expi
   assert.deepEqual(m.requests.map((q) => [q.end, q.expired, q.closeBy]), [[now - 30 * 60e3, true, undefined]]);
   const day = laneModel([bot('Lead'), bot('Dev', [msg('h', 'Lead', 'handoff', 'Build it', now - 3 * 3600e3)])], now);
   assert.equal(day.requests[0].end, null, 'open for 3 h: still there (its bar starts at the left edge)');
+});
+
+test('closing (d): a newer request about the same "[tag] #N" closes the older open ones when it is answered (superseded)', () => {
+  const run = (second) => laneModel([
+    bot('Reviewer', [msg('r', 'Designer', 'reply', 'Re: new head', now - 60e3, { requestId: 'h2' })]),
+    bot('Designer', [msg('h1', 'Reviewer', 'handoff', '[x] #1 a', now - 20 * 60e3), msg('h2', 'Reviewer', 'handoff', second, now - 10 * 60e3)])], now);
+  const m = run('[x] #1 new head');
+  assert.deepEqual(m.requests.map((q) => [q.id, q.end, q.closeBy]), [['h1', now - 60e3, 'superseded'], ['h2', now - 60e3, 'reply']]);
+  assert.equal(m.rows.find((r) => r.name === 'Reviewer').line.text.startsWith('Waiting'), false, 'the Work line agrees');
+  for (const other of ['[x] #2 new head', '[x] #10 new head', '#1 new head', '[y] #1 new head', 'new head #1']) assert.equal(run(other).requests[0].end, null, other);
+  const bare = laneModel([bot('Reviewer', [msg('r', 'Designer', 'reply', 'ok', now - 60e3, { requestId: 'h2' })]),
+    bot('Designer', [msg('h1', 'Reviewer', 'handoff', '#149 Designer: a', now - 20 * 60e3), msg('h2', 'Reviewer', 'handoff', '#149 new head', now - 10 * 60e3)])], now);
+  assert.equal(bare.requests[0].closeBy, 'superseded', 'an untagged "#N" too');
+  const later = laneModel([bot('Reviewer', [msg('r', 'Designer', 'reply', 'ok', now - 60e3, { requestId: 'h1' })]),
+    bot('Designer', [msg('h1', 'Reviewer', 'handoff', '[x] #1 a', now - 20 * 60e3), msg('h2', 'Reviewer', 'handoff', '[x] #1 b', now - 10 * 60e3)])], now);
+  assert.deepEqual(ids(later), [['h1', now - 60e3], ['h2', null]], 'an older answer never closes a newer request');
+  const lead = laneModel([bot('Reviewer', [msg('r', 'Designer', 'reply', 'ok', now - 60e3, { requestId: 'h2' })]), bot('Lead'),
+    bot('Designer', [msg('h1', 'Lead', 'handoff', '[x] #1 a', now - 20 * 60e3), msg('h2', 'Reviewer', 'handoff', '[x] #1 b', now - 10 * 60e3)])], now);
+  assert.equal(lead.requests[0].end, null, 'another sender\'s request stays open');
 });
 
 test('a past window is read as it stood at its end: answered later is still open there; one closed before it is gone', () => {
