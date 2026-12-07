@@ -35,6 +35,12 @@ S[2].mail=[mail('Reviewer','handoff','[demo] #12 Designer: polish the empty stat
 S[3].mail=[mail('Designer','reply','Re: [demo] #12 new head 3f1c2aa, test this one',9,{requestId:S[2].mail[1].id})];
 S[5].mail=[mail('Lead','handoff','[demo] #13 QA: release checks',14)]; // QA's agent is not running: "To answer"
 }
+if(new URLSearchParams(location.search).get('parallel')==='1'){ // a work whose third step goes to two bots at once: one trunk
+for(const x of S)x.mail=[];
+const a=mail('Lead','handoff','Sidebar plugin',40);S[4].mail=[a];
+const b=mail('Dev','handoff','Review the sidebar',26,{via:a.id});S[3].mail=[b];S[4].mail.push(mail('Reviewer','reply','Re: Review the sidebar',16,{requestId:b.id}));
+S[5].mail=[mail('Reviewer','handoff','Test the sidebar',15,{via:b.id})];S[2].mail=[mail('Reviewer','question','Check the sidebar spacing',14.8,{via:b.id})];
+}
 window.fixture={fail:new URLSearchParams(location.search).get('fail')==='1',sessions,empty:false,calls:[],opened:[],windows:[],reply(){S[3].mail.push(mail('Dev','reply','Re: Check focus order',0,{requestId:S[4].mail[1].id}));}};
 // earlier hours: the same made-up team, every message moved back by whole hours (an hour ago and before is "past")
 const pastWindow=async({from,to})=>{window.fixture.windows.push({from,to});if(window.fixture.fail)throw new Error('made-up failure');const back=Math.round((now-to)/3600000)*3600000;
