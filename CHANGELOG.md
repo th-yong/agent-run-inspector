@@ -6,6 +6,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-07
+
+### Added
+
+- The Orca plugin (0.2.0) draws the Team view's bars in Orca's right sidebar: one row per bot under a 76 px name column, the last 15 minutes with now at the right edge, the same bars, words, "↩ Sender", "waiting on …" and faint dots as the Team view (the same layout file, copied), and the tip of an open bar pulses while its bot's agent runs. ‹ ›, dragging the lanes right or a sideways swipe moves 15 minutes at a time; a past window says "16:00–16:15 · past", nothing in it moves, and "Now →" returns. Only the window you land on is asked for and drawn; the one you left is dropped. A tap on a bar (or Enter) opens a sheet under the lanes with the request's whole life (sender → receiver, Handoff or Question, "Working · 12m", "To answer · 12m", "Waiting · 4m" or "Done", the subject, the start of its message, "Sent 16:08 → back 16:20 · 12m", the start of the answer) and "Open in Agent Run Inspector ↗"; another bar swaps it, × or Esc closes it. The sheet uses only what the window already brought. Under the lanes, the open requests (five, then "Show all N") open the same sheet. A bot's name opens its detail (its line, its work items, its last hour), a work item its own; ← or Esc goes back. Needs ARI 0.27.0; an older one shows "Update Agent Run Inspector to 0.27.0+".
+- `GET /api/team`: each bot has `sid` (its newest run) and `work` (its work items as its Work card lists them), and each message its `id`.
+
+### Fixed
+
+- Team view: a bar's card no longer says "Working · 14m" for a bot whose agent is not running; it says "To answer · 14m", still, as the bar does since 0.26.1.
+
 ## [0.26.1] - 2026-12-07
 
 ### Fixed
@@ -627,7 +638,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.26.1...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.27.0...HEAD
+[0.27.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.26.1...v0.27.0
 [0.26.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.26.0...v0.26.1
 [0.26.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.24.0...v0.25.0

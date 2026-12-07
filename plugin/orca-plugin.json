@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "agent-run-inspector-team",
   "name": "Agent Run Inspector Team",
-  "version": "0.1.2",
-  "description": "Which bot is doing what, and who is handing what to whom, from a running Agent Run Inspector.",
+  "version": "0.2.0",
+  "description": "Which bot is doing what, and who handed what to whom: the Team view's bars from a running Agent Run Inspector.",
   "license": "MIT",
   "repository": "https://github.com/th-yong/agent-run-inspector",
   "engines": {
@@ -18,8 +18,7 @@
         "id": "team",
         "title": "Team",
         "icon": "bot",
-        "entry": "src/panel.tsx",
-        "ui": "components"
+        "entry": "src/panel.html"
       }
     ],
     "commands": [

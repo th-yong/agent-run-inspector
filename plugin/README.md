@@ -1,15 +1,19 @@
 # Agent Run Inspector Team (Orca plugin)
 
-Shows your Orca bots in Orca's right sidebar and status bar, from a running [Agent Run Inspector](../README.md) (ARI): what each bot is on, which need you, and the last hour's bot-to-bot messages. ARI stays the full dashboard; a press on a bot or the header button opens it.
+Shows your Orca bots in Orca's right sidebar and status bar, from a running [Agent Run Inspector](../README.md) (ARI): the Team view's swimlanes shrunk to the sidebar. One row per bot, the last 15 minutes left to right, now at the right edge. Each request is a bar on the row of the bot it went to, labelled "Sender: subject": open, it is filled in that bot's colour and runs to now; answered, it turns grey and ends in "↩ Sender". The asker's row says "waiting on …". Every other message is a faint dot. ‹ ›, dragging the lanes right or a sideways swipe shows the 15 minutes before; "Now →" comes back.
 
-Needs ARI 0.23.0 or later running as a service (`ari service install`, macOS).
+A tap on a bar (or Enter on it) opens a sheet under the lanes: who asked whom, how it stands, the start of its message and of its answer, and "Open in Agent Run Inspector ↗", which opens the run it arrived in, in your browser. The requests still open are listed under the lanes and open the same sheet. A bot's name opens its detail (what it is on, its work items, its last hour), and a work item its own.
+
+Live, the lanes are drawn again every 5 s, and an open bar's tip pulses while its bot's agent runs. A past window, reduced motion and a hidden panel don't move. Orca closes the panel's page when another sidebar tab is shown.
+
+Needs ARI 0.27.0 or later running as a service (`ari service install`, macOS).
 
 ## What it can reach
 
 Orca's approval screen lists only `storage:own` (the last team, shown while ARI is off). The plugin also runs a Node worker, and that worker does exactly two things outside Orca:
 
 1. Reads `~/.config/agent-run-inspector/service.json` (`$XDG_CONFIG_HOME/agent-run-inspector/service.json` when that is set): ARI's port and token. The token stays in the worker's memory. It is never logged, stored, or sent to the panel, except in the one-time sign-in link a press on "Open" hands to your browser.
-2. Sends `GET /api/team` (and, to tell an old ARI from a wrong token, `GET /api/meta`) to that port on `127.0.0.1`, with the token as `Authorization: Bearer`.
+2. Sends `GET /api/team`, `GET /api/team?from=&to=` when you page to an earlier window (and, to tell an old ARI from a wrong token, `GET /api/meta`) to that port on `127.0.0.1`, with the token as `Authorization: Bearer`.
 
 No other files, no other network.
 
@@ -17,11 +21,11 @@ No other files, no other network.
 
 | ARI | Panel | Status bar |
 |---|---|---|
-| Running | The team, the last hour's messages | `3 working · ○2 pending` (`· Needs you` when one does) |
+| Running | The team, the last 15 minutes' requests | `3 working · ○2 pending` (`· Needs you` when one does) |
 | Not answering (2 s) | "Agent Run Inspector isn't running", the last team dimmed | `ARI off` |
 | No `service.json` | "Agent Run Inspector isn't installed" | `ARI not installed` |
 | Token refused twice | "Can't sign in to Agent Run Inspector" | `ARI sign-in` |
-| Older than 0.23.0 | "Update Agent Run Inspector to 0.23.0+" | `ARI update` |
+| Older than 0.27.0 | "Update Agent Run Inspector to 0.27.0+" | `ARI update` |
 
 It asks every 15 s while the panel is open and every 2 min otherwise (for the status bar); while ARI does not answer, after 10 s, 30 s, then every 60 s. Pressing the status bar item shows or hides the right sidebar (Orca has no command that opens one plugin's panel).
 
@@ -31,8 +35,9 @@ It asks every 15 s while the panel is open and every 2 min otherwise (for the st
 cd plugin
 orca plugin validate . --json
 orca plugin test . --json     # worker tests start a fake ARI on a random port
-orca plugin check . --json    # every state with made-up data (src/panel.check.ts)
 orca plugin dev watch .       # loads it into Orca (asks for approval)
 ```
+
+The panel is an HTML page (`src/panel.html`, `panel.ts`, `panel.css`); what it shows is `src/view.ts`, tested in Node. Its bar layout `src/lane-layout.js` is ARI's `web/lane-layout.js`, copied: edit that one and run `npm run plugin:copy` at the repo root (a test fails when they differ).
 
 `orca plugin test` and `check` run the real worker, which reads your real `service.json` unless you set `XDG_CONFIG_HOME` to another folder first.

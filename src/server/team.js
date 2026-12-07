@@ -3,7 +3,7 @@
 // what the Work and Team views say. Pure: no I/O.
 import { S } from '../../web/strings.js';
 import { botHue, callGraph, commonTag, isPending, isRecent, shortSubject } from '../../web/bot-calls.js';
-import { botState } from '../../web/bot-work.js';
+import { botState, cardItems, itemText } from '../../web/bot-work.js';
 import { nowOf } from '../../web/mini.js';
 import { laneModel, teamOf } from '../../web/team-model.js';
 
@@ -44,7 +44,9 @@ export function teamSummary(body, { version = null, now = Date.now() } = {}) {
     return {
       name, team: teamOf(s), color: botHue(name), running: line.kind === 'running', line: line.text, lineKind: line.kind,
       items: { open: items.filter((i) => OPEN.has(i.status)).length, needsYou: items.filter((i) => i.status === 'needs_you').length },
-      lastWrite: s.lastWrite ?? 0,
+      lastWrite: s.lastWrite ?? 0, sid: s.id, // sid: the run ARI opens for this bot
+      // `items` stays the counts the 0.23 plugin reads; the list is `work`, as the Work card lists it (the plugin's bot detail)
+      work: cardItems(items, { now }).shown.map((i) => ({ number: i.number, title: i.title, status: i.status, text: itemText(i, now) })),
     };
   }).sort((a, b) => (b.items.needsYou > 0) - (a.items.needsYou > 0) || b.running - a.running || b.lastWrite - a.lastWrite);
   const between = mail.filter((m) => m.from !== m.to);
@@ -54,6 +56,7 @@ export function teamSummary(body, { version = null, now = Date.now() } = {}) {
     version, at: now, bots,
     mail: shown.slice(0, TEAM_MAIL_MAX).map((m) => ({
       from: m.from, to: m.to, kind: m.type, subject: shortSubject(m.subject ?? '', tag).slice(0, SUBJECT_MAX), at: m.at, pending: isPending(m, now),
+      ...(m.id ? { id: m.id } : {}), // the plugin's bot detail opens that request's sheet
     })),
     counts: { working: bots.filter((b) => b.running).length, pending: between.filter((m) => isPending(m, now)).length, needsYou: bots.filter((b) => b.items.needsYou).length },
     lanes: teamLanes(sessions, now, {}, { lines: false }), // the Team view's live hour, for the plugin's swimlanes

@@ -1,7 +1,38 @@
-// The panel <-> worker contract, declared once: src/panel.tsx and src/worker.ts both read it.
+// The panel <-> worker contract, declared once: src/panel.ts and src/worker.ts both read it.
 // The ARI token never crosses it; only ari.openUrl's answer carries a sign-in link, for one press.
 
-/** GET /api/team of Agent Run Inspector (src/server/team.js there). */
+/** One request (handoff, question) as a bar: web/team-model.js laneModel's `requests` in ARI. */
+export type Request = {
+  id: string
+  from: string
+  to: string
+  kind: 'handoff' | 'question'
+  at: number
+  subject: string
+  /** "Sender: subject" ("? " first for a question) */
+  label: string
+  sender?: string
+  /** closed at (answered or expired); null while open at the window's end */
+  end: number | null
+  closeBy?: 'reply' | 'status' | 'superseded'
+  expired?: boolean
+  /** the run it arrived in */
+  sid?: string
+  /** the start of its body and of its answer (whenever that came); ARI leaves them out past 256 KiB */
+  body?: string
+  reply?: { from: string; at: number; excerpt?: string }
+}
+
+/** The Team view's swimlanes for one window (ARI's web/team-model.js laneModel, rows naming their run). */
+export type Lanes = {
+  window: { from: number; to: number; live: boolean }
+  rows: { name: string; label: string; team: string; divider: boolean; sid?: string; reports?: number }[]
+  requests: Request[]
+  dots: { id: string; from: string; to: string; kind: string; at: number; title: string }[]
+  external: string[]
+}
+
+/** GET /api/team of Agent Run Inspector (src/server/team.js there). `lanes`: 0.25.0+; `sid`, `work`, mail `id`: 0.27.0+. */
 export type Team = {
   version: string | null
   at: number
@@ -14,10 +45,17 @@ export type Team = {
     lineKind: string
     items: { open: number; needsYou: number }
     lastWrite: number
+    sid?: string
+    work?: { number: number | null; title: string; status: string; text: string }[]
   }[]
-  mail: { from: string; to: string; kind: string; subject: string; at: number; pending: boolean }[]
+  mail: { from: string; to: string; kind: string; subject: string; at: number; pending: boolean; id?: string }[]
   counts: { working: number; pending: number; needsYou: number }
+  /** the live hour */
+  lanes?: Lanes
 }
+
+/** GET /api/team?from=&to=: one earlier window; `first`: the oldest time ARI has a record for. */
+export type TeamWindow = { lanes: Lanes; first: number | null }
 
 /** ok; off: no answer (not running); missing: no service.json; signin: 401 twice; update: ARI too old. */
 export type Status = 'loading' | 'ok' | 'off' | 'missing' | 'signin' | 'update'
@@ -31,8 +69,10 @@ declare module 'orca' {
     'team.get': { output: TeamState }
     /** Held open while a panel shows (answered after ~100 s or when the panel closes): ARI is asked every 15 s meanwhile. */
     'team.watch': { output: null }
-    /** A link that signs the browser in to ARI and opens Home (`bot`: its Work card). For one press: never store it. */
-    'ari.openUrl': { input: { bot?: string }; output: { url: string | null } }
+    /** One earlier window from ARI (a page turn); null when ARI does not answer. Not kept: the panel drops it on leaving. */
+    'team.window': { input: { from: number; to: number }; output: TeamWindow | null }
+    /** A link that signs the browser in to ARI and opens Home, or (`s`) that run. For one press: never store it. */
+    'ari.openUrl': { input: { s?: string }; output: { url: string | null } }
   }
   interface PluginPanelEvents {
     'team.changed': TeamState

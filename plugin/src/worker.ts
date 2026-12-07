@@ -6,7 +6,7 @@ import http from 'node:http'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
-import type { Status, Team, TeamState } from './protocol'
+import type { Status, Team, TeamState, TeamWindow } from './protocol'
 import { statusBarText } from './text'
 
 export const PANEL_MS = 15_000 // while a panel shows: the server recomputes at most every 15 s anyway
@@ -17,6 +17,7 @@ const TIMEOUT_MS = 2_000
 const BODY_MAX = 512 * 1024
 const WATCH_MS = 100_000
 const LAST = 'last' // storage: the last team ARI sent, shown while it is off
+const WINDOW_MAX_MS = 6 * 60 * 60_000 // the longest window ARI's /api/team?from=&to= answers
 
 type Service = { port: number; token: string }
 
@@ -74,7 +75,11 @@ export async function ask(): Promise<{ status: Status; team?: Team; ariVersion?:
     }
     if (r.status === 404) return { status: 'update' }
     if (r.status !== 200) return { status: 'off' }
-    return { status: 'ok', team: JSON.parse(r.body) as Team }
+    const team = JSON.parse(r.body) as Team
+    // 0.23 to 0.26 answer too, without the lanes or each bot's run and items the panel draws: their team still
+    // counts for the status bar
+    if (!team.lanes?.window || team.bots.some((b) => !b.work)) return { status: 'update', team, ...(typeof team.version === 'string' ? { ariVersion: team.version } : {}) }
+    return { status: 'ok', team }
   } catch {
     return { status: 'off' }
   }
@@ -136,10 +141,22 @@ export default function activate(orca: OrcaWorkerApi): void {
     return null
   })
 
-  orca.panels.handle('ari.openUrl', async ({ bot }) => {
+  orca.panels.handle('team.window', async ({ from, to }) => {
+    const svc = readService()
+    // only a window ARI takes: whole ms, forwards, at most 6 h
+    if (!svc || !Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 0 || to - from < 60_000 || to - from > WINDOW_MAX_MS) return null
+    try {
+      const r = await get(svc.port, `/api/team?from=${from}&to=${to}`, { authorization: `Bearer ${svc.token}` })
+      return r.status === 200 ? (JSON.parse(r.body) as TeamWindow) : null
+    } catch {
+      return null
+    }
+  })
+
+  orca.panels.handle('ari.openUrl', async ({ s }) => {
     const svc = readService()
     if (!svc) return { url: null }
-    const q = new URLSearchParams(bot ? { bot } : {})
+    const q = new URLSearchParams(typeof s === 'string' && s && s.length <= 200 ? { s } : {})
     q.set('t', svc.token) // ARI sets its cookie and sends the browser on without it
     return { url: `http://127.0.0.1:${svc.port}/?${q}` }
   })
