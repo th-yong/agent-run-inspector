@@ -42,6 +42,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
   const stage = el('div', 'tl-stage'); // what a drag moves
   const svg = svgEl('svg', { class: 'tl-svg', 'aria-hidden': 'true' });
   const gAxis = svgEl('g', {}, svg); const gDots = svgEl('g', {}, svg); const gWait = svgEl('g', {}, svg); const gBars = svgEl('g', {}, svg);
+  const gWaitText = svgEl('g', {}, svg); // "waiting on …" over any bar it crosses
   const glow = el('div', 'tl-glow'); // the pulsing tips: HTML boxes (an animated SVG element repaints its whole SVG)
   stage.append(svg, glow); time.append(stage);
   const other = el('div', 'team-other');
@@ -104,7 +105,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
   }
 
   // The time area keeps its elements by key and only moves what moved (a bar's end, its age): rebuilding the whole
-  // SVG each second cost layout and style for every element. Layers keep dots under waits under bars.
+  // SVG each second cost layout and style for every element. Layers keep dots under waits under bars, waiting text on top.
   const kept = new Map(); let used = new Set(); let axisKey = '';
   function at(layer, key, tag, attrs, text) {
     let n = kept.get(key);
@@ -136,9 +137,10 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
       svg.setAttribute('width', w); svg.setAttribute('height', height); svg.setAttribute('viewBox', `0 0 ${w} ${height}`);
       gAxis.replaceChildren();
       for (let i = 0; i <= 4; i++) {
-        if (i % 2 && (R - L) / 4 < 60) continue; // too narrow for five times: three
         const t = to - (span * i) / 4; const x = X(t);
         svgEl('line', { x1: x, x2: x, y1: HEAD - 6, y2: height, class: 'tl-grid' }, gAxis);
+        // narrow: fewer times (a time is ~35 px), the gridlines stay; the right end's always says now or the end
+        if (i && (R - L) / 4 < [0, 60, 30, 60, 19][i]) continue;
         svgEl('text', { x, y: HEAD - 10, class: 'tl-tick', 'text-anchor': i === 4 ? 'start' : i ? 'middle' : 'end' }, gAxis).textContent = live && !i ? S.team.now : clock(t);
       }
       for (const c of ys) svgEl('line', { x1: L, x2: R, y1: c + ROW / 2, y2: c + ROW / 2, class: 'tl-hair' }, gAxis);
@@ -186,7 +188,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     clearLabels(boxes).forEach((k, i) => { if (!k && boxes[i].what) drop.add(`${boxes[i].what.b.id}:${boxes[i].what.k}`); });
     for (const { wt, yw, yt, text } of waits) {
       for (const l of wt.lines) at(gWait, `w:${l.id}`, 'line', { x1: l.x0, x2: R, y1: yw, y2: yw, class: 'tl-wait', 'data-l': l.id });
-      if (text) at(gWait, `wt:${wt.row}`, 'text', { x: R - 4, y: yt, class: 'tl-wt', 'text-anchor': 'end' }, text);
+      if (text) at(gWaitText, `wt:${wt.row}`, 'text', { x: R - 4, y: yt, class: 'tl-wt', 'text-anchor': 'end' }, text);
     }
     const tips = new Set();
     bars.forEach((b, i) => {
