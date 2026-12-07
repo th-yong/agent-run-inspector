@@ -40,8 +40,9 @@ export function pageTo(base, d, now) {
  * bottom (`vh`), else below. `bar`, `root`, `lanes`: client rects; `h`: the card's height at that width.
  */
 export function placeCard({ bar, root, lanes, h, vh, vw = Infinity }) {
-  // the part of the view on screen: a narrow window scrolls the team area sideways, and the card stays in sight
-  const l = Math.max(root.left, 0); const r = Math.min(root.right, vw);
+  // the part of the view on screen, its lanes included: a narrow window scrolls them sideways past the view's own
+  // box (the lanes overflow it), and the card stays in sight
+  const l = Math.max(Math.min(root.left, bar.left), 0); const r = Math.min(Math.max(root.right, bar.right), vw);
   const w = Math.max(0, Math.min(CARD_W, r - l - 2 * CARD_GAP));
   const left = Math.min(Math.max(bar.left, l + CARD_GAP), r - CARD_GAP - w) - root.left;
   const up = bar.top - CARD_GAP - h; const down = bar.bottom + CARD_GAP;

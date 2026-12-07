@@ -10,7 +10,7 @@ test('card: as wide as the view less 16 px, not the time area; inside the view',
   const p = placeCard({ bar: rect(150, 400, 20, 15), root, lanes, h: 160, vh: 900 });
   assert.equal(p.w, 320, '404 px of room: the full 320');
   assert.ok(p.left >= 8 && p.left + p.w <= 412, `left ${p.left}`);
-  const narrow = placeCard({ bar: rect(300, 400, 20, 15), root: rect(0, 0, 200, 900), lanes, h: 160, vh: 900 });
+  const narrow = placeCard({ bar: rect(300, 400, 20, 15), root: rect(0, 0, 200, 900), lanes, h: 160, vh: 900, vw: 200 });
   assert.deepEqual([narrow.w, narrow.left], [184, 8]);
   assert.equal(placeCard({ bar: rect(500, 400, 20, 15), root: rect(0, 0, 560, 900), lanes: rect(160, 40, 400, 800), h: 160, vh: 900 }).left, 232, 'pushed left off the right edge');
 });
@@ -33,11 +33,10 @@ test('pinned card: Tab from its bar into the button, Shift+Tab back, Tab on to t
 });
 
 test('card: kept on screen when a narrow window scrolls the team area sideways (360 px)', () => {
-  const root = rect(-600, 0, 900, 900); // scrolled 600 px right: its on-screen part is 0..300
-  const p = placeCard({ bar: rect(-200, 400, 20, 15), root, lanes: rect(-380, 40, 680, 800), h: 160, vh: 900, vw: 360 });
-  const onScreen = root.left + p.left;
-  assert.ok(onScreen >= 8 && onScreen + p.w <= 300 - 8, `on screen at ${onScreen}, ${p.w} wide`);
-  assert.equal(placeCard({ bar: rect(20, 400, 20, 15), root: rect(0, 0, 900, 900), lanes: rect(220, 40, 680, 800), h: 160, vh: 900, vw: 360 }).w, 320, 'room for 320 within 360');
+  // as measured at 360 px: the view's box is 200 px wide at -403, its lanes overflow it, the page scrolls them
+  const p = placeCard({ bar: rect(-40, 400, 379, 15), root: rect(-403, 0, 200, 900), lanes: rect(-181, 40, 0, 800), h: 160, vh: 760, vw: 345 });
+  const onScreen = -403 + p.left;
+  assert.deepEqual([p.w, onScreen], [320, 8], 'full width, 8 px in from the screen edge');
   assert.equal(placeCard({ bar: rect(340, 400, 20, 15), root: rect(0, 0, 900, 900), lanes: rect(220, 40, 680, 800), h: 160, vh: 900, vw: 360 }).left, 360 - 8 - 320, 'pushed in from the screen edge, not the view\'s');
 });
 
