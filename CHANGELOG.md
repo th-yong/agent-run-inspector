@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A request that a newer one replaced no longer stays open for 24 h. When a bot sends a follow-up to the same bot about the same "[tag] #N" (or "[tag] PR #N", or "[tag] 리뷰: owner/repo#N", so a re-sent review request counts; for example "new head …, test this one") and the follow-up is answered, that answer also closes the older open requests from that sender to that bot with the same tag and number. In `GET /api/team` such a request has `closeBy: "superseded"`. A different number, a different tag, or a subject without a tag never matches, and an answer never closes a request sent after it. A handoff and a question on the same key count as the same topic. The receiver's bar ends, and the sender's "waiting on …" line goes away.
 - A bot whose agent is not running no longer reads "Working: …" for a handoff it has not answered. Its line says "To answer: …" and is no longer lit as running, in the Team view too. Only a running agent's line says what it is doing.
+- Team view: an open bar for a bot whose agent is not running reads "to answer · 14m" instead of "working 14m" (its title and screen-reader label), and its tip at now doesn't pulse; its fill and border stay.
+- Team view: Esc on a card's "Open in run timeline →" closes the card for good. Focus going back to the bar no longer opened it again, which took a second Esc.
+- Team view: on a narrow window (360 px), where the team area scrolls sideways, a bar's card stays on screen instead of opening off the left edge.
 
 ## [0.26.0] - 2026-12-07
 
@@ -624,7 +627,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.26.0...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.26.1...HEAD
+[0.26.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.26.0...v0.26.1
 [0.26.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.23.3...v0.24.0

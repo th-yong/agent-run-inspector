@@ -36,7 +36,7 @@ export const S = {
     empty: 'No bot-to-bot messages in the last hour', emptyPast: 'No bot-to-bot messages in this hour', pastFailed: "Couldn't load this hour", other: 'Other senders',
     reports: (n) => `↙ ${n} reports · last 1h`, now: 'now',
     live: (min) => `Last ${min} min · live`, past: (from, to) => `${from}–${to} · past, frozen`, pastFailedWin: (from, to) => `${from}–${to} · couldn't load`, retry: 'Retry',
-    openAt: (t) => `open at ${t}`, working: (age) => `working ${age}`, toNow: 'Back to now →',
+    openAt: (t) => `open at ${t}`, working: (age) => `working ${age}`, toAnswer: (age) => `to answer · ${age}`, toNow: 'Back to now →',
     earlier: 'Earlier hour', later: 'Later hour', waitingOn: (names) => `waiting on ${names}`,
     barTitle: (from, to, t, state, expired) => `${from} asked ${to}: ${t} · ${state != null ? state : expired ? 'expired unanswered' : `done, sent back to ${from}`}`,
     arrow: (from, to, kind, t) => `${from} → ${to} · ${kind} · ${t}`,

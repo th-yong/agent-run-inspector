@@ -1,7 +1,7 @@
 // The Team view's detail card: where it goes in a narrow window, and Tab while it is pinned.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { placeCard, cardTab } from '../web/team-view.js';
+import { placeCard, cardTab, openBar, focusOpens } from '../web/team-view.js';
 
 const rect = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
 
@@ -30,4 +30,28 @@ test('pinned card: Tab from its bar into the button, Shift+Tab back, Tab on to t
   assert.equal(cardTab({ at: 'button', shift: true, pinned: true, hasNext: true }), 'bar');
   assert.equal(cardTab({ at: 'button', shift: false, pinned: true, hasNext: true }), 'next');
   assert.equal(cardTab({ at: 'button', shift: false, pinned: true, hasNext: false }), null, 'last bar: on past the view');
+});
+
+test('card: kept on screen when a narrow window scrolls the team area sideways (360 px)', () => {
+  const root = rect(-600, 0, 900, 900); // scrolled 600 px right: its on-screen part is 0..300
+  const p = placeCard({ bar: rect(-200, 400, 20, 15), root, lanes: rect(-380, 40, 680, 800), h: 160, vh: 900, vw: 360 });
+  const onScreen = root.left + p.left;
+  assert.ok(onScreen >= 8 && onScreen + p.w <= 300 - 8, `on screen at ${onScreen}, ${p.w} wide`);
+  assert.equal(placeCard({ bar: rect(20, 400, 20, 15), root: rect(0, 0, 900, 900), lanes: rect(220, 40, 680, 800), h: 160, vh: 900, vw: 360 }).w, 320, 'room for 320 within 360');
+  assert.equal(placeCard({ bar: rect(340, 400, 20, 15), root: rect(0, 0, 900, 900), lanes: rect(220, 40, 680, 800), h: 160, vh: 900, vw: 360 }).left, 360 - 8 - 320, 'pushed in from the screen edge, not the view\'s');
+});
+
+test('Esc: focus coming back to the bar does not open its card again', () => {
+  assert.equal(focusOpens('a', null, true), false, 'Esc returned focus: stays closed');
+  assert.equal(focusOpens('a', null, false), true, 'Tab to a bar: opens');
+  assert.equal(focusOpens('a', 'a', false), false, 'already its own card');
+  assert.equal(focusOpens(null, null, false), false);
+});
+
+test('an open bar: "working 14m" and a pulsing tip only when the bot it went to is at work, else "to answer · 14m"', () => {
+  const rows = [{ name: 'Dev', line: { kind: 'running', text: 'Bash' } }, { name: 'QA', line: { kind: 'working', text: 'To answer: x' } }];
+  assert.deepEqual(openBar({ to: 'Dev' }, rows, true, '14m'), { state: 'working 14m', tip: true });
+  assert.deepEqual(openBar({ to: 'QA' }, rows, true, '14m'), { state: 'to answer · 14m', tip: false });
+  assert.deepEqual(openBar({ to: 'Gone' }, rows, true, '14m'), { state: 'to answer · 14m', tip: false });
+  assert.deepEqual(openBar({ to: 'Dev' }, rows, false, 'open at 15:20'), { state: 'open at 15:20', tip: false }, 'a past hour');
 });
