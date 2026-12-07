@@ -115,7 +115,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     n.line.textContent = reports && !busy ? reports : r.line?.text ?? '';
     n.line3.textContent = busy ? reports : '';
     n.line3.hidden = !n.line3.textContent;
-    n.line.classList.toggle('run', !(reports && !busy) && (r.line?.kind === 'working' || r.line?.kind === 'running'));
+    n.line.classList.toggle('run', !(reports && !busy) && r.line?.kind === 'running'); // lit only while its agent runs
     const all = [r.line?.text, reports].filter(Boolean).join(' · ');
     n.button.title = all;
     n.button.setAttribute('aria-label', (canOpenWork(r.sid) ? S.team.rowOpen : S.team.rowTimeline)(r.name, all));
