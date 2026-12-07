@@ -7,7 +7,7 @@ import { MSG } from '../../strings.js';
 const RECENT_MS = 10 * 60 * 1000;
 
 const str = (v) => (typeof v === 'string' && v ? v : undefined);
-const isLive = (last, now) => last !== null && last !== undefined && now >= last && now - last < RECENT_MS;
+const isLive = (last, now) => last !== null && last !== undefined && now >= Math.floor(last) && now - last < RECENT_MS; // floor: an mtime's sub-ms digits
 
 export const agentSpanId = (toolUseId) => `ag:${toolUseId}`;
 export const externalSpanId = (key) => `ext:${key}`;

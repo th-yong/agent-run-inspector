@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A sub-agent or teammate written in the same millisecond as a list or parse no longer reads as idle: a file's mtime keeps sub-millisecond digits that the clock drops, so it looked a fraction of a millisecond "in the future" and was skipped. This also made `test/turn-ended.test.js` fail in about 1 run in 15.
+
 ## [0.27.1] - 2026-12-07
 
 ### Fixed
