@@ -38,7 +38,7 @@ test('step numbers: ① … ⑳, then (21)', () => {
   assert.deepEqual([circled(1), circled(3), circled(20), circled(21)], ['①', '③', '⑳', '(21)']);
 });
 
-test('connectors: each step joined to the step before, from the bar whose receiver sent it; one parent\'s bars share a trunk', () => {
+test('connectors: each step joined to the step before, edge to edge, from the bar whose receiver sent it; one parent\'s bars starting together share a trunk', () => {
   const bar = (id, step, from, to, x0, x1, y) => ({ id, step, from, to, x0, x1, y, y0: y - 7, y1: y + 7 });
   const bars = [
     bar('a', 1, 'Lead', 'Planner', 10, 200, 20),
@@ -47,10 +47,12 @@ test('connectors: each step joined to the step before, from the bar whose receiv
     bar('d', 3, 'Planner', 'Dev', 121, 160, 110), // the same step: one sender, at once
   ];
   assert.deepEqual(chainPaths(bars), [
-    { id: 'b', d: 'M56 27V50H60' }, // a still open: from its bottom edge just left of b, down, into b's left end
-    { id: 'c', d: 'M90 50H105V80H120' }, // b ended at 90: from its right end, across, down, across
-    { id: 'd', d: 'M90 50H105V110H121' }, // c's trunk at x 105: one vertical, not two
+    { id: 'b', d: 'M63 27V43' }, // a still open: from its bottom edge down onto b's top edge, just inside b's start
+    { id: 'c', d: 'M90 50H124V73' }, // b ended at 90: from its right end across, then down onto c's top edge
+    { id: 'd', d: 'M90 50H124V103' }, // d starts 1px after c: the same trunk at x 124, not a second line
   ]);
+  const e = bar('e', 3, 'Planner', 'QA', 140, 170, 140); // 20px later: its own drop
+  assert.deepEqual(chainPaths([...bars, e]).map((p) => p.d).slice(1), ['M90 50H124V73', 'M90 50H124V103', 'M90 50H143V133']);
   assert.deepEqual(chainPaths([bars[0], bars[2]]).map((p) => p.id), ['c'], 'a step with no bar here is skipped over');
   assert.deepEqual(chainPaths([bars[0]]), []);
 });
@@ -66,38 +68,41 @@ const segs = (d) => {
 };
 const inside = ([x0, y0, x1, y1], r) => Math.max(x0, x1) > r.x0 && Math.min(x0, x1) < r.x1 && Math.max(y0, y1) > r.y0 && Math.min(y0, y1) < r.y1;
 for (const [size, G] of [['web', { row: 60, bar: 15, gap: 4, cw: 6.4, text: 14 }], ['plugin 320', { row: 36, bar: 12, gap: 4, cw: 6.2, text: 13 }]]) {
-  test(`connectors (${size}): start on the earlier bar's edge, end at the later bar's left end, never through a picked bar's words`, () => {
+  test(`connectors (${size}): start and end on bar edges, never through a joined bar's words or a label left of a bar`, () => {
     // the #158 QA case: ① Lead → Dev open across the hour, ② Dev → Reviewer (the row above) under it, ③ to Designer
     // (above) and QA (below Dev: its trunk crosses Dev's row, behind ①'s body)
     const rowY = { Designer: 1, Reviewer: 2, Dev: 3, QA: 4 };
-    const mk = (id, step, from, to, x0, x1, text, lane = 0) => {
+    const mk = (id, step, from, to, x0, x1, text, place = 'in', lane = 0) => {
       const c = rowY[to] * G.row; const y0 = c - G.bar - G.gap / 2 + lane * (G.bar + G.gap);
-      return { id, step, from, to, x0, x1, y0, y1: y0 + G.bar, y: y0 + G.bar / 2, text };
+      return { id, step, from, to, x0, x1, y0, y1: y0 + G.bar, y: y0 + G.bar / 2, text, place };
     };
     const bars = [
       mk('a', 1, 'Lead', 'Dev', 40, 300, '① Sidebar plugin · 40m'),
       mk('b', 2, 'Dev', 'Reviewer', 120, 180, '② Sidebar plugin'),
-      mk('c', 3, 'Reviewer', 'QA', 200, 300, '③ Sidebar plugin · 15m'),
-      mk('d', 3, 'Reviewer', 'Designer', 202, 300, '③ ? Sidebar plugin · 14m'),
+      mk('c', 3, 'Reviewer', 'QA', 250, 300, '③ Sidebar plugin · 15m', 'left'), // too short: the label left of the bar
+      mk('d', 3, 'Reviewer', 'Designer', 252, 300, '③ ? Sidebar plugin · 14m', 'left'),
       mk('e', 2, 'Dev', 'Reviewer', 60, 110, '② Sidebar plugin'), // ② sent while ① ran, starting under its words
     ];
-    const words = bars.map((b) => ({ id: b.id, x0: b.x0 + G.text, x1: Math.min(b.x1, b.x0 + G.text + b.text.length * G.cw), y0: b.y0, y1: b.y1 }));
+    const words = bars.map((b) => (b.place === 'left'
+      ? { id: b.id, x0: b.x0 - 5 - b.text.length * G.cw, x1: b.x0 - 5, y0: b.y0, y1: b.y1 }
+      : { id: b.id, x0: b.x0 + G.text, x1: Math.min(b.x1, b.x0 + G.text + b.text.length * G.cw), y0: b.y0, y1: b.y1 }));
     for (const set of [bars.slice(0, 4), [bars[0], bars[4]]]) {
       const paths = chainPaths(set);
       assert.equal(paths.length, set.length - 1);
       for (const p of paths) {
         const b = set.find((x) => x.id === p.id); const ss = segs(p.d);
         const [sx, sy] = ss[0]; const [, , ex, ey] = ss.at(-1);
-        assert.deepEqual([ex, ey], [b.x0, b.y], `${p.id} ends at its bar's left end`);
+        assert.ok((ey === b.y0 || ey === b.y1) && ex > b.x0 && ex < b.x0 + 2 * G.text / 3, `${p.id} ends on its bar's edge at its left end: ${p.d}`);
         const par = set.find((x) => x.step === b.step - 1 && x.to === b.from);
         const onEdge = (sx === par.x1 && sy === par.y) || ((sy === par.y0 || sy === par.y1) && sx >= par.x0 && sx <= par.x1);
         assert.ok(onEdge, `${p.id} starts on ${par.id}'s edge, not inside it: ${p.d}`);
         for (const s of ss) {
           assert.ok(!inside(s, par) && !inside(s, b), `${p.id} never runs inside its own bars: ${p.d}`);
           for (const w of words.filter((x) => set.some((y) => y.id === x.id))) {
-            // a line may pass behind another bar's body (its opaque backing hides it), never across the words of the
-            // bars it joins
-            if (w.id === par.id || w.id === b.id) assert.ok(!inside(s, w), `${p.id} crosses ${w.id}'s words: ${p.d}`);
+            // a line may pass behind a bar's body (its opaque backing hides it), never across words outside a bar
+            // nor the words of the bars it joins
+            const outside = bars.find((x) => x.id === w.id).place === 'left';
+            if (outside || w.id === par.id || w.id === b.id) assert.ok(!inside(s, w), `${p.id} crosses ${w.id}'s words: ${p.d}`);
           }
         }
       }

@@ -861,6 +861,7 @@ body.mini { height: auto; background: var(--bg); }
 .tl-bt.on { font-weight: 650; fill: var(--text); }
 .tl-bt.halo { paint-order: stroke; stroke: var(--panel); stroke-width: 5px; stroke-linejoin: round; }
 .tl-wait { stroke: var(--team-muted); stroke-opacity: .6; stroke-width: 1; stroke-dasharray: 2 3; }
+.tl-wt-back { fill: var(--panel); } /* a connector passes behind "waiting on …" */
 .tl-wt { font: italic 11px var(--sans, system-ui, sans-serif); fill: var(--team-muted); paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
 .tl-dot { fill: var(--team-muted); opacity: .6; }
 .tl-cap { border-radius: 1.5px; will-change: opacity; animation: tl-cap 2.4s ease-in-out 4; } /* about 10 s once a request shows, then still: an endless pulse cost ~16% of a core */

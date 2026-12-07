@@ -254,7 +254,10 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     clearLabels(boxes).forEach((k, i) => { if (!k && boxes[i].what) drop.add(`${boxes[i].what.b.id}:${boxes[i].what.k}`); });
     for (const { wt, yw, yt, text } of waits) {
       for (const l of wt.lines) at(gWait, `w:${l.id}`, 'line', { x1: l.x0, x2: R, y1: yw, y2: yw, class: 'tl-wait', 'data-l': l.id });
-      if (text) at(gWaitText, `wt:${wt.row}`, 'text', { x: R - 4, y: yt, class: 'tl-wt', 'text-anchor': 'end' }, text);
+      if (text) { // an opaque box behind the words: a connector passes behind them
+        at(gWaitText, `wb:${wt.row}`, 'rect', { x: R - 6 - text.length * CW, y: yt - 10, width: text.length * CW + 4, height: 13, class: 'tl-wt-back' });
+        at(gWaitText, `wt:${wt.row}`, 'text', { x: R - 4, y: yt, class: 'tl-wt', 'text-anchor': 'end' }, text);
+      }
     }
     const tips = new Set();
     bars.forEach((b, i) => {

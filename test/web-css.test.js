@@ -27,5 +27,7 @@ test('Team bars: an opaque backing under every bar (web and plugin), kept opaque
   assert.match(plugin, /\.svg \.bar rect\.back \{ fill: var\(--bg\)/);
   assert.match(css, /\.picking \.tl-bar:not\(\.in\) > :not\(\.tl-back\) \{ opacity/);
   assert.match(plugin, /\.picking \.bar:not\(\.in\) > :not\(\.back\) \{ opacity/);
+  assert.match(css, /\.tl-wt-back \{ fill: var\(--panel\)/, '"waiting on …" has an opaque box too');
+  assert.match(plugin, /\.svg \.wt-back \{ fill: var\(--bg\)/);
   assert.doesNotMatch(css + plugin, /\.picking \.(tl-)?bar:not\(\.in\) \{ opacity/, 'a dimmed group would make its backing see-through');
 });

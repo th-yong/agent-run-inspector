@@ -65,15 +65,16 @@ export const circled = (n) => (n >= 1 && n <= 20 ? String.fromCodePoint(0x245f +
 
 /**
  * The picked work's connectors: each step's bars joined to the step before. A line starts and ends on a bar's edge,
- * never inside it: from the earlier bar's right end when it ended before the step (across, down, across), else from
- * its top or bottom edge (the side facing the later bar) just left of the step's start; it ends at the later bar's
- * left end. One parent's bars in a step share that vertical trunk. A bar's parent is the earlier step's bar whose
- * receiver sent it, else that step's first. Only the steps drawn as bars are joined. The lines are drawn under the
- * bars, whose opaque backing hides a line that crosses another row.
+ * never inside it, and meets a bar at its left end: it drops onto the later bar's top or bottom edge (the side facing
+ * the earlier bar) just inside its start, so a label written left of the bar stays clear. It leaves the earlier bar from
+ * its right end when that ended first (across, then down), else from its top or bottom edge. Bars of one step and
+ * parent that start within SHARE px of one another hang from one vertical trunk. A bar's parent is the earlier step's
+ * bar whose receiver sent it, else that step's first. Only the steps drawn as bars are joined. The lines are drawn
+ * under the bars, whose opaque backing hides a line that crosses another row.
  * @param {{ id, step: number, from, to, x0, x1, y, y0, y1 }[]} bars y: the bar's middle; y0, y1: its top and bottom
  * @returns {{ id, d: string }[]} id: the later bar's
  */
-const TRUNK = 4; // px: a trunk from a bar still open stands this far left of the step's start
+const IN = 3; const SHARE = 8; // px: a line meets a bar this far inside its start; starts this close share a trunk
 export function chainPaths(bars) {
   const by = new Map();
   for (const b of [...bars].sort((p, q) => p.x0 - q.x0)) { if (!by.has(b.step)) by.set(b.step, []); by.get(b.step).push(b); }
@@ -82,21 +83,18 @@ export function chainPaths(bars) {
   steps.forEach((n, i) => {
     if (!i) return;
     const prev = by.get(steps[i - 1]);
-    const kids = new Map(); // parent → its bars in this step: they share one trunk
+    const trunks = []; // [parent, bars] in x order: a new trunk where a bar starts SHARE px past the trunk's first
     for (const b of by.get(n)) {
       const p = prev.find((q) => q.to === b.from) ?? prev[0];
-      if (!kids.has(p)) kids.set(p, []);
-      kids.get(p).push(b);
+      const t = trunks.find(([tp, bs]) => tp === p && b.x0 - bs[0].x0 < SHARE);
+      if (t) t[1].push(b); else trunks.push([p, [b]]);
     }
-    for (const [p, bs] of kids) {
-      const x0 = Math.min(...bs.map((b) => b.x0));
-      if (p.x1 <= x0) { // p ended first: from its right end
-        const xm = (p.x1 + x0) / 2;
-        for (const b of bs) out.push({ id: b.id, d: `M${p.x1} ${p.y}H${xm}V${b.y}H${b.x0}` });
-        continue;
+    for (const [p, bs] of trunks) {
+      const x = Math.min(Math.max(...bs.map((b) => b.x0)) + IN, ...bs.map((b) => b.x1 - 1));
+      for (const b of bs) {
+        const up = b.y < p.y; const end = `V${up ? b.y1 : b.y0}`;
+        out.push({ id: b.id, d: p.x1 <= x ? `M${p.x1} ${p.y}H${x}${end}` : `M${Math.max(p.x0 + 1, x)} ${up ? p.y0 : p.y1}${end}` });
       }
-      const xt = Math.min(p.x1 - 2, Math.max(p.x0 + 2, x0 - TRUNK)); // p still runs under the step: from its edge
-      for (const b of bs) out.push({ id: b.id, d: `M${xt} ${b.y < p.y ? p.y0 : p.y1}V${b.y}H${b.x0}` });
     }
   });
   return out;

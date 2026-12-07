@@ -227,7 +227,10 @@ function paintLanes(m: Lanes): void {
   clearLabels(boxes).forEach((k, i) => { if (!k && boxes[i].what) drop.add(boxes[i].what!) })
   for (const { wt, yw, yt, text } of waits) {
     for (const l of wt.lines) at(gWait, `w:${l.id}`, 'line', { x1: l.x0, x2: R, y1: yw, y2: yw, class: 'wait', 'data-l': l.id })
-    if (text) at(gWaitText, `wt:${wt.row}`, 'text', { x: R - 4, y: yt, class: 'wt', 'text-anchor': 'end' }, text)
+    if (text) { // an opaque box behind the words: a connector passes behind them
+      at(gWaitText, `wb:${wt.row}`, 'rect', { x: R - 6 - text.length * CW, y: yt - 9.5, width: text.length * CW + 4, height: 12, class: 'wt-back' })
+      at(gWaitText, `wt:${wt.row}`, 'text', { x: R - 4, y: yt, class: 'wt', 'text-anchor': 'end' }, text)
+    }
   }
   const tips = new Set<string>()
   bars.forEach((b, i) => {
