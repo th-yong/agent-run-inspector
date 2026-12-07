@@ -61,6 +61,7 @@ button:focus-visible { outline: 2px solid var(--orca-ring, var(--ink)); outline-
 .team { position: absolute; left: 0; font-size: 10px; color: var(--dim); line-height: 12px; text-transform: uppercase; letter-spacing: .04em; }
 .wait { stroke: var(--dim); stroke-width: 1; stroke-dasharray: 2 3; }
 .svg .wt-back { fill: var(--bg); } /* a connector passes behind "waiting on …" */
+.svg .left-back { fill: var(--bg); } /* and behind an open bar's words left of it */
 .svg .wt { font: italic 10.5px var(--orca-font-sans, system-ui, sans-serif); fill: var(--mute); }
 .bar { cursor: pointer; outline: none; }
 .bar rect { fill: var(--bar); }
@@ -81,7 +82,20 @@ button:focus-visible { outline: 2px solid var(--orca-ring, var(--ink)); outline-
 /* a picked work: its bars numbered and joined, the rest at 25% (panel.ts pickBar) */
 .svg.picking .bar:not(.in) > :not(.back) { opacity: .25; } /* the backing stays opaque */
 .svg.picking .bar:not(.in) .bt { fill: var(--dim); }
+.svg.picking .bt.halo:not(.in) { opacity: .25; } /* an open bar's words left of it, drawn over the boxes */
 .chain { fill: none; stroke: var(--ink); stroke-opacity: .7; stroke-width: 1.2; }
+/* real traffic: an idle stretch folded to a band ("⋯8m"), a box's " · 3m", a row's crowd as "+N" (its list in the sheet) */
+.svg .fold { fill: var(--soft); }
+.svg .fold-t { font-size: 9px; }
+.svg .bt .tail { fill: var(--dim); font-weight: 400; }
+.crowd { cursor: pointer; outline: none; }
+.crowd rect { fill: var(--bg); stroke: var(--dim); stroke-dasharray: 2 2; }
+.crowd.hot rect, .crowd:focus-visible rect { stroke: var(--ink); stroke-width: 2; stroke-dasharray: none; }
+.svg.picking .crowd:not(.in) > * { stroke-opacity: .25; fill-opacity: .25; } /* dimmed, its box still opaque: a connector passes behind */
+.svg.picking .crowd:not(.in) > rect { fill-opacity: 1; }
+.crowd.in rect { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: none; } /* it holds a step of the picked work */
+.crowd.in text { fill: var(--ink); font-weight: 600; }
+.step .wk { color: var(--dim); }
 /* the sheet: the picked work's steps, then a bar's whole request, under the lanes */
 .story { padding-right: 30px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--edge); }
 .story .sh { font-weight: 600; margin-bottom: 4px; overflow-wrap: anywhere; }
@@ -129,7 +143,7 @@ button.row { cursor: pointer; } button.row:hover, button.row:focus-visible, .row
 
 /* detail screens */
 .top { display: flex; align-items: center; gap: 6px; margin: -2px 0 10px; }
-.back { width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--edge); background: none; font-size: 14px; display: grid; place-items: center; cursor: pointer; flex: none; }
+button.back { width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--edge); background: none; font-size: 14px; display: grid; place-items: center; cursor: pointer; flex: none; }
 .top b { font-size: 13px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kv { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 5px 8px; font-size: 12.5px; margin: 0; }
 .kv dt { color: var(--mute); } .kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; } .kv .mono { font-size: 12px; } .kv .kind { color: var(--k); }

@@ -31,3 +31,14 @@ test('Team bars: an opaque backing under every bar (web and plugin), kept opaque
   assert.match(plugin, /\.svg \.wt-back \{ fill: var\(--bg\)/);
   assert.doesNotMatch(css + plugin, /\.picking \.(tl-)?bar:not\(\.in\) \{ opacity/, 'a dimmed group would make its backing see-through');
 });
+
+test('Team connectors pass behind an open bar\'s words left of it and behind a dimmed "+N" (web and plugin)', () => {
+  const plugin = readFileSync(new URL('../plugin/src/panel.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(css, /\.tl-left-back \{ fill: var\(--panel\)/);
+  assert.match(plugin, /\.svg \.left-back \{ fill: var\(--bg\)/);
+  assert.doesNotMatch(css + plugin, /\.picking \.(tl-)?crowd:not\(\.in\) \{ opacity/, 'a dimmed "+N" group would make its box see-through');
+  for (const [src, view] of [['../web/team-view.js', 'tl-left-back'], ['../plugin/src/panel.ts', 'left-back']]) {
+    const js = readFileSync(new URL(src, import.meta.url), 'utf8');
+    assert.ok(js.indexOf(`class: '${view}'`) > 0 && js.indexOf(`class: '${view}'`) < js.indexOf("at(gLeft, `${k}:L`, 'text'"), `${src}: the backing is drawn before the words`);
+  }
+});

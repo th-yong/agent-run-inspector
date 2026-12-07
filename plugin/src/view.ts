@@ -1,6 +1,7 @@
 // What the panel shows, as data (pure: no DOM), so `orca plugin test` reads it in Node. src/panel.ts draws it.
 import type { Lanes, Request, Team, TeamState, Work } from './protocol'
 import { MIN_ARI } from './text'
+import { cleanTitle } from './lane-layout.js'
 
 export const SPAN = 15 * 60_000 // the sidebar's window (ARI's Team view: an hour)
 export const OPEN_SHOWN = 5 // open-work rows before "Show all N"
@@ -64,13 +65,22 @@ export function openGroups(team: Team): { team: string | null; rows: { q: Reques
 
 const dur = (ms: number) => (ms < 60_000 ? '<1m' : ago(ms))
 /** A picked work's story, as the sheet tells it above the card: its name and state, one line per step, and how it
- *  ended ("✓ Back to Lead, done 13:59"). `now`: the window's end. */
+ *  ended ("✓ Back to Lead, done 13:59"). One sender's same step and subject to several bots (a broadcast) is one line,
+ *  "② 14:31 · Lead → Planner, Designer, …" (`ids`: its requests; `id`: the first). Names cleaned (cleanTitle), so an
+ *  ARI before 0.29 reads the same. `now`: the window's end. */
 export function storyOf(w: Work, rows: Lanes['rows'], now: number) {
   const name = (n: string) => nameIn(rows, null, n)
+  const steps: { id: string; ids: string[]; step: number; time: string; from: string; fromName: string; tos: { to: string; name: string }[]; rest: string; subject: string; at: number; end: number | null }[] = []
+  for (const s of w.steps) {
+    const p = steps.at(-1); const subject = cleanTitle(s.subject)
+    if (p && p.step === s.step && p.from === s.from && p.subject === subject) {
+      p.ids.push(s.id); p.tos.push({ to: s.to, name: name(s.to) }); p.end = p.end == null || s.end == null ? null : Math.max(p.end, s.end)
+    } else steps.push({ id: s.id, ids: [s.id], step: s.step, time: hm(s.at), from: s.from, fromName: name(s.from), tos: [{ to: s.to, name: name(s.to) }], rest: '', subject, at: s.at, end: s.end })
+  }
+  for (const s of steps) s.rest = `: ${s.subject} · ${dur((s.end ?? now) - s.at)}`
   return {
-    head: `${w.name}${w.end == null ? ' · in progress' : ` · done · ${dur(w.end - w.at)}`}`,
-    steps: w.steps.map((s) => ({ id: s.id, step: s.step, time: hm(s.at), from: s.from, to: s.to, fromName: name(s.from), toName: name(s.to),
-      rest: `: ${s.subject} · ${dur((s.end ?? now) - s.at)}` })),
+    head: `${cleanTitle(w.name)}${w.end == null ? ' · in progress' : ` · done · ${dur(w.end - w.at)}`}`,
+    steps,
     end: w.end != null && w.steps.some((s) => !s.expired) ? `✓ Back to ${name(w.from)}, done ${hm(w.end)}` : null
   }
 }

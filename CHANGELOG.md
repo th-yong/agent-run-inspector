@@ -6,6 +6,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-07
+
+### Changed
+
+- Team view and Orca plugin (0.4.0): a box's width comes from its words, not how long the request took. A closed request is its sender's dot and its work's name, at most 170 px (plugin 96 px) and cut with "…" past that, with a faint " · 3m" when it took a minute or more; only an open request still runs to now, so a long bar means work still going. A box starts at its send time, on the row's second lane when the first is taken there; with both taken it is pushed right by up to 60 px (plugin 30 px), and past that it goes into one "+N" box on that row. A click or Enter on "+N" lists those requests in the card (plugin: the sheet), and a row there picks its work. Since 0.28.0 most real requests, answered within a minute, were a few pixels wide in an hour and showed as dots.
+- Team view and Orca plugin: a stretch of 6 minutes or more with no message folds to a 28 px band with "⋯14m" over it, and the time that has messages gets the width. A clock time stands at the start of each active stretch, "now" at the right end. Every position (boxes, dots, "waiting on", the picked work's connectors, a past window) goes through one function in `lane-layout.js`. An open bar runs through a fold to now.
+- Team view: one sender's request with the same subject to several bots within 2 minutes is one work, after the existing joins (sent while handling, the same "[project] #N"). Its chip says how many bots it went to ("부하 기준 다시 변경: 20 · →5"), its boxes share one step number when picked, and the story tells the step on one line ("② 14:31 · Lead → Planner, Designer, Reviewer, Dev, QA"); the plugin's sheet does the same. Before, a broadcast to five bots was five works and five chips.
+- Team view and Orca plugin: chips, boxes and the story drop a leading "Re:" and "[project]" and shorten owner/repo#N to #N ("리뷰: owner/repo#156" reads "리뷰 #156"). One function (`cleanTitle`) names works on the server and in both views; the plugin also cleans names from an older ARI. With two projects or more in the window each chip ends with its project, faint. A chip is at most 230 px and its name is cut there, its "→5" kept.
+
+### Fixed
+
+- Orca plugin: the back button's 26 px size no longer applies to each bar's opaque backing (both were `.back`), which left small squares over the row below. Open work always wins: its words may go left of it over closed boxes (not a "+N"), and a closed box under the bar or its words is cut with "…" instead of losing its words. A closed box at now whose lane is full moves to the other lane at its full width; with both full it takes its width and the older box there is cut. A box another one wins over keeps its start and a few characters (cut with …), and the open words and a box at now stop before them, so a box is never under an open bar's words.
+- Team view and Orca plugin: a connector passes behind an open bar's words left of it (an opaque backing) and behind a dimmed "+N" (its box stays opaque; only its border and text fade).
+- Team view and Orca plugin: after a pick from a "+N" list, focus goes to the request's bar or its "+N" box, so Esc works. Each "+N" row shows its request's own subject, with the work's name after it, faint, when it differs; the picked work's step leads the list in bold with its number. A "+N" holding a step of the picked work stays at full strength with the number ("+4 ③"), and the connector ends there.
+- Team view and Orca plugin: the axis keeps "now", then times 40 px apart, then a fold's "⋯8m" only where nothing else is. Team view: under 560 px it takes the plugin's measures (a 96 px name column with the name only, boxes 96 px, 30 px drift). Two chips with one name each add the sender, faint.
+
 ## [0.28.2] - 2026-12-07
 
 ### Fixed
@@ -698,7 +714,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.28.2...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.29.0...HEAD
+[0.29.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.28.2...v0.29.0
 [0.28.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.28.1...v0.28.2
 [0.28.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.28.0...v0.28.1
 [0.28.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.27.3...v0.28.0

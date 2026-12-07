@@ -13,51 +13,154 @@ export function laneRows(rows, { row, head, divider }) {
 /** Time to x: `end` (the window's end, now when live) at `right`, `span` ms earlier at `left`. */
 export const timeX = (end, left, right, span) => (t) => right - ((end - t) / span) * (right - left);
 
-/** `s` cut with "…" to fit `px` at `cw` px a character; '' when under 4 characters would be left. */
+/** `s`'s width at `cw` px a character, a wide (Hangul, CJK) one counting WIDE of them. */
+export const WIDE = 1.6; // measured: Hangul ~1.55 of a Latin character at the bars' size
+const wide = (c) => /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]/.test(c);
+export const textW = (s, cw) => { let w = 0; for (const c of s) w += wide(c) ? WIDE * cw : cw; return w; };
+
+/** `s` cut with "…" to fit `px` at `cw` px a character (see textW); '' when under 4 characters' room. */
 export function fitText(s, px, cw) {
-  const n = Math.floor(px / cw);
-  return n >= s.length ? s : n < 4 ? '' : `${s.slice(0, n - 1)}…`;
+  if (textW(s, cw) <= px + 0.01) return s; // 0.01: sums of fractions (a box sized to its words must fit them)
+  if (px < 4 * cw) return '';
+  let out = ''; let w = cw; // the "…"
+  for (const c of s) { const d = wide(c) ? WIDE * cw : cw; if (w + d > px) break; out += c; w += d; }
+  return `${out}…`;
 }
 
 /**
- * Each request as a bar on its receiver's row, from when it was sent to when it closed (open: to the right edge).
- * Two sub-lanes per row, filled greedily by start time; a third overlapping bar goes on lane 2 over the other.
- * The label (its work's name, "? " before a question) sits inside the bar; an open bar too short for it has it at
- * its left, right-aligned; with under 4 characters of room only the sender's dot is left. A closed bar's label that
- * another bar on its lane would still cross (a third bar, two lanes full) is dropped whole (its card still says it),
- * never cut. A sender's dot closer than DOT_GAP px to the one before it on its lane is not drawn (`dot` false): one
- * dot stands for both, the card names each sender.
- * @param {{ id, from, to, kind, at, end: number|null, label: string }[]} requests `end`: closed at
- * @param {{ x: (t: number) => number, left: number, right: number, cw: number, pad?: number, leftMax?: number }} o
- *   cw: px per label character; pad: px a bar's label needs besides its text (the dot); leftMax: widest label left of a bar
- * @returns {{ id, row, lane, x0, x1, open: boolean, place: 'in'|'left'|'dot', text: string, dot: boolean }[]}
+ * A title as chips, bars and the story show it: no leading "Re:" or "[project]", owner/repo#N as #N
+ * ("Re: [ari] 리뷰: owner/repo#156" reads "리뷰 #156"). The service's work names and both views use this one.
  */
-export const DOT_GAP = 6;
-export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 230 }) {
-  const ends = new Map(); // row -> [lane 1's end, lane 2's end]
-  const bars = [...requests].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)).map((q) => {
-    const open = q.end == null;
-    const x0 = Math.max(left, x(q.at)); const x1 = Math.max(x0 + 3, open ? right : Math.min(right, x(q.end)));
+export function cleanTitle(s = '') {
+  const t = s.replace(/^((re:|\[[^\]]*\])\s*)+/i, '').replace(/[\w.-]+\/[\w.-]+#(\d+)/g, '#$1').replace(/:\s+#(?=\d)/g, ' #').trim();
+  return t || s;
+}
+
+/**
+ * Time to x with idle time folded: a stretch of IDLE or more with no message (`times`) becomes a FOLD px band, the
+ * minute beside each message kept, and the rest of the width is shared out over the time left. Without a message
+ * nothing folds (plain timeX). Every x of the lanes goes through this: bars, dots, waits, connectors, the axis.
+ * @returns {{ x: (t: number) => number, folds: { a, b, x0, x1, idle }[], starts: { t, x }[] }} folds: each band and
+ *   the idle time it stands for (message to message, or to the window's edge); starts: where each active stretch begins
+ */
+export const IDLE = 6 * 60e3; export const FOLD = 28; const EDGE = 60e3;
+export function foldX(times, { from, to, left, right, idle = IDLE, fold = FOLD }) {
+  const ts = times.filter((t) => t >= from && t <= to).sort((a, b) => a - b);
+  const cut = []; // [a, b, idle]: the folded stretches
+  if (ts.length) {
+    if (ts[0] - from >= idle) cut.push([from, ts[0] - EDGE, ts[0] - from]);
+    for (let i = 1; i < ts.length; i++) if (ts[i] - ts[i - 1] >= idle) cut.push([ts[i - 1] + EDGE, ts[i] - EDGE, ts[i] - ts[i - 1]]);
+    if (to - ts.at(-1) >= idle) cut.push([ts.at(-1) + EDGE, to, to - ts.at(-1)]);
+  }
+  const f = cut.length ? Math.min(fold, (right - left) / (2 * cut.length)) : 0;
+  const k = (right - left - cut.length * f) / (to - from - cut.reduce((n, [a, b]) => n + b - a, 0)); // px a ms of activity
+  const segs = []; let t = from; let x = left; // [a, b, x0, px per ms, folded]
+  for (const [a, b] of cut) { if (a > t) { segs.push([t, a, x, k]); x += (a - t) * k; } segs.push([a, b, x, f / (b - a), true]); x += f; t = b; }
+  if (to > t || !segs.length) segs.push([t, to, x, k]);
+  const X = (u) => {
+    if (u <= from) return left - (from - u) * k;
+    const s = segs.find((g) => u <= g[1]) ?? segs.at(-1);
+    return s[2] + (u - s[0]) * s[3];
+  };
+  return {
+    x: X,
+    folds: cut.map(([a, b, n]) => ({ a, b, x0: X(a), x1: X(b), idle: n })),
+    starts: segs.filter((g) => !g[4]).map((g) => ({ t: g[0], x: g[2] })),
+  };
+}
+
+/**
+ * Each request as a box on its receiver's row. A closed one is as wide as its sender's dot and label, with `tail`
+ * (" · 3m") after it while that fits, at most `maxW` px: its width says nothing of how long it took. An open one
+ * runs to `right` (now), so a long bar is work still going. Its left end is its send time, on the first of the row's
+ * two lanes free there. Both taken: it is pushed right onto the lane that frees first, up to `drift` px; past that it
+ * goes into the row's "+N" box there (`more`; a later one close by joins it). An open bar is never folded: it goes on
+ * the lane that frees first (pushed, or over what is there). Nothing runs past `right`: a closed box too near it is
+ * shrunk, to `minW` at least, then moved left, never back over its lane's last box (on the other lane, up to its full
+ * width, when that one frees earlier; with both full, at its full width over the older box there, which is cut like
+ * one under open work: the newest wins). The exact time is in its title and card.
+ * The label sits inside; an open bar too short for it has it at its left, right-aligned; with under 4 characters of
+ * room only the sender's dot is left; its words there may run over the closed boxes before it (not a "+N"), each
+ * keeping its start and a few characters. Open work
+ * always wins: a closed box on its lane ends before the open bar and its words, cut with …. A closed box's label another
+ * closed one on its lane still crosses is dropped whole (its card still says it), never cut. A sender's dot closer than DOT_GAP px to the one before it on
+ * its lane is not drawn (`dot` false): one dot stands for both, the card names each sender.
+ * @param {{ id, from, to, kind, at, end: number|null, label: string, tail?: string }[]} requests `end`: closed at
+ * @param {{ x: (t: number) => number, left: number, right: number, cw: number, pad?: number, leftMax?: number,
+ *   maxW?: number, drift?: number, minW?: number }} o cw: px per label character (textW); pad: px a box needs besides
+ *   its text (the dot); leftMax: widest label left of a bar
+ * @returns {{ bars: { id, row, lane, x0, x1, open: boolean, place: 'in'|'left'|'dot', text: string, tail: string, dot: boolean }[],
+ *   more: { row, lane, x0, x1, ids: string[] }[] }}
+ */
+export const DOT_GAP = 6; const GAP = 3; const MORE_W = 30; // px: between two boxes on a lane; room for "+N"
+export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 230, maxW = 170, drift = 60, minW = 40 }) {
+  const ends = new Map(); // row -> where lane 1 and lane 2 are free from
+  const more = []; const last = new Map(); // row -> its newest "+N"
+  const crowdEnd = (row, lane, x) => Math.max(-Infinity, ...more.filter((m) => m.row === row && m.lane === lane && m.x0 < x).map((m) => m.x1 + GAP)); // never back over a "+N"
+  const bars = []; const wins = new Set(); // wins: closed boxes at now with no lane free, they win like open work
+  const few = pad + 5 * cw; // a box another one wins over keeps its start and a few characters (cut with …), or all of it
+  const keepEnd = (row, lane, x) => Math.max(-Infinity, ...bars.filter((b) => !b.open && b.row === row && b.lane === lane && b.x0 < x).map((b) => b.x0 + Math.min(b.x1 - b.x0, few) + GAP));
+  for (const q of [...requests].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1))) {
+    const open = q.end == null; const tail = open ? '' : q.tail ?? '';
+    const t0 = Math.max(left, x(q.at));
     const lanes = ends.get(q.to) ?? [-Infinity, -Infinity]; ends.set(q.to, lanes);
-    const lane = lanes[0] <= x0 + 1 ? 0 : 1;
-    lanes[lane] = Math.max(lanes[lane], x1);
-    let place = 'in'; let text = fitText(q.label, x1 - x0 - pad, cw);
+    const free = lanes.findIndex((e) => e <= t0 + 1);
+    const soon = lanes[0] <= lanes[1] ? 0 : 1; const pushed = Math.min(lanes[soon], right - (open ? 3 : minW));
+    if (free < 0 && !open && pushed - t0 > drift) {
+      const g = last.get(q.to);
+      if (g && t0 <= g.x1 + drift) { g.ids.push(q.id); continue; }
+      const x0 = Math.min(lanes[soon], right - MORE_W);
+      const m = { row: q.to, lane: soon, x0, x1: x0 + MORE_W, ids: [q.id] };
+      more.push(m); last.set(q.to, m); lanes[soon] = m.x1 + GAP;
+      continue;
+    }
+    let lane = free < 0 ? soon : free;
+    let x0 = free < 0 && pushed - t0 <= drift ? Math.max(t0, pushed) : t0;
+    let x1;
+    if (open) x1 = Math.max(x0 + 3, right);
+    else {
+      const w = Math.min(maxW, pad + textW(q.label + tail, cw));
+      x1 = Math.min(right, x0 + w);
+      if (x1 - x0 < Math.min(minW, w)) { // never back over its lane's last box; the other lane, when that gives it more room
+        const here = Math.max(left, lanes[lane], Math.min(x0, x1 - Math.min(minW, w))); const there = Math.max(left, lanes[1 - lane], Math.min(x0, x1 - w));
+        const full = here > x1 - Math.min(minW, w); // its lane too full for minW
+        if (full && there < here) { lane = 1 - lane; x0 = there; } else if (full) { x0 = Math.max(left, crowdEnd(q.to, lane, x0), Math.min(keepEnd(q.to, lane, x0), x1 - Math.min(w, few)), Math.min(x0, x1 - w)); wins.add(q.id); } else x0 = here; // at now: a few characters of its own too
+      }
+    }
+    const stop = Math.max(left, crowdEnd(q.to, lane, x0), keepEnd(q.to, lane, x0)); // its words left of it stop at a "+N" and leave each box a few characters
+    lanes[lane] = Math.max(lanes[lane], x1 + GAP);
+    let place = 'in'; let text; let t = '';
+    if (!open && textW(q.label + tail, cw) <= x1 - x0 - pad + 0.01) { text = q.label; t = tail; } else text = fitText(q.label, x1 - x0 - pad, cw);
     if (open && text !== q.label) {
-      const room = Math.min(x0 - left - 8, leftMax);
+      const room = Math.min(x0 - stop - 8, leftMax);
       const outside = fitText(q.label, room, cw);
       if (outside.length > text.length) { place = 'left'; text = outside; }
     }
     if (!text) place = 'dot';
-    return { id: q.id, row: q.to, lane, x0, x1, open, place, text, dot: true };
-  });
+    bars.push({ id: q.id, row: q.to, lane, x0, x1, open, place, text, tail: t, dot: true });
+  }
+  for (const m of more) m.x1 = m.x0 + Math.max(22, textW(`+${m.ids.length}`, cw) + 12);
   // ponytail: O(n²) over a window's bars (at most MAX_BARS, 40)
   const same = (b, o) => o !== b && o.row === b.row && o.lane === b.lane;
+  // open work always wins: a closed box on its lane ends before the open bar and its words left of it, cut with …
+  const byId = new Map(requests.map((q) => [q.id, q]));
+  bars.forEach((o, i) => {
+    if (!o.open && !wins.has(o.id)) return;
+    const from = (o.place === 'left' ? o.x0 - 5 - textW(o.text, cw) : o.x0) - GAP;
+    for (const b of bars.slice(0, i)) { // the older ones: a newer box at now wins over an older one
+      if (b.open || !same(b, o) || b.x1 <= from) continue;
+      b.x1 = Math.max(from, b.x0 + 10); // under the words whole: a stub with its dot
+      const room = b.x1 - b.x0 - pad;
+      if (textW(b.text + b.tail, cw) > room + 0.01) { b.tail = ''; b.text = fitText(byId.get(b.id).label, room, cw); }
+      if (!b.text) b.place = 'dot';
+    }
+  });
   for (const b of bars) {
-    if (!b.open && b.text && bars.some((o) => same(b, o) && o.x0 < b.x1 && b.x0 < o.x1)) { b.text = ''; b.place = 'dot'; }
+    if (!b.open && !wins.has(b.id) && b.text && bars.some((o) => same(b, o) && o.x0 < b.x1 && b.x0 < o.x1)) { b.text = ''; b.tail = ''; b.place = 'dot'; }
     const i = bars.indexOf(b);
     if (bars.slice(0, i).some((o) => same(b, o) && o.dot && Math.abs(o.x0 - b.x0) < DOT_GAP)) b.dot = false;
   }
-  return bars;
+  return { bars, more };
 }
 
 /** A step number as its circled figure (① … ⑳), "(21)" past that. */
@@ -67,7 +170,8 @@ export const circled = (n) => (n >= 1 && n <= 20 ? String.fromCodePoint(0x245f +
  * The picked work's connectors: each step's bars joined to the step before. A line starts and ends on a bar's edge,
  * never inside it, and meets a bar at its left end: it drops onto the later bar's top or bottom edge (the side facing
  * the earlier bar) just inside its start, so a label written left of the bar stays clear. It leaves the earlier bar from
- * its right end when that ended first (across, then down), else from its top or bottom edge. Bars of one step and
+ * its right end when that ended first (across, then down), from its left end when it was pushed right past the later
+ * bar's start, else from its top or bottom edge. Bars of one step and
  * parent that start within SHARE px of one another hang from one vertical trunk. A bar's parent is the earlier step's
  * bar whose receiver sent it, else that step's first. Only the steps drawn as bars are joined. The lines are drawn
  * under the bars, whose opaque backing hides a line that crosses another row.
@@ -93,7 +197,8 @@ export function chainPaths(bars) {
       const x = Math.min(Math.max(...bs.map((b) => b.x0)) + IN, ...bs.map((b) => b.x1 - 1));
       for (const b of bs) {
         const up = b.y < p.y; const end = `V${up ? b.y1 : b.y0}`;
-        out.push({ id: b.id, d: p.x1 <= x ? `M${p.x1} ${p.y}H${x}${end}` : `M${Math.max(p.x0 + 1, x)} ${up ? p.y0 : p.y1}${end}` });
+        // the parent pushed right of where this one starts: from its left end, back across, then down
+        out.push({ id: b.id, d: p.x1 <= x ? `M${p.x1} ${p.y}H${x}${end}` : p.x0 + 1 > x ? `M${p.x0} ${p.y}H${x}${end}` : `M${x} ${up ? p.y0 : p.y1}${end}` });
       }
     }
   });
@@ -139,6 +244,32 @@ export function clearLabels(boxes, gap = 4) {
 }
 
 /** Rebuild a box without losing focus: the element focused in it before (marked `data-f`) gets it back afterwards. */
+/**
+ * The texts over the time axis that are kept: the end ("now") always; each time `gap` px or more after the last time
+ * kept and clear of the rest; a fold's "⋯14m" only where it crosses nothing kept (its band stays without it).
+ * @param {{ kind: 'end'|'time'|'fold', x0: number, x1: number }[]} ticks times in x order; x0..x1: its text
+ * @returns {boolean[]} keep, one per tick
+ */
+export function axisKeep(ticks, gap = 40) {
+  const kept = ticks.filter((t) => t.kind === 'end');
+  const clear = (t) => kept.every((k) => t.x1 + 2 <= k.x0 || t.x0 >= k.x1 + 2);
+  const keep = ticks.map((t) => t.kind === 'end');
+  let last = -Infinity;
+  for (const kind of ['time', 'fold']) {
+    ticks.forEach((t, i) => {
+      if (t.kind !== kind || !clear(t) || (kind === 'time' && t.x0 < last + gap)) return;
+      keep[i] = true; kept.push(t); if (kind === 'time') last = t.x0;
+    });
+  }
+  return keep;
+}
+
+/**
+ * Where focus goes once a request is picked from a "+N" list (the list is gone): its bar, else the "+N" box it is in.
+ * @param {string} id @param {Map<string, string[]>} mores "+N" key -> its requests @param {Map<string, Element>} kept key -> element ("b:<id>" a bar)
+ */
+export const homeOf = (id, mores, kept) => kept.get(`b:${id}`) ?? kept.get([...mores].find(([, ids]) => ids.includes(id))?.[0]);
+
 export function keepFocus(box, rebuild) {
   const a = box.ownerDocument?.activeElement; const f = a && box.contains(a) ? a.dataset?.f : undefined;
   rebuild();

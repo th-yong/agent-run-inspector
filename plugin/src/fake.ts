@@ -55,6 +55,23 @@ export function fakeLanes(now: number, to?: number): Lanes {
   return { window: { from: end - 60 * M, to: end, live: to == null }, rows, requests, dots, external: [], works: worksOf(requests) }
 }
 
+/** A busy quarter hour shaped like real traffic (made up): a broadcast to five bots, a crowd of short requests on
+ *  one row, "[project]" and owner/repo subjects, an idle stretch of 8 minutes, two requests still open. */
+export function fakeBusy(now: number): Lanes {
+  const L = fakeLanes(now)
+  const T = 'demo Lead'; const team = ['demo Planner', 'demo Designer', 'demo Reviewer', 'demo Dev', 'demo QA']
+  const cast = team.map((to, i) => req(now, `msg_b${i + 1}`, T, to, 'handoff', 14 - i * 0.05, '[demo] 부하 기준 다시 변경: 20', 13.8 - i * 0.05, {}, ['msg_b1', '부하 기준 다시 변경: 20', 1]))
+  const crowd = [0, 1, 2, 3, 4].map((i) => req(now, `msg_c${i + 1}`, 'demo Reviewer', 'demo Dev', 'handoff', 13.2 - i * 0.1, `[demo] 리뷰: acme/demo#${156 + i}`, 13.1 - i * 0.1, {}, [`msg_c${i + 1}`, `리뷰 #${156 + i}`, 1]))
+  const later = [
+    req(now, 'msg_l1', 'demo Planner', 'demo Designer', 'question', 4.5, 'Re: [demo] 업데이트 창 버전 표시'),
+    req(now, 'msg_l2', 'demo Lead', 'demo Dev', 'handoff', 3, '[demo] Team view B 후속', undefined, {}, ['msg_l2', 'Team view B 후속', 1]),
+    req(now, 'msg_l3', 'demo Dev', 'demo Reviewer', 'handoff', 2.4, '[demo] #157 새 head 6ce00d9', 1.2, {}, ['msg_l3', '#157 새 head 6ce00d9', 1])
+  ]
+  later[0].workName = 'Re: [demo] 업데이트 창 버전 표시' // an ARI before 0.29: the panel cleans it
+  const requests = [...cast, ...crowd, ...later]
+  return { ...L, window: { from: now - 15 * M, to: now, live: true }, requests, dots: [], works: worksOf(requests) }
+}
+
 export function fakeTeam(now = Date.now(), mail = 3): Team {
   const bot = (name: string, team: string, line: string, extra: Partial<Team['bots'][number]> = {}) => ({
     name, team, color: hue(name), running: false, line, lineKind: 'result', items: { open: 0, needsYou: 0 }, lastWrite: now - 5 * M,
@@ -62,7 +79,7 @@ export function fakeTeam(now = Date.now(), mail = 3): Team {
   })
   const kinds = ['handoff', 'question', 'status', 'reply'] as const
   return {
-    version: '0.28.2',
+    version: '0.29.0',
     at: now - 4_000,
     bots: [
       bot('demo Reviewer', 'demo', 'Waiting on demo Dev: fix the empty state', { lineKind: 'waiting', items: { open: 2, needsYou: 1 },

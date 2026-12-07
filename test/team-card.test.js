@@ -68,9 +68,17 @@ test('a click or Enter docks the card in the story (hover and focus float it); a
   assert.equal(cardHome(true, true), 'story', 'picked by click or Enter');
   assert.equal(cardHome(false, true), 'float', 'hover or focus, even with a work picked');
   assert.equal(cardHome(true, false), 'float');
-  const w = { steps: [{ id: 'a', step: 1 }, { id: 'b', step: 2 }, { id: 'c', step: 2 }] };
+  const w = { steps: [{ id: 'a', step: 1, from: 'Lead' }, { id: 'b', step: 2, from: 'Dev', subject: 'Review' }, { id: 'c', step: 2, from: 'Dev', subject: 'Test' }] };
   const reqs = [{ id: 'a' }, { id: 'b' }]; // c's bar is outside the window: a line, not a button
   const rows = (card) => storyRows(w, reqs, card).map((r) => [r.id, r.bar, r.on]);
   assert.deepEqual(rows('a'), [['a', true, true], ['b', true, false], ['c', false, false]]);
   assert.deepEqual(rows('b'), [['a', true, false], ['b', true, true], ['c', false, false]], 'b clicked: its card, its row bold');
+});
+
+test('R4 story: a broadcast (one sender, one step, one subject) is one row naming every receiver; open while any is', () => {
+  const st = (id, to, end) => ({ id, step: 2, from: 'Lead', to, subject: '부하 기준 다시 변경: 20', at: 1, end });
+  const w = { steps: [{ id: 'a', step: 1, from: 'Planner', to: 'Lead', subject: 'x', end: 5 }, st('b', 'Planner', 9), st('c', 'Designer', null), st('d', 'QA', 7)] };
+  const [, row] = storyRows(w, [{ id: 'c' }, { id: 'd' }], 'd');
+  assert.deepEqual([row.id, row.tos, row.bar, row.on, row.end], ['c', ['Planner', 'Designer', 'QA'], true, true, null], 'its button is the first receiver with a bar');
+  assert.equal(storyRows(w, [], null).length, 2);
 });

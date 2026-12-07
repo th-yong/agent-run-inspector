@@ -7,19 +7,22 @@
 // lanes lists its steps over the tapped bar's card (a step's row swaps the card). The same bar again, ×, or Esc
 // clears it; paging keeps it while the work is in the window. All from what the window brought (no request).
 // Earlier time: ‹ ›, dragging the lanes right, or a sideways swipe; only the window landed on is fetched and drawn.
-// One that could not be read says so, with Retry. The name column puts each team's name over its rows, which drop it.
+// One that could not be read says so, with Retry.
+// Real traffic (as in ARI's Team view): a closed request is a box as wide as its words (96 px at most), only an open
+// one runs to now; idle stretches of 6 min fold to 28 px ("⋯8m"); a row's crowd folds into "+N", a tap lists it in the sheet. The name column puts each team's name over its rows, which drop it.
 // Data comes from the worker (src/worker.ts), which asks Agent Run Inspector; what to show is src/view.ts, the bar
 // geometry ARI's own lane-layout.js. Motion: live, the lanes are drawn again every 5 s and an open bar's tip pulses
 // while its bot is at it; a past window, reduced motion and a hidden page are still.
 // CSP rule as in ARI: no style attributes, only CSSOM (el.style.x).
 import type { Lanes, Request, Team, TeamState, TeamWindow } from './protocol'
 import { countsOf, summary } from './text'
-import { barLayout, chainPaths, circled, clearLabels, fitText, keepFocus, laneRows, laneTaken, timeX, waitLayout } from './lane-layout.js'
+import { axisKeep, barLayout, chainPaths, circled, cleanTitle, clearLabels, fitText, foldX, homeOf, keepFocus, laneRows, laneTaken, textW, waitLayout } from './lane-layout.js'
 import { ago, busyOf, cardOf, hm, ITEM_STATUS, lastHourOf, liveWindow, nameIn, nameRows, OPEN_SHOWN, openGroups, openRequests, openTail, pageTo, problemOf, retryShown, SPAN, STATE_WORDS, storyOf, windowLabel } from './view'
 
 const SVG = 'http://www.w3.org/2000/svg'
 const ROW = 36; const HEAD = 18; const DIVIDER = 14 // px (the Designer's rules)
 const BAR = 12; const LANE_GAP = 4; const CW = 6.2; const LEFT_MAX = 150 // px: a bar, between its two lanes, a label character
+const BAR_MAX = 96; const DRIFT = 30 // px: a closed box at most; how far a box is pushed before it folds into a crowd box
 const PAINT_MS = 5_000
 const WHEEL = 120 // sideways scroll that turns a page
 const INSTALL = 'https://github.com/th-yong/agent-run-inspector#readme'
@@ -79,8 +82,9 @@ const names = el('div', 'names')
 const time = el('div', 'time'); const stage = el('div', 'stage') // stage: what a drag moves
 const svg = svgEl('svg', { class: 'svg' }) as SVGSVGElement
 const hide = { 'aria-hidden': 'true' } // only the bars are for a screen reader: buttons that open their sheet
-const gAxis = svgEl('g', hide, svg); const gWait = svgEl('g', hide, svg)
+const gFold = svgEl('g', hide, svg); const gAxis = svgEl('g', hide, svg); const gWait = svgEl('g', hide, svg)
 const gChain = svgEl('g', hide, svg); const gBars = svgEl('g', {}, svg) // the picked work's connectors, under its bars
+const gLeft = svgEl('g', hide, svg) // an open bar's words left of it: over any box they cross (the bar's own label says them)
 const gWaitText = svgEl('g', hide, svg)
 const glow = el('div', 'glow') // the pulsing tips: HTML boxes (an animated SVG element repaints its whole SVG)
 stage.append(svg, glow); time.append(stage); lanes.append(names, time)
@@ -175,33 +179,50 @@ function paintLanes(m: Lanes): void {
   paintNames(rows, ys)
   if (!w) return
   const { from, to, live: isLive } = m.window
-  const L = 2; const R = w - 4; const X = timeX(to, L, R, SPAN)
+  const L = 2; const R = w - 4
+  // time to x, idle stretches folded (ARI's lane-layout.js): every x below comes from this one
+  const fx = foldX([...m.requests.flatMap((q) => [q.at, q.end ?? q.at]), ...m.dots.map((d) => d.at)], { from, to, left: L, right: R })
+  const X = fx.x
   const y = new Map(m.rows.map((r, i) => [r.name, ys[i]]))
-  const key = `${w} ${height} ${ys.join()} ${isLive} ${hm(to)}`
-  if (key !== axisKey) { // the axis changes with the size, the rows and the minute
+  const key = `${w} ${height} ${ys.join()}`
+  if (key !== axisKey) { // the hairlines change with the size and the rows
     axisKey = key
     svg.setAttribute('width', String(w)); svg.setAttribute('height', String(height)); svg.setAttribute('viewBox', `0 0 ${w} ${height}`)
     gAxis.replaceChildren()
-    for (let i = 0; i <= 3; i++) {
-      const t = to - (SPAN * i) / 3; const x = X(t)
-      svgEl('line', { x1: x, x2: x, y1: HEAD - 4, y2: height - 2, class: 'grid' }, gAxis)
-      svgEl('text', { x, y: HEAD - 7, class: 'axis', 'text-anchor': i === 3 ? 'start' : i ? 'middle' : 'end' }, gAxis).textContent = isLive && !i ? 'now' : hm(t)
-    }
     m.rows.forEach((_, i) => svgEl('line', { x1: L, x2: R, y1: ys[i] + ROW / 2, y2: ys[i] + ROW / 2, class: 'base' }, gAxis))
   }
   used = new Set()
+  // the axis: a band with "⋯8m" for each fold, a line and the time at each active stretch's start, now at the end
+  const last = fx.folds.at(-1)?.b === to ? fx.folds.at(-1) : null // idle up to the end: its "⋯8m" goes left of the band, clear of now
+  fx.folds.forEach((f, i) => {
+    at(gFold, `f:${i}`, 'rect', { x: f.x0 + 2, y: HEAD - 4, width: Math.max(0, f.x1 - f.x0 - 4), height: height - HEAD + 2, rx: 3, class: 'fold' })
+  })
+  // the texts over the axis: "now" always, a time 40 px after the last one, a fold's "⋯8m" only where nothing else is
+  type Tick = { kind: 'end' | 'time' | 'fold'; x0: number; x1: number; key: string; x: number; anchor: string; cls: string; text: string }
+  const endT = isLive ? 'now' : hm(to); const ticks: Tick[] = [{ kind: 'end', x0: R - textW(endT, CW), x1: R, key: 'end', x: R, anchor: 'end', cls: 'axis', text: endT }]
+  fx.starts.forEach((st, i) => {
+    if (st.x > L + 1) at(gFold, `g:${i}`, 'line', { x1: st.x, x2: st.x, y1: HEAD - 4, y2: height - 2, class: 'grid' })
+    const x = Math.max(L, st.x); const text = hm(st.t); const tw = textW(text, CW)
+    ticks.push({ kind: 'time', x0: x, x1: x + tw, key: `s:${i}`, x, anchor: 'start', cls: 'axis', text })
+  })
+  fx.folds.forEach((f, i) => {
+    const text = `⋯${Math.round(f.idle / 60_000)}m`; const tw = textW(text, CW); const end = f === last // idle up to the end: left of the band
+    const x = end ? f.x0 - 2 : (f.x0 + f.x1) / 2
+    ticks.push({ kind: 'fold', x0: end ? x - tw : x - tw / 2, x1: end ? x : x + tw / 2, key: `f:${i}:t`, x, anchor: end ? 'end' : 'middle', cls: 'axis fold-t', text })
+  })
+  axisKeep(ticks).forEach((k, i) => { const t = ticks[i]; if (k) at(gFold, t.key, 'text', { x: t.x, y: HEAD - 7, class: t.cls, 'text-anchor': t.anchor }, t.text) })
   const rm = reduced() || !isLive
   // ponytail: no faint dots for other messages (ARI's Team view has them): at 36 px a row they fell in the lower bar
   // lane and read as stray bar ends; a dot under the lanes is the Designer's alternative if they are missed
   const byId = new Map(m.requests.map((q) => [q.id, q]))
   const inWork = (q: { work?: string }) => picked != null && q.work === picked
-  const shownReqs = m.requests.filter((q) => q.end == null || q.end >= from).map((q) => {
-    const label = inWork(q) && q.step ? `${circled(q.step)} ${q.label}` : q.label
-    return { ...q, label: q.end == null ? `${label} · ${openTail(q, m.window)}` : label }
+  const shownReqs = m.requests.filter((q) => (q.end == null || q.end >= from) && y.has(q.to) && y.has(q.from)).map((q) => {
+    const name = labelText(q)
+    const label = inWork(q) && q.step ? `${circled(q.step)} ${name}` : name
+    return { ...q, label: q.end == null ? `${label} · ${openTail(q, m.window)}` : label, tail: q.end != null && q.end - q.at >= 60_000 ? ` · ${ago(q.end - q.at)}` : '' }
   })
-  const bars = barLayout(shownReqs, { x: X, left: L, right: R, cw: CW, leftMax: LEFT_MAX })
-    .filter((b) => y.has(byId.get(b.id)!.to) && y.has(byId.get(b.id)!.from))
-    .map((b) => (b.text || !inWork(byId.get(b.id)!) ? b : { ...b, text: circled(byId.get(b.id)!.step ?? 1), place: 'left' as const })) // a picked step keeps its number
+  const laid = barLayout(shownReqs, { x: X, left: L, right: R, cw: CW, leftMax: LEFT_MAX, maxW: BAR_MAX, drift: DRIFT, minW: 30 })
+  const bars = laid.bars.map((b) => (b.text || !inWork(byId.get(b.id)!) ? b : { ...b, text: circled(byId.get(b.id)!.step ?? 1), place: 'left' as const })) // a picked step keeps its number
   // labels that would cross: open work and "waiting on …" win, a closed bar's words give way (its sheet says them)
   const boxes: { x0: number; x1: number; y0: number; y1: number; win: boolean; what?: string }[] = []
   const waits = waitLayout(m.requests, { x: X, left: L }).filter((wt) => y.has(wt.row)).map((wt) => {
@@ -209,17 +230,18 @@ function paintLanes(m: Lanes): void {
     let text = fitText(`waiting on ${wt.names.map((n) => nameIn(m.rows, m.rows.find((r) => r.name === wt.row)?.team ?? null, n)).join(', ')}`, Math.min(R - L - 4, Math.max(R - Math.min(...wt.lines.map((l) => l.x0)) - 6, 90)), CW)
     // the text sits over the lower lane: with a bar there it goes to the upper lane, or (a bar there too) is left out;
     // the open list says it
-    const x0 = R - 4 - text.length * CW; const x1 = R - 4
-    const lane = (n: number) => laneTaken(bars, wt.row, n, x0, x1)
+    const x0 = R - 4 - textW(text, CW); const x1 = R - 4
+    const lane = (n: number) => laneTaken([...bars, ...laid.more], wt.row, n, x0, x1)
     let yt = yw - 3
     if (text && lane(1)) { if (lane(0)) text = ''; else yt = y.get(wt.row)! - LANE_GAP / 2 - BAR / 2 + 3.5 }
     if (text) boxes.push({ x0, x1, y0: yt - 10, y1: yt + 2, win: true })
     return { wt, yw, yt, text }
   })
+  const topOf = (row: string, lane: number) => y.get(row)! - BAR - LANE_GAP / 2 + lane * (BAR + LANE_GAP)
   const geo = bars.map((b) => {
-    const top = y.get(b.row)! - BAR - LANE_GAP / 2 + b.lane * (BAR + LANE_GAP)
+    const top = topOf(b.row, b.lane)
     if (b.open) boxes.push({ x0: b.x0, x1: b.x1, y0: top, y1: top + BAR, win: true })
-    const tw = b.text.length * CW
+    const tw = textW(b.text + b.tail, CW)
     if (b.text) boxes.push({ x0: b.place === 'left' ? b.x0 - 5 - tw : b.x0 + 13, x1: b.place === 'left' ? b.x0 - 5 : b.x0 + 13 + tw, y0: top, y1: top + BAR, win: b.open || inWork(byId.get(b.id)!), what: `${b.id}:text` })
     return top
   })
@@ -228,26 +250,34 @@ function paintLanes(m: Lanes): void {
   for (const { wt, yw, yt, text } of waits) {
     for (const l of wt.lines) at(gWait, `w:${l.id}`, 'line', { x1: l.x0, x2: R, y1: yw, y2: yw, class: 'wait', 'data-l': l.id })
     if (text) { // an opaque box behind the words: a connector passes behind them
-      at(gWaitText, `wb:${wt.row}`, 'rect', { x: R - 6 - text.length * CW, y: yt - 9.5, width: text.length * CW + 4, height: 12, class: 'wt-back' })
+      const tw = textW(text, CW)
+      at(gWaitText, `wb:${wt.row}`, 'rect', { x: R - 6 - tw, y: yt - 9.5, width: tw + 4, height: 12, class: 'wt-back' })
       at(gWaitText, `wt:${wt.row}`, 'text', { x: R - 4, y: yt, class: 'wt', 'text-anchor': 'end' }, text)
     }
   }
   const tips = new Set<string>()
   bars.forEach((b, i) => {
     const q = byId.get(b.id)!
-    const top = geo[i]; const mid = top + BAR / 2; const k = `b:${q.id}`
+    const top = geo[i]; const mid = BAR / 2; const k = `b:${q.id}`
     const busy = busyOf(state.team, q.to)
     const st = b.open ? (isLive ? `${busy ? 'working' : 'to answer ·'} ${openTail(q, m.window)}` : openTail(q, m.window)) : null
     const g = at(gBars, k, 'g', { class: `bar k-${q.kind} c-${hueOf(q.to)}${b.open ? ' open' : ''}${q.id === sheetId ? ' hot' : ''}${inWork(q) ? ' in' : ''}`, 'data-l': q.id, role: 'button', tabindex: 0,
       'aria-label': `${q.label} · ${q.from} → ${q.to} · ${KIND[q.kind] ?? q.kind} · ${q.subject} · ${hm(q.at)} · ${st ?? (q.expired ? 'expired unanswered' : `done, sent back to ${q.from}`)}`,
-      'aria-controls': 'sheet', 'aria-pressed': String(inWork(q)) })
+      'aria-controls': 'sheet', 'aria-pressed': String(inWork(q)), transform: `translate(${b.x0} ${top})` }) // a tick moves it by its transform
     at(g, `${k}:t`, 'title', {}, `${q.label} · ${q.from} → ${q.to} · ${KIND[q.kind] ?? q.kind} · ${q.subject} · ${hm(q.at)}`)
-    at(g, `${k}:u`, 'rect', { x: b.x0, y: top, width: b.x1 - b.x0, height: BAR, rx: 3.5, class: 'back' }) // opaque: a connector passes behind
-    at(g, `${k}:r`, 'rect', { x: b.x0, y: top, width: b.x1 - b.x0, height: BAR, rx: 3.5 })
-    if (b.dot) at(g, `${k}:d`, 'circle', { cx: b.x0 + 6, cy: mid, r: 2.6, class: `c-${hueOf(q.from)}` })
+    at(g, `${k}:u`, 'rect', { width: b.x1 - b.x0, height: BAR, rx: 3.5, class: 'back' }) // opaque: a connector passes behind
+    at(g, `${k}:r`, 'rect', { width: b.x1 - b.x0, height: BAR, rx: 3.5 })
+    if (b.dot) at(g, `${k}:d`, 'circle', { cx: 6, cy: mid, r: 2.6, class: `c-${hueOf(q.from)}` })
     const tk = `${k}:l`
-    if (b.text && !drop.has(`${b.id}:text`)) at(g, tk, 'text', b.place === 'left' ? { x: b.x0 - 5, y: mid + 3.5, 'text-anchor': 'end', class: 'bt on halo' }
-      : { x: b.x0 + 13, y: mid + 3.5, class: `bt${b.open ? ' on' : ''}` }, b.text)
+    if (b.text && !drop.has(`${b.id}:text`)) {
+      if (b.place === 'left') { const lw = textW(b.text, CW); at(gLeft, `${k}:Lb`, 'rect', { x: b.x0 - 7 - lw, y: top, width: lw + 4, height: BAR, class: 'left-back' }) } // a connector passes behind
+      const t = b.place === 'left' ? at(gLeft, `${k}:L`, 'text', { x: b.x0 - 5, y: top + mid + 3.5, 'text-anchor': 'end', class: `bt on halo${inWork(q) ? ' in' : ''}`, 'data-l': q.id })
+        : at(g, tk, 'text', { x: 13, y: mid + 3.5, class: `bt${b.open ? ' on' : ''}` })
+      if (t.firstChild?.nodeValue !== b.text || t.childNodes.length !== (b.tail ? 2 : 1)) { // the label, then " · 3m" faint
+        t.replaceChildren(b.text)
+        if (b.tail) svgEl('tspan', { class: 'tail' }, t).textContent = b.tail
+      }
+    }
     if (b.open && isLive && busy && !rm) { // the tip at now, while its bot is at it; none for an idle bot or in the past
       tips.add(q.id)
       let t = tipBoxes.get(q.id)
@@ -255,10 +285,24 @@ function paintLanes(m: Lanes): void {
       t.style.left = `${R - 3}px`; t.style.top = `${top}px`
     }
   })
+  // a row's crowd: one "+N" box, a tap lists them in the sheet
+  mores.clear()
+  const crowdSteps: { id: string; step: number; from: string; to: string; x0: number; x1: number; y: number; y0: number; y1: number }[] = [] // its connector ends there
+  for (const g of laid.more) {
+    const k = `m:${g.row}:${g.ids[0]}`; mores.set(k, g.ids)
+    const step = g.ids.map((id) => byId.get(id)!).find(inWork) // a picked step in it: full strength, "+4 ③"
+    const text = step ? `+${g.ids.length} ${circled(step.step ?? 1)}` : `+${g.ids.length}`
+    const gw = Math.max(g.x1 - g.x0, textW(text, CW) + 10); const top = topOf(g.row, g.lane)
+    if (step) crowdSteps.push({ id: step.id, step: step.step ?? 1, from: step.from, to: step.to, x0: g.x0, x1: g.x0 + gw, y: top + BAR / 2, y0: top, y1: top + BAR })
+    const box = at(gBars, k, 'g', { class: `crowd${k === listing ? ' hot' : ''}${step ? ' in' : ''}`, 'data-m': k, role: 'button', tabindex: 0, 'aria-controls': 'sheet',
+      'aria-label': `${g.ids.length} more request${g.ids.length === 1 ? '' : 's'} here`, transform: `translate(${g.x0} ${top})` })
+    at(box, `${k}:r`, 'rect', { width: gw, height: BAR, rx: 3.5 })
+    at(box, `${k}:l`, 'text', { x: gw / 2, y: BAR / 2 + 3.5, 'text-anchor': 'middle' }, text)
+  }
   svg.classList.toggle('picking', picked != null)
   if (picked != null) {
     const mine = bars.flatMap((b, i) => { const q = byId.get(b.id)!; return inWork(q) ? [{ ...b, step: q.step ?? 1, from: q.from, to: q.to, y: geo[i] + BAR / 2, y0: geo[i], y1: geo[i] + BAR }] : [] })
-    for (const c of chainPaths(mine)) at(gChain, `c:${c.id}`, 'path', { d: c.d, class: 'chain' })
+    for (const c of chainPaths([...mine, ...crowdSteps])) at(gChain, `c:${c.id}`, 'path', { d: c.d, class: 'chain' })
     if (reopen && !sheetId) { const first = mine.sort((a, b) => a.x0 - b.x0)[0]; if (first) openSheet(first.id) }
   }
   if (!loading) reopen = false
@@ -268,14 +312,18 @@ function paintLanes(m: Lanes): void {
   noneText.textContent = failed ? "Couldn't load this window" : isLive ? 'No bot-to-bot messages in the last 15 minutes' : 'No bot-to-bot messages in this window'
   setHl(hl)
   if (picked != null && !loading && !m.requests.some((q) => q.work === picked)) { picked = null; reopen = false; closeSheet(); paintLanes(m); return } // the work left the window
-  if (sheetId) { if (m.requests.some((q) => q.id === sheetId)) fillSheet(); else closeSheet() }
+  if (listing) { if (mores.has(listing)) fillList(); else closeSheet() } else if (sheetId) { if (m.requests.some((q) => q.id === sheetId)) fillSheet(); else closeSheet() }
 }
+/** A bar's words: its work's name, cleaned here too (an ARI before 0.29 sent it with "[project]" and owner/repo). */
+const labelText = (q: Request) => (q.workName ? `${q.kind === 'question' ? '? ' : ''}${cleanTitle(q.workName)}` : q.label)
 
 // ---- the sheet: the picked work's steps over one request's whole life, under the lanes; another bar or a step's row
 // swaps the card, × or Esc closes it and clears the pick ----
 let sheetId: string | null = null; let sheetKey = ''
 let picked: string | null = null // the picked work's id
 let reopen = false // a page turn closed the sheet of a picked work: open it again where the work is
+const mores = new Map<string, string[]>() // a "+N" box's key -> the requests in it
+let listing: string | null = null // the "+N" box whose list the sheet shows
 const barOf = (id: string | null) => (id ? kept.get(`b:${id}`) as SVGGElement | undefined : undefined)
 function fillSheet(): void {
   const m = model()
@@ -296,11 +344,11 @@ function fillSheet(): void {
     const box = el('div', 'story'); box.setAttribute('aria-live', 'polite')
     const list = el('div', 'steps'); list.setAttribute('aria-label', 'Steps')
     for (const s of story.steps) {
-      const on = s.id === q.id; const bar = m.requests.some((r) => r.id === s.id)
+      const on = s.ids.includes(q.id); const id = s.ids.find((x) => m.requests.some((r) => r.id === x)); const bar = id != null
       const r = el(bar ? 'button' : 'div', `step${on ? ' on' : ''}`)
-      if (r instanceof HTMLButtonElement) { r.type = 'button'; r.dataset.f = s.id; r.addEventListener('click', () => openSheet(s.id)) }
+      if (r instanceof HTMLButtonElement) { r.type = 'button'; r.dataset.f = id!; r.addEventListener('click', () => openSheet(id!)) }
       if (on) r.setAttribute('aria-current', 'step')
-      r.append(el('span', 'n', circled(s.step)), el('span', 'mono', s.time), ' · ', dot(s.from), s.fromName, ' → ', dot(s.to), s.toName, s.rest)
+      r.append(el('span', 'n', circled(s.step)), el('span', 'mono', s.time), ' · ', dot(s.from), s.fromName, ' → ', ...s.tos.flatMap((t, i) => [i ? ', ' : '', dot(t.to), t.name]), s.rest)
       list.append(r)
     }
     box.append(el('div', 'sh', story.head), list, ...(story.end ? [el('div', 'se', story.end)] : []))
@@ -320,16 +368,43 @@ function fillSheet(): void {
   kids.push(openButton(q.sid))
   keepFocus(sheet, () => sheet.replaceChildren(...kids)) // a tapped step, ×: still focused after the sheet is built again
 }
+/** A "+N" box's list: a row per request in it; a row's tap picks its work and shows its card. */
+function fillList(): void {
+  const m = model(); const ids = (listing && mores.get(listing)) || []
+  const qs = ids.map((id) => m?.requests.find((r) => r.id === id)).filter((q): q is Request => Boolean(q)).sort((a, b) => Number(b.work === picked) - Number(a.work === picked))
+  const key = JSON.stringify(['list', listing, picked, qs.map((q) => [q.id, q.end])])
+  if (key === sheetKey) return
+  sheetKey = key
+  const x = el('button', 'x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.dataset.f = 'x'; x.addEventListener('click', () => closeSheet(true))
+  const list = el('div', 'steps')
+  for (const q of qs) {
+    // its own subject, as the story says it; the work's name after it, faint, only when it differs; the picked step first, bold
+    const mine = picked != null && q.work === picked; const own = cleanTitle(q.subject); const work = q.workName ? cleanTitle(q.workName) : ''
+    const r = el('button', `step${mine ? ' on' : ''}`); r.type = 'button'; r.dataset.f = q.id
+    r.append(el('span', 'mono', hm(q.at)), ' · ', ...who(m, q.from), ' → ', ...who(m, q.to), `: ${mine ? `${circled(q.step ?? 1)} ` : ''}${own}`)
+    if (work && work !== own) r.append(el('span', 'wk', ` · ${work}`))
+    r.addEventListener('click', () => { closeSheet(false, false); showRequest(q.id); (homeOf(q.id, mores, kept) as El | undefined)?.focus() }) // the list is gone: focus to its bar or "+N"
+    list.append(r)
+  }
+  const box = el('div', 'story'); box.append(el('div', 'sh', `${qs.length} more request${qs.length === 1 ? '' : 's'} here`), list)
+  keepFocus(sheet, () => sheet.replaceChildren(x, box))
+}
+function openCrowd(k: string): void {
+  if (listing === k) { closeSheet(true); return }
+  closeSheet(false, false); listing = k; kept.get(k)?.classList.add('hot'); sheet.hidden = false // the pick stays: its step leads the list
+  fillList()
+}
 function openSheet(id: string): void {
+  if (listing) { kept.get(listing)?.classList.remove('hot'); listing = null; sheetKey = '' }
   if (sheetId !== id) { barOf(sheetId)?.classList.remove('hot'); sheetId = id; sheetKey = ''; barOf(id)?.classList.add('hot') }
   sheet.hidden = false
   fillSheet()
 }
 /** `unpick`: the pick goes too (×, Esc, the same bar again); a page turn keeps it. */
 function closeSheet(refocus = false, unpick = true): void {
-  const g = barOf(sheetId)
+  const g = (sheetId ? homeOf(sheetId, mores, kept) : listing ? kept.get(listing) : undefined) as SVGGElement | undefined
   g?.classList.remove('hot')
-  sheetId = null; sheetKey = ''; sheet.hidden = true; sheet.replaceChildren()
+  sheetId = null; listing = null; sheetKey = ''; sheet.hidden = true; sheet.replaceChildren()
   if (unpick && picked != null) { picked = null; const m = model(); if (m) paintLanes(m) }
   if (refocus && g?.isConnected) g.focus()
 }
@@ -349,10 +424,11 @@ function pickBar(id: string): void {
   if (picked !== was) { const m = model(); if (m) paintLanes(m) }
 }
 const barAt = (n: EventTarget | null) => (n as Element | null)?.closest?.('.bar')?.getAttribute('data-l') ?? null
-gBars.addEventListener('click', (e) => { const id = barAt(e.target); if (id && !dragged) pickBar(id) })
+const moreAt = (n: EventTarget | null) => (n as Element | null)?.closest?.('.crowd')?.getAttribute('data-m') ?? null
+gBars.addEventListener('click', (e) => { const id = barAt(e.target); const k = moreAt(e.target); if (dragged) return; if (id) pickBar(id); else if (k) openCrowd(k) })
 gBars.addEventListener('keydown', (e) => {
-  const id = barAt(e.target)
-  if (id && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pickBar(id) }
+  const id = barAt(e.target); const k = moreAt(e.target)
+  if ((id || k) && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (id) pickBar(id); else openCrowd(k!) }
 })
 
 // ---- paging: ‹ ›, Now →, drag (half speed, a sixth of the width turns), sideways swipe ----
@@ -529,7 +605,7 @@ function toSheet(id: string): void {
 }
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return
-  if (screen) { e.preventDefault(); goBack() } else if (sheetId || picked != null) { e.preventDefault(); closeSheet(sheet.contains(document.activeElement) || barAt(document.activeElement) === sheetId) }
+  if (screen) { e.preventDefault(); goBack() } else if (sheetId || listing || picked != null) { e.preventDefault(); closeSheet(sheet.contains(document.activeElement) || barAt(document.activeElement) === sheetId || (listing != null && moreAt(document.activeElement) === listing)) }
 })
 
 function bar(title: string | (string | Node)[]): El {

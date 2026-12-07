@@ -36,6 +36,9 @@ export type Work = {
   /** when its last step was answered; null while one is open */
   end: number | null
   steps: { id: string; step: number; from: string; to: string; kind: string; at: number; subject: string; end: number | null; expired?: boolean }[]
+  /** ARI 0.29+: how many bots its first step went to (a broadcast), the project its first subject names */
+  to?: number
+  project?: string | null
 }
 
 /** The Team view's swimlanes for one window (ARI's web/team-model.js laneModel, rows naming their run). */
