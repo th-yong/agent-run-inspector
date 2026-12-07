@@ -97,3 +97,37 @@ export function teamLanes(sessions, now, window = {}, { lines = true } = {}) {
   const m = laneModel(sessions, now, window);
   return { ...m, rows: m.rows.map(({ session, line, ...r }) => ({ ...r, sid: session.id, ...(lines && line ? { line } : {}) })) };
 }
+
+export const SEND_SLACK_MS = 2 * 60e3; // a send and its mail as the receiver logged it (measured: 7 s before to 3 s after)
+const asks = (m) => m.type === 'handoff' || m.type === 'question';
+/**
+ * Which request each received request was sent while handling (the Team view's work grouping, rule 2), from the
+ * senders' own logs (orca.js BotMail `sent`). Pure.
+ * - A messageId the send printed is the received message's id: exact.
+ * - Else the send's literal receiver, sender and subject, within SEND_SLACK_MS of when the receiver logged it, one to
+ *   one: a send that could be two messages (the same subject sent twice) or a message two sends could be is left out.
+ * @param {{ name: string, mail?: object[], sent?: { at, in, ids?: string[], sends: { to, subject }[] }[] }[]} runs
+ * @returns {Map<string, string>} received message id -> the request id of the turn it was sent in
+ */
+export function sentVia(runs, slack = SEND_SLACK_MS) {
+  const via = new Map(); const got = new Map();
+  for (const r of runs) for (const m of r.mail ?? []) if (m.id && asks(m) && !got.has(m.id)) got.set(m.id, { ...m, to: r.name });
+  const loose = [];
+  for (const r of runs) for (const c of r.sent ?? []) {
+    if (!c.in) continue;
+    for (const id of c.ids ?? []) if (got.has(id) && !via.has(id)) via.set(id, c.in);
+    // ponytail: printed ids are a set, never matched to sends by order (a call that pipes one send through tail mixes them)
+    if (!c.ids?.length) for (const s of c.sends ?? []) loose.push({ ...s, from: r.name, at: c.at, in: c.in });
+  }
+  const lc = (s) => s.toLowerCase();
+  const left = [...got.values()].filter((m) => !via.has(m.id));
+  const hits = loose.map((s) => left.filter((m) => m.from === s.from && lc(m.to) === lc(s.to) && m.subject === s.subject && Math.abs(m.at - s.at) <= slack));
+  const times = new Map();
+  for (const h of hits) for (const m of h) times.set(m.id, (times.get(m.id) ?? 0) + 1);
+  hits.forEach((h, i) => { if (h.length === 1 && times.get(h[0].id) === 1) via.set(h[0].id, loose[i].in); });
+  for (const [id, v] of via) if (v === id) via.delete(id); // a message is not its own turn
+  return via;
+}
+/** `sessions` with each received request that `via` names marked `via` (the request it was sent while handling). */
+export const withVia = (sessions, via) => (via.size ? sessions.map((s) => (s.mail?.some((m) => via.has(m.id))
+  ? { ...s, mail: s.mail.map((m) => (via.has(m.id) ? { ...m, via: via.get(m.id) } : m)) } : s)) : sessions);

@@ -868,7 +868,7 @@ body.mini { height: auto; background: var(--bg); }
 @keyframes tl-cap { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .tl-cap { animation: none; } }
 /* a bar's detail card (team-view.js fillCard): placed by CSSOM, the only colour its status word */
-.tl-bar { outline: none; cursor: default; }
+.tl-bar { outline: none; cursor: pointer; }
 .tl-bar.hot rect, .tl-bar:focus-visible rect { stroke: var(--text) !important; stroke-width: 2; }
 .tl-card { position: absolute; z-index: 5; box-sizing: border-box; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgb(0 0 0 / .18); padding: 12px 14px; font-size: 13px; color: var(--text); }
 .tl-card[hidden] { display: none; }
@@ -894,6 +894,24 @@ body.mini { height: auto; background: var(--bg); }
 .tl-c-open { font: inherit; font-size: 12.5px; font-weight: 500; color: var(--text); background: none; border: 0; border-bottom: 1px solid var(--line); padding: 0; cursor: pointer; }
 .tl-c-open:focus-visible, .tl-window:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .tl-c-esc { font-size: 11.5px; color: var(--faint); }
+/* a picked work (team-view.js pick): its bars numbered and joined, the rest at 25%, its steps told under the lanes */
+.tl-svg.picking .tl-bar:not(.in) { opacity: .25; }
+.tl-svg.picking .tl-bar:not(.in) .tl-bt { fill: var(--team-muted); }
+.tl-chain { fill: none; stroke: var(--text); stroke-opacity: .7; stroke-width: 1.2; }
+.tl-chips { grid-column: 1 / -1; display: flex; flex-wrap: nowrap; gap: 6px; margin-bottom: 8px; overflow: hidden; }
+.tl-chips.all { flex-wrap: wrap; }
+.tl-chips[hidden], .tl-story[hidden] { display: none; }
+.tl-chip { flex: none; font: inherit; font-size: 12px; color: var(--team-muted); background: none; border: 1px solid var(--line); border-radius: 12px; height: 24px; padding: 0 10px; cursor: pointer; white-space: nowrap; }
+.tl-chip.open { color: var(--text); }
+.tl-chip[aria-pressed="true"] { border-color: var(--text); color: var(--text); font-weight: 600; }
+.tl-chip:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.tl-story { grid-column: 1 / -1; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; color: var(--team-muted); }
+.tl-s-head b { color: var(--text); font-weight: 600; }
+.tl-s-steps { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 3px; }
+.tl-s-steps li { overflow-wrap: anywhere; }
+.tl-s-steps .bot-dot { width: 8px; height: 8px; margin: 0 4px 0 2px; }
+.tl-s-n { color: var(--text); margin-right: 6px; }
+.tl-s-end { margin-top: 6px; color: var(--text); }
 .team-other { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; color: var(--team-muted); }
 .team-external { border: 1px dashed var(--line); padding: 3px 7px; border-radius: 99px; }
 .team-empty { grid-column: 1 / -1; height: 180px; display: grid; place-items: center; color: var(--muted); font-size: 13px; text-align: center; }

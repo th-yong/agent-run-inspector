@@ -1,7 +1,7 @@
 // The bar layout the Team view and the plugin share (web/lane-layout.js), with made-up requests.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { barLayout, fitText, laneRows, timeX, waitLayout } from '../web/lane-layout.js';
+import { barLayout, chainPaths, circled, fitText, laneRows, nameBeside, timeX, waitLayout } from '../web/lane-layout.js';
 
 const M = 60e3; const END = 1_000_000_000;
 const x = timeX(END, 0, 600, 60 * M); // 10 px a minute
@@ -22,33 +22,57 @@ test('fit: whole, cut with …, or nothing under 4 characters', () => {
 test('lanes: greedy by start per receiver row; a third overlapping bar goes on lane 2 over the other', () => {
   const bars = barLayout([q('a', 'Dev', 50, 30), q('b', 'Dev', 45, 40), q('c', 'Dev', 42, 35), q('d', 'Dev', 20, 10), q('e', 'QA', 45, 40)], o);
   assert.deepEqual(bars.map((b) => [b.id, b.lane]), [['a', 0], ['b', 1], ['e', 0], ['c', 1], ['d', 0]]);
-  assert.deepEqual(bars.find((b) => b.id === 'a'), { id: 'a', row: 'Dev', lane: 0, x0: 100, x1: 300, open: false, place: 'in', text: 'Lead: task a', back: '↩ Lead' });
+  assert.deepEqual(bars.find((b) => b.id === 'a'), { id: 'a', row: 'Dev', lane: 0, x0: 100, x1: 300, open: false, place: 'in', text: 'Lead: task a', dot: true });
 });
 
-test('labels: inside; an open bar too short has it at its left; no room at all leaves the dot; closed gets ↩ when it fits', () => {
+test('labels: inside; an open bar too short has it at its left; no room at all leaves the dot; no "↩ Sender"', () => {
   const [open] = barLayout([q('o', 'Dev', 2, null)], o); // 20 px wide, 580 px to its left
-  assert.deepEqual([open.place, open.text, open.x1, open.back], ['left', 'Lead: task o', 600, '']);
+  assert.deepEqual([open.place, open.text, open.x1], ['left', 'Lead: task o', 600]);
   const [edge] = barLayout([q('e', 'Dev', 2, null)], { ...o, left: 575 }); // no room left of it either
   assert.deepEqual([edge.place, edge.text], ['dot', '']);
   const [shut] = barLayout([q('s', 'Dev', 10, 9)], o); // closed and short: its label never moves out
-  assert.deepEqual([shut.place, shut.text, shut.back], ['dot', '', '↩ Lead']);
-  const [late] = barLayout([q('l', 'Dev', 3, 0.5)], o);
-  assert.equal(late.back, '', '↩ Lead would run past the right edge');
-  const [gone] = barLayout([q('g', 'Dev', 30, 10, { expired: true })], o);
-  assert.equal(gone.back, '', 'an expired request was never sent back');
+  assert.deepEqual([shut.place, shut.text, 'back' in shut], ['dot', '', false]);
 });
 
-test('a closed bar\'s "↩ Sender" is never covered: the next bar takes the other lane, or the label goes whole', () => {
+test('step numbers: ① … ⑳, then (21)', () => {
+  assert.deepEqual([circled(1), circled(3), circled(20), circled(21)], ['①', '③', '⑳', '(21)']);
+});
+
+test('connectors: each step joined to the step before, from the bar whose receiver sent it, as an elbow', () => {
+  const bars = [
+    { id: 'a', step: 1, from: 'Lead', to: 'Planner', x0: 10, x1: 200, y: 20 },
+    { id: 'b', step: 2, from: 'Planner', to: 'Designer', x0: 60, x1: 90, y: 50 }, // sent while a was open
+    { id: 'c', step: 3, from: 'Planner', to: 'QA', x0: 120, x1: 150, y: 80 },
+    { id: 'd', step: 3, from: 'Planner', to: 'Dev', x0: 121, x1: 160, y: 110 }, // the same step: one sender, at once
+  ];
+  assert.deepEqual(chainPaths(bars), [
+    { id: 'b', d: 'M60 20H60V50H60' }, // overlap: straight down where b starts
+    { id: 'c', d: 'M90 50H105V80H120' }, // b ended at 90: across, down, across
+    { id: 'd', d: 'M90 50H105.5V110H121' },
+  ]);
+  assert.deepEqual(chainPaths([bars[0], bars[2]]).map((p) => p.id), ['c'], 'a step with no bar here is skipped over');
+  assert.deepEqual(chainPaths([bars[0]]), []);
+});
+
+test('names beside a row: short in its own team, whole from another', () => {
+  const rows = [{ name: 'demo Lead', label: 'Lead', team: 'demo' }, { name: 'demo Dev', label: 'Dev', team: 'demo' }, { name: 'arena Lead', label: 'Lead', team: 'arena' }];
+  assert.equal(nameBeside(rows, 'demo Lead', 'demo Dev'), 'Dev');
+  assert.equal(nameBeside(rows, 'demo Lead', 'arena Lead'), 'arena Lead');
+  assert.equal(nameBeside(rows, 'nobody', 'demo Dev'), 'Dev');
+  assert.equal(nameBeside(rows, 'demo Lead', 'ghost'), 'ghost');
+});
+
+test('a closed bar\'s label another bar on its lane still crosses (two lanes full) goes whole, never cut; open labels stay', () => {
   const d = (id, at, end, from = 'Designer') => q(id, 'Dev', at, end, { from, label: `${from}: task ${id}` });
-  // the Dev row: "↩ Designer" (60 px) after a short bar, the next request 2 minutes (20 px) later
-  const [a, b] = barLayout([d('a', 14, 13), d('b', 11, 10, 'Reviewer')], o);
-  assert.deepEqual([a.lane, a.back, b.lane], [0, '↩ Designer', 1], 'b moves to lane 2 instead of covering a\'s label');
-  // both lanes still busy: the third bar lands on lane 2 over "↩ QA", which is dropped whole, never cut
-  const bars = barLayout([d('a', 14, 13), d('w', 13.8, 13.2, 'QA'), d('c', 11, 10, 'Reviewer')], o);
-  assert.deepEqual(bars.map((x2) => [x2.id, x2.lane, x2.back]), [['a', 0, '↩ Designer'], ['w', 1, ''], ['c', 1, '↩ Reviewer']]);
-  // y's own label under the open bar z on its lane goes (its sheet says it); x, on the other lane, keeps its; z keeps its
   const over = barLayout([d('x', 40, 10), d('y', 38, 15, 'QA'), d('z', 35, null, 'Lead')], o);
-  assert.deepEqual(over.map((x2) => [x2.id, x2.lane, x2.text]), [['x', 0, 'Designer: task x'], ['y', 1, ''], ['z', 1, 'Lead: task z']]);
+  assert.deepEqual(over.map((x2) => [x2.id, x2.lane, x2.text, x2.place]), [['x', 0, 'Designer: task x', 'in'], ['y', 1, '', 'dot'], ['z', 1, 'Lead: task z', 'in']]);
+});
+
+test('sender dots closer than 6 px on one lane merge: the later one is not drawn; another lane or row keeps its own', () => {
+  const d = (id, to, at, end) => q(id, to, at, end);
+  // 0.4 min = 4 px apart on Dev's lane 1 (a, c); b overlaps a, so lane 2; e on QA at the same time
+  const bars = barLayout([d('a', 'Dev', 30, 29.5), d('b', 'Dev', 29.9, 20), d('c', 'Dev', 29.6, 28), d('e', 'QA', 30, 20), d('f', 'Dev', 20, 10)], o);
+  assert.deepEqual(bars.map((b) => [b.id, b.lane, b.dot]), [['a', 0, true], ['e', 0, true], ['b', 1, true], ['c', 0, false], ['f', 0, true]]);
 });
 
 test('a bar sent before the window starts at its left edge', () => {

@@ -1,17 +1,22 @@
 // Team view: swimlanes. One row per bot, an hour left to right (now at the right edge while live). Each request
-// (handoff, question) is a bar on the row of the bot doing it, labelled "Sender: subject": open, it is filled in that
-// bot's colour, runs to now and says its age; closed, it turns grey and ends in "↩ Sender". The asker's row says
-// "waiting on Dev" while it waits. Every other message is a faint dot. No legend: the words say it.
+// (handoff, question) is a bar on the row of the bot doing it, labelled with its work's name (every bar of one work
+// reads the same; the sender is the dot at its start): open, it is filled in that bot's colour, runs to now and says
+// its age; closed, it turns grey. The asker's row says "waiting on Dev" while it waits. Every other message is a faint
+// dot. No legend: the words say it.
+// Picking a work (a click or Enter on a bar, or its chip above the lanes) numbers its bars ①②… by send time, joins
+// them with elbow lines, dims every other bar and tells its steps under the lanes. The same bar or chip again, Esc or
+// a click on empty lane space clears it; it stays while paging as long as the work is in the window. No request.
 // Earlier time: drag the lanes right, swipe or scroll sideways, or ‹ ›. Only the window landed on is fetched and
 // drawn; the one left is dropped. A past window is still: no timer, no pulse.
 // A bar's detail card: pointing at a bar (150 ms) or focusing it opens one card with the request's whole life, from
-// what the window brought (no request of its own); Enter pins it (Tab then goes into it), Esc closes it. Only one at a time.
+// what the window brought (no request of its own); a click or Enter pins it and picks its work (Tab then goes into
+// the card), Esc closes both. Only one at a time.
 // Motion: live, the time area is drawn again once a second, moving only what moved; an open bar's tip pulses a few
 // times. Nothing runs on a hidden tab, under the Work view or in the past; reduced motion repaints every 5 s, still.
 import { S } from './strings.js';
 import { cardOf, laneModel } from './team-model.js';
 import { ago, botDot, botColor, W_MS } from './bot-calls.js';
-import { barLayout, clearLabels, fitText, laneRows as rowsOf, timeX, waitLayout } from './lane-layout.js';
+import { barLayout, chainPaths, circled, clearLabels, fitText, laneRows as rowsOf, nameBeside, timeX, waitLayout } from './lane-layout.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const el = (tag, cls, text) => { const n = document.createElement(tag); n.className = cls; if (text !== undefined) n.textContent = text; return n; };
@@ -52,6 +57,9 @@ export function placeCard({ bar, root, lanes, h, vh, vw = Infinity }) {
  * An open bar while live: "working 14m" with its tip pulsing when the bot it went to is at work (its row's line 2
  * says running), else "to answer · 14m" and a still tip. A past hour: "open at 15:20", no tip (`rm` aside).
  */
+// A bar whose label didn't fit (or lost to another) still says it: its <title> is the label, so hover shows it
+export const droppedTitle = (b, q, drop) => (!b.text || drop.has(`${b.id}:text`) ? q.label : null);
+
 export function openBar(q, rows, live, tail) {
   if (!live) return { state: tail, tip: false };
   const busy = rows.find((r) => r.name === q.to)?.line?.kind === 'running';
@@ -83,7 +91,8 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
   const stage = el('div', 'tl-stage'); // what a drag moves
   const svg = svgEl('svg', { class: 'tl-svg' });
   const hide = { 'aria-hidden': 'true' }; // only the bars are for a screen reader: buttons that open their card
-  const gAxis = svgEl('g', hide, svg); const gDots = svgEl('g', hide, svg); const gWait = svgEl('g', hide, svg); const gBars = svgEl('g', {}, svg);
+  const gAxis = svgEl('g', hide, svg); const gDots = svgEl('g', hide, svg); const gWait = svgEl('g', hide, svg);
+  const gChain = svgEl('g', hide, svg); const gBars = svgEl('g', {}, svg); // the picked work's connectors, under its bars
   const gWaitText = svgEl('g', hide, svg); // "waiting on …" over any bar it crosses
   const glow = el('div', 'tl-glow'); // the pulsing tips: HTML boxes (an animated SVG element repaints its whole SVG)
   stage.append(svg, glow); time.append(stage);
@@ -91,7 +100,9 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
   const empty = el('div', 'team-empty', S.team.empty);
   const card = el('div', 'tl-card'); card.id = 'tl-card'; card.hidden = true;
   card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', S.team.card.label);
-  root.append(names, time, other, empty, card);
+  const chips = el('div', 'tl-chips'); chips.setAttribute('role', 'toolbar'); chips.setAttribute('aria-label', S.team.works);
+  const story = el('div', 'tl-story'); story.setAttribute('aria-live', 'polite'); story.hidden = true;
+  root.append(chips, names, time, story, other, empty, card);
   // the pager sits in the flow's head, where a legend would be
   const pager = el('div', 'team-pager');
   const earlier = el('button', 'tl-page', '‹'); earlier.type = 'button'; earlier.setAttribute('aria-label', S.team.earlier);
@@ -110,6 +121,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
   let timer = null; let ticks = 0;
   const nameRows = new Map(); const dividers = new Map();
   const pulses = new Map(); // request id -> its tip box
+  let picked = null; // the picked work's id
 
   function nameRow(r) {
     let n = nameRows.get(r.name);
@@ -175,7 +187,6 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     const span = to - from;
     const L = 4; const R = w - 10; const X = timeX(to, L, R, span);
     const y = new Map(model.rows.map((r, i) => [r.name, ys[i]]));
-    const labelOf = new Map(model.rows.map((r) => [r.name, r.label]));
     const none = Boolean(model.failed) || (!model.requests.length && !model.dots.length);
     const key = `${w} ${height} ${ys.join()} ${none} ${model.failed} ${live} ${clock(to)}`;
     if (key !== axisKey) { // the axis changes with the size, the rows and the minute
@@ -202,12 +213,16 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     const byId = new Map(model.requests.map((q) => [q.id, q]));
     // an open bar says its age while live; a past hour is frozen, so it says it was still open at the hour's end
     const openTail = (q) => (live ? ago(Math.max(0, to - q.at)) : S.team.openAt(clock(to)));
-    const shownReqs = model.requests.filter((q) => q.end == null || q.end >= from)
-      .map((q) => (q.end == null ? { ...q, label: `${q.label} · ${openTail(q)}` } : q));
+    const inWork = (q) => picked != null && q.work === picked;
+    const shownReqs = model.requests.filter((q) => q.end == null || q.end >= from).map((q) => {
+      const label = inWork(q) ? `${circled(q.step)} ${q.label}` : q.label;
+      return { ...q, label: q.end == null ? `${label} · ${openTail(q)}` : label };
+    });
     const bars = barLayout(shownReqs, { x: X, left: L, right: R, cw: CW })
-      .filter((b) => y.has(byId.get(b.id).to) && y.has(byId.get(b.id).from));
-    // Every label's box first: open work and "waiting on …" always win; a closed bar's text or "↩ X" that would cross
-    // one (or sit within a few px of another closed label) is not drawn, its card still says it. Widths are estimated.
+      .filter((b) => y.has(byId.get(b.id).to) && y.has(byId.get(b.id).from))
+      .map((b) => (b.text || !inWork(byId.get(b.id)) ? b : { ...b, text: circled(byId.get(b.id).step), place: 'left' })); // a picked step keeps its number
+    // Every label's box first: open work and "waiting on …" always win; a closed bar's text that would cross one (or
+    // sit within a few px of another closed label) is not drawn, its card still says it. Widths are estimated.
     const boxes = []; const box = (x0, x1, y0, y1, win, what) => boxes.push({ x0, x1, y0, y1, win, what });
     // an open bar on a row's lower lane ends at now, where "waiting on …" sits: that text goes under its line instead
     const low = new Set(bars.filter((b) => b.open && b.lane === 1).map((b) => b.row));
@@ -215,7 +230,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     for (const wt of waitLayout(model.requests, { x: X, left: L })) {
       if (!y.has(wt.row)) continue;
       const yw = y.get(wt.row) + ROW / 2 - 9;
-      const text = fitText(S.team.waitingOn(wt.names.map((n) => labelOf.get(n) ?? n).join(', ')), Math.min(R - L - 4, Math.max(R - Math.min(...wt.lines.map((l) => l.x0)) - 6, 150)), CW);
+      const text = fitText(S.team.waitingOn(wt.names.map((n) => nameBeside(model.rows, wt.row, n)).join(', ')), Math.min(R - L - 4, Math.max(R - Math.min(...wt.lines.map((l) => l.x0)) - 6, 150)), CW);
       const yt = low.has(wt.row) ? yw + 11 : yw - 4;
       if (text) box(R - 4 - text.length * CW, R - 4, yt - 9, yt + 3, true);
       waits.push({ wt, yw, yt, text });
@@ -225,11 +240,9 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
       const top = y.get(q.to) - BAR - LANE_GAP / 2 + b.lane * (BAR + LANE_GAP);
       if (b.open) box(b.x0, b.x1, top, top + BAR, true); // open work wins over closed labels near it
       const w = b.text.length * CW;
-      if (b.text) box(b.place === 'left' ? b.x0 - 5 - w : b.x0 + 14, b.place === 'left' ? b.x0 - 5 : b.x0 + 14 + w, top, top + BAR, b.open, { b, k: 'text' });
+      if (b.text) box(b.place === 'left' ? b.x0 - 5 - w : b.x0 + 14, b.place === 'left' ? b.x0 - 5 : b.x0 + 14 + w, top, top + BAR, b.open || inWork(q), { b, k: 'text' });
       return top;
     });
-    // closed bars' own text before any "↩ X": the subject says more than who it went back to
-    bars.forEach((b, i) => { if (b.back) box(b.x1 + 4, b.x1 + 4 + b.back.length * CW, geo[i], geo[i] + BAR, false, { b, k: 'back' }); });
     const drop = new Set();
     clearLabels(boxes).forEach((k, i) => { if (!k && boxes[i].what) drop.add(`${boxes[i].what.b.id}:${boxes[i].what.k}`); });
     for (const { wt, yw, yt, text } of waits) {
@@ -240,25 +253,31 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     bars.forEach((b, i) => {
       const q = byId.get(b.id);
       const top = geo[i]; const mid = top + BAR / 2; const k = `b:${q.id}`;
-      // no <title>: the card is its tooltip; a screen reader gets the same words as the label
+      // a <title> only when the label was dropped (the card is the tooltip otherwise); a screen reader always gets the label first
       const ob = b.open ? openBar(q, model.rows, !!live, openTail(q)) : null;
-      const g = at(gBars, k, 'g', { class: `tl-bar k-${q.kind}${b.open ? ' open' : ''}${q.id === cardId ? ' hot' : ''}`, 'data-l': q.id, role: 'button', tabindex: 0,
-        'aria-label': S.team.barTitle(q.from, q.to, q.subject, ob?.state ?? null, q.expired) });
+      const g = at(gBars, k, 'g', { class: `tl-bar k-${q.kind}${b.open ? ' open' : ''}${q.id === cardId ? ' hot' : ''}${inWork(q) ? ' in' : ''}`, 'data-l': q.id, role: 'button', tabindex: 0,
+        'aria-label': `${q.label} · ` + S.team.barTitle(q.from, q.to, S.team.card.kind[q.kind], q.subject, clock(q.at), ob?.state ?? null, q.expired),
+        'aria-pressed': String(inWork(q)) });
       const rect = at(g, `${k}:r`, 'rect', { x: b.x0, y: top, width: b.x1 - b.x0, height: BAR, rx: 4 });
       // CSSOM, not a style attribute: the app's CSP (default-src 'self') drops inline style attributes
       const fill = b.open ? `color-mix(in srgb, ${botColor(q.to)} 30%, transparent)` : '';
       if (rect.style.fill !== fill) { rect.style.fill = fill; rect.style.stroke = b.open ? botColor(q.to) : ''; }
-      const dot = at(g, `${k}:d`, 'circle', { cx: b.x0 + 7, cy: mid, r: 3 });
-      if (!dot.style.fill) dot.style.fill = botColor(q.from);
-      if (b.text && !drop.has(`${b.id}:text`)) at(g, `${k}:l`, 'text', b.place === 'left' ? { x: b.x0 - 5, y: mid + 4, 'text-anchor': 'end', class: 'tl-bt on halo' }
+      if (b.dot) { const dot = at(g, `${k}:d`, 'circle', { cx: b.x0 + 7, cy: mid, r: 3 }); if (!dot.style.fill) dot.style.fill = botColor(q.from); }
+      const tip = droppedTitle(b, q, drop);
+      if (tip) at(g, `${k}:t`, 'title', {}, tip);
+      else at(g, `${k}:l`, 'text', b.place === 'left' ? { x: b.x0 - 5, y: mid + 4, 'text-anchor': 'end', class: 'tl-bt on halo' }
         : { x: b.x0 + 14, y: mid + 4, class: `tl-bt${b.open ? ' on' : ''}` }, b.text);
-      if (b.back && !drop.has(`${b.id}:back`)) at(g, `${k}:b`, 'text', { x: b.x1 + 4, y: mid + 4, class: 'tl-bt' }, b.back);
       if (ob?.tip && !rm) { // the tip at now: a few pulses when the request first shows, then still; none for an idle bot
         tips.add(q.id);
         if (!pulses.has(q.id)) { const p = el('span', 'tl-cap'); p.style.background = botColor(q.to); pulses.set(q.id, p); glow.append(p); }
         const p = pulses.get(q.id); p.style.left = `${R - 3}px`; p.style.top = `${top}px`;
       }
     });
+    svg.classList.toggle('picking', picked != null);
+    if (picked != null) { // the picked work's steps, joined in order
+      const mine = bars.flatMap((b, i) => { const q = byId.get(b.id); return inWork(q) ? [{ ...b, step: q.step, from: q.from, to: q.to, y: geo[i] + BAR / 2 }] : []; });
+      for (const c of chainPaths(mine)) at(gChain, `c:${c.id}`, 'path', { d: c.d, class: 'tl-chain' });
+    }
     for (const [k, n] of kept) if (!used.has(k)) { n.remove(); kept.delete(k); }
     for (const [id, p] of pulses) if (!tips.has(id)) { p.remove(); pulses.delete(id); }
     if (cardId) { if (bars.some((b) => b.id === cardId)) fillCard(); else closeCard(); }
@@ -334,7 +353,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
   gBars.addEventListener('focusout', (e) => { if (!pinned && !card.contains(e.relatedTarget) && !barAt(e.relatedTarget)) closeCard(); });
   gBars.addEventListener('keydown', (e) => {
     const id = barAt(e.target);
-    if (id && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openCard(id, true); }
+    if (id && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pickBar(id); }
     const go = card.querySelector('.tl-c-open');
     if (e.key === 'Tab' && id === cardId && cardTab({ at: 'bar', shift: e.shiftKey, pinned, hasButton: !!go }) === 'button') { e.preventDefault(); go.focus(); }
   });
@@ -344,12 +363,79 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     const to = cardTab({ at: 'button', shift: e.shiftKey, pinned, hasNext: !!next });
     if (to) { e.preventDefault(); (to === 'bar' ? b : next).focus(); }
   });
-  root.addEventListener('keydown', (e) => { // Esc: the card closes, focus stays on its bar (or goes back to it from the card)
-    if (e.key !== 'Escape' || !cardId) return;
+  root.addEventListener('keydown', (e) => { // Esc: the card closes and the pick clears, focus stays on its bar (or goes back to it from the card)
+    if (e.key !== 'Escape' || (!cardId && picked == null)) return;
     e.preventDefault();
     const g = barOf(cardId); const inCard = card.contains(document.activeElement);
-    closeCard(); if (inCard) { returning = true; g?.focus(); returning = false; }
+    closeCard(); pick(null); if (inCard) { returning = true; g?.focus(); returning = false; }
   });
+  // ---- picking a work: no request, only the window's model drawn again ----
+  function repaint() { if (model?.rows.length && !document.hidden) { paintTime(); paintStory(); paintChips(); } }
+  function pick(id) { if (picked === id) return; picked = id; repaint(); }
+  /** A click or Enter on a bar: pins its card and picks its work; on the pinned bar of the picked work, clears both. */
+  function pickBar(id) {
+    const q = model?.requests.find((r) => r.id === id);
+    if (!q) return;
+    if (picked === q.work && cardId === id && pinned) { closeCard(); pick(null); return; }
+    openCard(id, true); pick(q.work);
+  }
+  gBars.addEventListener('click', (e) => { const id = barAt(e.target); if (id && !moved) pickBar(id); });
+  time.addEventListener('click', (e) => { if (!barAt(e.target) && !moved) pick(null); }); // empty lane space
+
+  const dur = (ms) => (ms < 60e3 ? '<1m' : ago(ms));
+  let storyKey = '';
+  function paintStory() {
+    const w = picked != null ? model.works?.[picked] : null;
+    story.hidden = !w;
+    if (!w) { if (storyKey) { storyKey = ''; story.replaceChildren(); } return; }
+    const { to, live } = model.window;
+    const key = JSON.stringify([w, live ? Math.floor(to / 60e3) : to]);
+    if (key === storyKey) return;
+    storyKey = key;
+    const T = S.team.story;
+    const name = (n) => model.rows.find((r) => r.name === n)?.label ?? n;
+    const head = el('div', 'tl-s-head'); head.append(el('b', '', w.name), w.end == null ? T.open : T.done(dur(w.end - w.at)));
+    const steps = el('ol', 'tl-s-steps'); steps.setAttribute('aria-label', T.label);
+    steps.append(...w.steps.map((st) => {
+      const li = el('li');
+      li.append(el('span', 'tl-s-n', circled(st.step)), el('span', 'num', clock(st.at)), ' · ', botDot(st.from), name(st.from), ' → ', botDot(st.to), name(st.to),
+        `: ${st.subject} · `, el('span', 'num', st.end == null ? dur(to - st.at) : dur(st.end - st.at)));
+      return li;
+    }));
+    const kids = [head, steps];
+    if (w.end != null && w.steps.some((st) => !st.expired)) kids.push(el('div', 'tl-s-end', T.back(name(w.from), clock(w.end))));
+    story.replaceChildren(...kids);
+  }
+  // the works of the window as chips over the lanes, open ones first, on one row: the rest behind "+N"
+  let allChips = false; let chipsKey = '';
+  function paintChips() {
+    const seen = new Set(); const ws = [];
+    for (const q of model.requests) if (!seen.has(q.work) && model.works?.[q.work]) { seen.add(q.work); ws.push(model.works[q.work]); }
+    ws.sort((a, b) => (a.end == null ? 0 : 1) - (b.end == null ? 0 : 1) || b.at - a.at);
+    const width = root.clientWidth;
+    const key = JSON.stringify([ws.map((w) => [w.id, w.name, w.end == null]), picked, allChips, width]);
+    if (key === chipsKey) return;
+    chipsKey = key;
+    chips.hidden = !ws.length;
+    const text = (w) => fitText(w.name, 200, CW) || w.name.slice(0, 3);
+    let room = width - 48; let n = ws.length; // 48: room for "+N"
+    if (!allChips) for (let i = 0; i < ws.length; i++) { room -= text(ws[i]).length * CW + 30; if (room < 0) { n = Math.max(1, i); break; } }
+    const kids = ws.slice(0, n).map((w) => {
+      const b = el('button', `tl-chip${w.end == null ? ' open' : ''}`, text(w)); b.type = 'button';
+      b.title = w.name; b.setAttribute('aria-pressed', String(w.id === picked));
+      b.addEventListener('click', () => { closeCard(); pick(picked === w.id ? null : w.id); });
+      return b;
+    });
+    if (n < ws.length || allChips) {
+      const more = el('button', 'tl-chip tl-more', allChips ? S.team.fewer : S.team.more(ws.length - n)); more.type = 'button';
+      more.setAttribute('aria-expanded', String(allChips));
+      more.addEventListener('click', () => { allChips = !allChips; paintChips(); chips.querySelector('.tl-more')?.focus(); });
+      kids.push(more);
+    }
+    chips.classList.toggle('all', allChips);
+    chips.replaceChildren(...kids);
+  }
+
 
   function paintPager() {
     const isLive = !past;
@@ -368,8 +454,9 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     names.hidden = time.hidden = !has; empty.hidden = has;
     other.replaceChildren(); other.hidden = !model.external.length;
     if (model.external.length) other.append(el('span', '', S.team.other), ...model.external.map((name) => el('span', 'team-external', name)));
+    if (picked != null && !model.requests.some((q) => q.work === picked)) picked = null; // the work is not in this window
     paintPager();
-    if (has && !document.hidden) { paintNames(); paintTime(); }
+    if (has && !document.hidden) { paintNames(); paintTime(); paintStory(); paintChips(); } else story.hidden = chips.hidden = true;
   }
   /** The live model at `now`: the poll's requests and dots, the window slid to now (the poll recomputes the rest). */
   function paint(now = Date.now()) {
@@ -413,20 +500,22 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     if (retry.hidden && document.activeElement !== retry && (document.activeElement === document.body || !document.activeElement)) (earlier.disabled ? label : earlier).focus();
   });
   // drag the lanes right for earlier time, left for later: they follow at half speed, a sixth of the width turns the page
-  let drag = null;
+  let drag = null; let moved = false; // moved: the press was a drag, so its click picks nothing
   time.addEventListener('pointerdown', (e) => {
+    moved = false;
     if (e.button !== 0 || !fetchWindow) return;
     if (!barAt(e.target)) closeCard(); // a press beside the bars closes even a pinned card
-    drag = { x: e.clientX, dx: 0 }; time.setPointerCapture?.(e.pointerId);
+    drag = { x: e.clientX, dx: 0 }; // captured only once it moves: a plain click must still land on its bar
   });
   time.addEventListener('pointermove', (e) => {
     if (!drag) return;
     drag.dx = e.clientX - drag.x;
+    if (Math.abs(drag.dx) > 3 && !time.hasPointerCapture?.(e.pointerId)) time.setPointerCapture?.(e.pointerId);
     stage.style.transform = Math.abs(drag.dx) > 3 ? `translateX(${drag.dx * 0.5}px)` : '';
   });
   const endDrag = () => {
     if (!drag) return;
-    const { dx } = drag; drag = null; stage.style.transform = '';
+    const { dx } = drag; drag = null; stage.style.transform = ''; moved = Math.abs(dx) > 3;
     const turn = time.clientWidth / 6;
     if (dx > turn) void go(1); else if (dx < -turn && past) void go(-1);
   };

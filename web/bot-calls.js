@@ -55,6 +55,9 @@ export function initialsOf(name = '') {
   return `${(name[0] ?? '?').toUpperCase()}${next ? next[0].toLowerCase() : name[1] ?? ''}`;
 }
 
+/** A subject's "[tag] #N" key ("[ari] #149 …", "[ari] PR #149 …", "[ari] 리뷰: owner/repo#149"); undefined without one. */
+export const topic = (m) => /^((?:\[[^\]]*\]\s*)+)(?:\S+\s+)?(?:[\w.-]+\/[\w.-]+)?(#\d+)(?!\d)/.exec(m.subject ?? '')?.slice(1).join('|').replace(/\s+/g, '');
+
 /**
  * Every bot message of these sessions, paired and grouped (pure: no DOM).
  * A reply sits in the requester's session and names the request (`requestId` = the request's own id), which
@@ -97,7 +100,6 @@ export function callGraph(sessions) {
   // and only it gets answered: its answer closes the older open ones too (`superseded`). Same sender, receiver and
   // tag(s) and number only ("[ari] #149 …", "[ari] PR #149 …", "[ari] 리뷰: owner/repo#149"); an untagged subject
   // never matches. The kind is not compared: an answered question closes an older handoff on the same key too.
-  const topic = (m) => /^((?:\[[^\]]*\]\s*)+)(?:\S+\s+)?(?:[\w.-]+\/[\w.-]+)?(#\d+)(?!\d)/.exec(m.subject ?? '')?.slice(1).join('|').replace(/\s+/g, '');
   const all = mail.filter((m) => (m.type === 'handoff' || m.type === 'question') && topic(m));
   for (const n of all.filter((m) => m.answer)) { // ponytail: O(n²) over tagged requests (a day's are a few hundred)
     for (const q of all) {

@@ -256,7 +256,7 @@ function normTurns(source, turns) {
 
 /** Full parse of one session (and its sub-agent files) into spans + summary. */
 export function openEntry(entry, store, now) {
-  let spans; let markers = []; let turns = []; let meta = {}; let mail = [];
+  let spans; let markers = []; let turns = []; let meta = {}; let mail = []; let sent = [];
   if (entry.source === 'claude-code') {
     const subagents = entry.subs.map((s) => ({
       fileId: String(s.fileId), agentId: s.agentId, chunks: textChunks(store, s.fileId, s.size),
@@ -268,7 +268,7 @@ export function openEntry(entry, store, now) {
       main: { fileId: String(entry.main.fileId), chunks: textChunks(store, entry.main.fileId, entry.main.size) },
       subagents, now,
     });
-    spans = snap.spans; markers = snap.markers; mail = snap.mail ?? []; turns = normTurns(entry.source, snap.turns);
+    spans = snap.spans; markers = snap.markers; mail = snap.mail ?? []; sent = snap.sent ?? []; turns = normTurns(entry.source, snap.turns);
     meta = snap.session;
     // an Orca bot's own session: its root agent is the bot, not an orchestrator (see roles.js)
     // a bot by the folder it began in, as the list says (it may cd elsewhere later: Orca's chat scratch folder)
@@ -304,7 +304,7 @@ export function openEntry(entry, store, now) {
   }
   const summary = fullSummary(entry, spans, meta);
   if (summary.bot) Object.assign(summary, routineFields(summary.bot, readHead(store, entry.main.fileId, entry.main.size)));
-  return { summary, spans, markers, turns, mail };
+  return { summary, spans, markers, turns, mail, sent };
 }
 
 export function fullSummary(entry, spans, meta) {

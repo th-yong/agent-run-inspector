@@ -194,12 +194,46 @@ export function mailIn(text) {
   return out;
 }
 
-/** Mail a session received, oldest first, each once (a message can be in an attachment and a prompt). */
+// What a bot sent while handling a message (the Team view's work grouping, rule 2): each Bash call with
+// `orca orchestration send --to bot:<name> --type handoff|question`, tied to the request whose message started the
+// turn it ran in (a handoff or question: its id; a reply: the request it answers). A worker's report (or question)
+// continues the turn that started or last instructed that worker. Any other prompt (the owner, Orca's own wake-ups,
+// a status) ends it, as does a prompt that carries two of these that disagree.
+// `ids`: the messageId=msg_… lines the call printed (most calls cut them with `| tail -1`), exact; `sends`: each send
+// with a literal receiver and subject, for a match by receiver + subject + time when no id was printed.
+const SEND_SEG = /\borchestration\s+send\b([\s\S]*?)(?=\borchestration\s+send\b|$)/g;
+const SEND_TO_BOT = /--to\s+(?:"bot:([^"]*)"|'bot:([^']*)'|bot:(\S+))/;
+const SEND_TYPE = /--type\s+["']?(handoff|question)\b/;
+const SEND_SUBJECT = /--subject\s+(?:"((?:[^"\\]|\\.)*)"|'([^']*)')/;
+const SENT_ID = /\bmessageId=(msg_[0-9a-z]+)/g;
+const SENT_MAX = 400; // calls kept per run, the newest
+/** The literal bot sends in one Bash command: [{ to, subject }] (a "$var" receiver or subject: none). */
+export function sendsIn(cmd) {
+  const out = [];
+  for (const [, seg] of cmd.matchAll(SEND_SEG)) {
+    const to = SEND_TO_BOT.exec(seg); const sub = SEND_SUBJECT.exec(seg);
+    if (!to || !SEND_TYPE.test(seg) || !sub) continue;
+    const name = to[1] ?? to[2] ?? to[3]; const subject = (sub[1] ?? sub[2]).replace(/\\(["\\$`])/g, '$1').trim();
+    if (!name.includes('$') && !subject.includes('$')) out.push({ to: name.trim(), subject: subject.slice(0, MAX_SUBJECT) });
+  }
+  return out;
+}
+
+/** Mail a session received, oldest first, each once (a message can be in an attachment and a prompt); `sent`: what it
+ *  sent while handling one (see above). */
 export class BotMail {
-  constructor() { this.list = []; this.seen = new Set(); }
-  #add(texts, ts) {
+  constructor() { this.list = []; this.seen = new Set(); this.sent = []; this.turn = null; this.calls = new Map(); this.workers = new Map(); }
+  /** The turn a prompt (all its text blocks) starts: see above. */
+  #turn(found, text) {
+    const turns = new Set(found.filter((m) => m.type !== 'status').map((m) => (m.type === 'reply' ? m.requestId : m.id) ?? null));
+    for (const [, , dispatch] of text.matchAll(PAYLOAD)) turns.add(this.workers.get(dispatch) ?? null);
+    this.turn = turns.size === 1 ? [...turns][0] : null;
+  }
+  #add(texts, ts, prompt) {
+    if (prompt) this.#turn(texts.flatMap((t) => mailIn(t)), texts.join('\n'));
     for (const t of texts) {
-      for (const m of mailIn(t)) {
+      const found = mailIn(t);
+      for (const m of found) {
         if (this.seen.has(m.key)) continue;
         this.seen.add(m.key);
         this.list.push({ ...m, at: ts ?? 0 });
@@ -209,12 +243,44 @@ export class BotMail {
   onUser(rec, ts) {
     const c = rec?.message?.content;
     // text only: a tool result that prints a header (a grep of a log) is not mail
-    this.#add(typeof c === 'string' ? [c] : Array.isArray(c) ? c.filter((b) => b?.type === 'text').map((b) => b.text) : [], ts);
+    const texts = typeof c === 'string' ? [c] : Array.isArray(c) ? c.filter((b) => b?.type === 'text').map((b) => b.text) : [];
+    // a prompt: not Claude Code's own records (reminders, a compaction, a local command)
+    const prompt = texts.length > 0 && !rec.isMeta && !rec.isCompactSummary && !/^\s*</.test(texts[0]);
+    this.#add(texts, ts, prompt);
+    if (!Array.isArray(c) || !this.calls.size) return;
+    for (const b of c) {
+      const call = b?.type === 'tool_result' ? this.calls.get(b.tool_use_id) : undefined;
+      if (!call) continue;
+      this.calls.delete(b.tool_use_id);
+      if (call.workers) { // the workers this turn started or instructed report back into it
+        for (const m of textOf(b.content).matchAll(DISPATCHED)) this.workers.set(m[1], call.in);
+        for (const d of call.workers) this.workers.set(d, call.in);
+        if (!call.sends) continue;
+      }
+      const ids = [...textOf(b.content).matchAll(SENT_ID)].map((m) => m[1]);
+      if (ids.length) call.ids = ids;
+      const { workers: _, ...kept } = call;
+      if (kept.ids || kept.sends.length) this.sent.push(kept);
+      if (this.sent.length > SENT_MAX) this.sent.shift();
+    }
   }
   onAttachment(rec, ts) {
     const a = rec?.attachment;
     if (a?.type !== 'queued_command') return;
     const p = a.prompt;
-    this.#add(typeof p === 'string' ? [p] : Array.isArray(p) ? p.filter((b) => b?.type === 'text').map((b) => b.text) : [], ts);
+    this.#add(typeof p === 'string' ? [p] : Array.isArray(p) ? p.filter((b) => b?.type === 'text').map((b) => b.text) : [], ts, true);
+  }
+  onAssistant(rec, ts) {
+    const c = rec?.message?.content;
+    if (!this.turn || !Array.isArray(c)) return;
+    for (const b of c) {
+      const cmd = b?.type === 'tool_use' && b.name === 'Bash' ? b.input?.command : null;
+      if (typeof cmd !== 'string') continue;
+      const toBot = /\borchestration\s+send\b/.test(cmd) && /--to\s+["']?bot:/.test(cmd);
+      const workers = WORKER_START.test(cmd) ? [] : null;
+      const told = [...cmd.matchAll(SEND_TO)].map((m) => m[1]);
+      if (!toBot && !workers && !told.length) continue;
+      this.calls.set(b.id, { at: ts ?? 0, in: this.turn, ...(toBot ? { sends: sendsIn(cmd) } : {}), ...(workers || told.length ? { workers: told } : {}) });
+    }
   }
 }

@@ -1,6 +1,6 @@
 // Team view swimlanes, the model (pure: no DOM). Pairing, "pending" and the time window come from bot-calls.js;
 // a bot's line 2 is the Work card's (botNow, here: bot-work.js is loaded by the service too and stays DOM-free).
-import { ago, callGraph, PENDING_MS, shortSubject, W_MS } from './bot-calls.js';
+import { ago, callGraph, PENDING_MS, shortSubject, topic, W_MS } from './bot-calls.js';
 import { botState } from './bot-work.js';
 import { nowOf } from './mini.js';
 import { fmtDuration } from './format.js';
@@ -38,13 +38,16 @@ export function botNow(s, mail, now = Date.now(), past = false) {
  * @param {{ from?: number, to?: number }} w the window; default the hour up to `now` (live). A past window is read
  *   as it stood at its end: a request answered later is still open there.
  * @returns {{ window: { from, to, live }, rows: { name, label, team, divider, session, line, reports }[],
- *   requests: { id, from, to, kind, at, subject, label, end, closeBy?, expired?, sid, body?, reply?: { from, at, excerpt? } }[], dots: { id, from, to, kind, at, title }[], external: string[] }}
- *   rows: the biggest team first, each in role order (Lead … QA, then by name); `divider` on another team's first row.
+ *   requests: { id, from, to, kind, at, subject, label, end, closeBy?, expired?, sid, work, workName, step, body?, reply?: { from, at, excerpt? } }[],
+ *   dots: { id, from, to, kind, at, title }[], external: string[],
+ *   works: { [id]: { id, name, from, at, end: number|null, steps: { id, step, from, to, kind, at, subject, end, expired? }[] } } }}
+ *   rows: the biggest team first, each in role order (Lead … QA, then by name); `divider` on each team's first row
+ *   when there are two teams or more. works: the works of the requests, as of the window's end.
  *   requests: sent by the window's end and not closed before its start; `end` is when it was answered (closeBy reply,
  *   status, or superseded: a newer request about the same "[tag] #N" was answered) or, unanswered for 24 h, when it
  *   expired (`expired`); null while open at the window's end. At most
- *   MAX_BARS: past that the oldest closed ones become dots. label: "Sender: subject" ("? " first for a question;
- *   the view adds an open one's age). sid: the run it arrived in; body: its start; reply: its answer whenever it came
+ *   MAX_BARS: past that the oldest closed ones become dots. label: its work's name ("? " first for a question;
+ *   the view adds an open one's age); work, workName, step: see worksOf. sid: the run it arrived in; body: its start; reply: its answer whenever it came
  *   (in a past window, after it too: `end` is the window's view), excerpt its start (see cardOf). dots: the window's other messages (a reply or status that closes a request is its
  *   bar's end, not a dot), the newest MAX_DOTS. reports (per row): reports its dots brought it, when REPORTS_MIN or more.
  */
@@ -62,11 +65,13 @@ export function laneModel(sessions, now = Date.now(), { from: f, to: t } = {}) {
   for (const [name, s] of roster) { const tm = teamOf(s); if (!teams.has(tm)) teams.set(tm, []); teams.get(tm).push(name); }
   const rows = [...teams].sort((a, b) => b[1].length - a[1].length || compare(a[0], b[0])).flatMap(([team, names], g) =>
     names.sort((a, b) => roleOrder(a) - roleOrder(b) || compare(a, b)).map((name, i) => ({
-      name, label: g ? name.replace(/^\S+\s+/, '') : name, team, divider: g > 0 && i === 0, session: roster.get(name),
+      // the team's name is said once, over its rows (two teams or more), so a row drops it ("demo Lead" reads "Lead")
+      name, label: name.startsWith(`${team} `) ? name.slice(team.length + 1) : g ? name.replace(/^\S+\s+/, '') : name,
+      team, divider: teams.size > 1 && i === 0, session: roster.get(name),
     })));
-  const labelOf = new Map(rows.map((r) => [r.name, r.label]));
   const external = new Set();
   let requests = []; let dots = [];
+  const work = worksOf(mail.filter((m) => m.at <= to));
   for (const m of mail) {
     if (m.from === m.to || m.at > to) continue;
     if (!roster.has(m.from)) { if (m.at >= from) external.add(m.from); continue; }
@@ -78,9 +83,10 @@ export function laneModel(sessions, now = Date.now(), { from: f, to: t } = {}) {
       const end = answered ? answered.at : expires < to ? expires : null;
       if (end != null && end < from) continue;
       const back = m.answer ?? m.later; // the card tells the request's whole life, an answer after the window too
-      requests.push({ id: keyOf(m), from: m.from, to: m.to, kind: m.type, at: m.at, subject, end, sender: labelOf.get(m.from), sid: m.sid,
+      const w = work.get(m);
+      requests.push({ id: keyOf(m), from: m.from, to: m.to, kind: m.type, at: m.at, subject, end, sid: m.sid, work: w.work.id, workName: w.work.name, step: w.step,
         ...(m.body ? { body: m.body } : {}), ...(back ? { reply: { from: back.from, at: back.at, ...(back.body ? { excerpt: back.body } : {}) } } : {}),
-        label: `${m.type === 'question' ? '? ' : ''}${labelOf.get(m.from)}: ${subject}`,
+        label: `${m.type === 'question' ? '? ' : ''}${w.work.name}`,
         ...(answered ? { closeBy: m.superseded ? 'superseded' : answered.type === 'reply' ? 'reply' : 'status' } : end != null ? { expired: true } : {}) });
     } else if (m.at >= from && !m.closes && m.request?.answer !== m) dots.push(dotOf(m, subject));
   }
@@ -94,12 +100,74 @@ export function laneModel(sessions, now = Date.now(), { from: f, to: t } = {}) {
   dots = dots.sort((a, b) => a.at - b.at).slice(-MAX_DOTS);
   const got = new Map();
   for (const d of dots) if (d.kind === 'status' || d.kind === 'reply') got.set(d.to, (got.get(d.to) ?? 0) + 1);
+  // the works the bars belong to, each step told (a step outside the window too: it has a number, not a bar)
+  const works = {}; const workBy = new Map([...work.values()].map((x) => [x.work.id, x.work]));
+  for (const q of requests) {
+    const w = workBy.get(q.work);
+    if (works[w.id]) continue;
+    const steps = w.steps.map(({ m, step }) => {
+      const answered = m.answer && m.answer.at <= to ? m.answer : null;
+      const end = answered ? answered.at : m.at + PENDING_MS < to ? m.at + PENDING_MS : null;
+      return { id: keyOf(m), step, from: m.from, to: m.to, kind: m.type, at: m.at, subject: shortSubject(m.subject ?? ''), end, ...(end != null && !answered ? { expired: true } : {}) };
+    });
+    const done = steps.every((x) => x.end != null);
+    works[w.id] = { id: w.id, name: w.name, from: steps[0].from, at: steps[0].at, end: done ? Math.max(...steps.map((x) => x.end)) : null, steps };
+  }
   return {
     window: { from, to, live },
     rows: rows.map((r) => ({ ...r, line: botNow(r.session, mail, to, !live || r.session.status !== 'running'),
       reports: (got.get(r.name) ?? 0) >= REPORTS_MIN ? got.get(r.name) : 0 })),
-    requests, dots, external: [...external].sort(compare),
+    requests, dots, external: [...external].sort(compare), works,
   };
+}
+
+const ask = (m) => m.type === 'handoff' || m.type === 'question';
+const SAME_MS = 60e3; // one sender's requests this close to different bots are one step (sent at once)
+/** A work's name: its first request's subject without "Re:" and the "[project]" tags. */
+export const workName = (subject = '') => subject.replace(/^(re:\s*)+/i, '').replace(/^(\[[^\]]*\]\s*)+/, '').trim() || subject;
+/**
+ * Requests grouped into works (pure). A request joins: the work of the request it was sent while handling (`via`,
+ * from the sender's own log; a reply joins its request by pairing already), unless the two already carry different
+ * "[project] #N"; any request with the same "[project] #N" after "Re:"; else it is a work of its own. Never by a
+ * similar subject.
+ * @returns {Map<object, { step: number, work: { id, name, steps: { m, step }[] } }>} per request message; id: the
+ *   first request's id (the same in every window), steps numbered by send time, a sender's requests to several bots
+ *   at once sharing one number
+ */
+export function worksOf(mail) {
+  const reqs = mail.filter(ask).sort((a, b) => a.at - b.at || compare(keyOf(a), keyOf(b)));
+  const byId = new Map(reqs.filter((m) => m.id).map((m) => [m.id, m]));
+  const up = new Map(); const tagsOf = new Map(); // a group's root -> the "[project] #N" keys in it
+  const root = (m) => { while (up.has(m)) m = up.get(m); return m; };
+  const join = (a, b) => {
+    const [x, y] = [root(a), root(b)].sort((p, q) => p.at - q.at || compare(keyOf(p), keyOf(q)));
+    if (x === y) return;
+    up.set(y, x); tagsOf.set(x, new Set([...(tagsOf.get(x) ?? []), ...(tagsOf.get(y) ?? [])]));
+  };
+  const tags = new Map();
+  for (const m of reqs) {
+    const t = topic({ subject: (m.subject ?? '').replace(/^(re:\s*)+/i, '') });
+    if (!t) continue;
+    tagsOf.set(m, new Set([t]));
+    if (tags.has(t)) join(m, tags.get(t)); else tags.set(t, m);
+  }
+  // sent while handling: joins, unless both sides already carry a different "#N" (a bot wrapping up #149 and, in
+  // the same turn, starting #150 starts a second work)
+  const clash = (a, b) => { const x = tagsOf.get(root(a)); const y = tagsOf.get(root(b)); return x?.size && y?.size && ![...x].some((t) => y.has(t)); };
+  for (const m of reqs) { const p = m.via && byId.get(m.via); if (p && !clash(m, p)) join(m, p); }
+  const out = new Map(); const works = new Map();
+  for (const m of reqs) {
+    const r = root(m);
+    let w = works.get(r);
+    if (!w) { w = { id: keyOf(r), name: workName(r.subject), steps: [], group: null, n: 0 }; works.set(r, w); }
+    const g = w.group;
+    if (!(g && m.from === g.from && m.at - g.at <= SAME_MS && !g.to.has(m.to))) { w.n += 1; w.group = { from: m.from, at: m.at, to: new Set() }; }
+    w.group.to.add(m.to);
+    w.steps.push({ m, step: w.n });
+    out.set(m, { step: w.n, work: w });
+  }
+  for (const w of works.values()) { delete w.group; delete w.n; }
+  return out;
 }
 const dotOf = (m, subject) => ({ id: keyOf(m), from: m.from, to: m.to, kind: m.type, at: m.at, title: S.team.arrow(m.from, m.to, S.calls.kind[m.type], subject) });
 

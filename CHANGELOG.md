@@ -6,6 +6,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-07
+
+### Added
+
+- Team view: a bar's text is its work's name, not "Sender: subject". Every bar of one piece of work reads the same on every row ("Sidebar plugin"), so the boxes of one job can be matched by their words; the sender is the dot at the bar's start, and the full "Sender → Receiver · kind · subject · time" is in its screen-reader label and card. A request joins a work when its sender sent it while handling one of that work's messages (read from the sender's own log: the `messageId` its `orca orchestration send` printed, else the same receiver, sender and subject within two minutes, only when that match is one to one), else when it has the same "[project] #N" after "Re:". Otherwise it is a work of its own; a similar subject never joins.
+- Team view: pick a work with a click or Enter on a bar (which also pins its card), or with its chip above the lanes (the window's works, open ones first, one row, "+N" for the rest). Its bars get ①②… in send order (one sender's requests to several bots at once share a number) and are joined by elbow lines, every other bar drops to 25%, and its steps are told under the lanes: "Sidebar plugin · done · 24m", one line per step ("① 13:37 · Lead → Dev: … · 17m"), and "✓ Back to Lead, done 13:59". The same bar or chip again, Esc or a click on empty lane space clears it; it stays while paging as long as the work is in the window. Picking asks the server nothing.
+- Orca plugin (0.3.0): the same work names and pick. A tap (or Enter) on a bar picks its work; the sheet lists its steps above the tapped bar's card, and a step's row swaps the card to that step (its row in bold). The same bar again, × or Esc clears it. With ARI 0.27 the bars read as before and a tap opens the card alone.
+- `GET /api/live?team=1` and `GET /api/team`: each received request may carry `via` (the request its sender was handling); the Team view's `lanes` give each request `work`, `workName` and `step`, and `works` tells each work's steps. Only message ids leave the server; the commands it reads them from do not.
+
+### Changed
+
+- Team view and plugin: "↩ Sender" after a closed bar is gone (the sender's dot and a picked work's steps say it).
+- Team view: with two teams or more every team's name is over its rows, the first team's too (as in the plugin); with one team there is none. A row drops its team's name. "waiting on …" names a bot of the same team short and one of another team whole. Plugin: the open list is grouped under the same team headers with short names; a pair across teams names the other team's bot whole.
+
+### Fixed
+
+- Team view and plugin: a bar whose label was left out (no room, or another bar's words) has it as its hover title and first in its screen-reader label, and is still a button.
+- Team view and plugin: sender dots less than 6 px apart on one lane are one dot (the later bar draws none), not a smudge.
+- Team view and plugin: when "16:00–16:15 · couldn't load" wraps beside Retry, "· couldn't load" moves to line 2 whole instead of leaving " ·" at the end of line 1.
+
 ## [0.27.3] - 2026-12-07
 
 ### Fixed
@@ -661,7 +681,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.27.3...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.28.0...HEAD
+[0.28.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.27.3...v0.28.0
 [0.27.3]: https://github.com/th-yong/agent-run-inspector/compare/v0.27.2...v0.27.3
 [0.27.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.27.1...v0.27.2
 [0.27.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.27.0...v0.27.1

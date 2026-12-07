@@ -10,7 +10,7 @@ import { addHost, candidates as hostCandidates, dismiss as dismissHost } from '.
 import { orcaTargets, parseDest, sshAliases } from '../hosts/target.js';
 import { homeItems, itemsForDispatches } from '../orca-items.js';
 import { MAX_OPEN } from '../index/index.js';
-import { fitTeam, teamLanes, teamSummary } from './team.js';
+import { fitTeam, sentVia, teamLanes, teamSummary, withVia } from './team.js';
 import { PENDING_MS } from '../../web/bot-calls.js';
 import { MSG } from '../strings.js';
 
@@ -166,6 +166,9 @@ export function unanswered(shown) {
   return from;
 }
 
+/** A bot run as sentVia reads it. */
+const runOf = (o) => ({ name: o.summary.botName ?? o.summary.bot, mail: o.mail, sent: o.sent });
+
 export function withWaitingBots(live, past) {
   const seen = new Set(live.map((s) => s.bot).filter(Boolean));
   const waiting = []; const today = [];
@@ -255,6 +258,7 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
       }
       const known = new Map([...body.sessions, ...body.today].map(s => [s.id, s]));
       const alreadyOpened = new Set([...ids, ...replySessions.keys()]);
+      const opened = [...runs.map((r) => r.o), ...replySessions.values()].filter(Boolean);
       let remaining = Math.min(TEAM_OPEN_MAX, Math.max(0, MAX_OPEN - alreadyOpened.size - OPEN_HEADROOM));
       const cutoff = Date.now() - 24 * 60 * 60e3;
       // Stable priority keeps an unchanged poll on the same cached sessions even if directory order changes.
@@ -268,8 +272,12 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
           remaining -= 1;
           o = openSession(s.id);
         }
+        if (o) opened.push(o);
         return o ? { ...o.summary, agents: briefAgents(o.spans), mail: (o.mail ?? []).slice(-MAIL_MAX) } : s;
       });
+      // what each request was sent while handling, from the senders' own logs: only ids leave the server
+      const via = sentVia([...new Set(opened)].map(runOf));
+      for (const k of ['sessions', 'today', 'bots']) body[k] = withVia(body[k], via);
     }
     return body;
   }
@@ -308,7 +316,7 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
     // a request's card tells its whole life: an answer that came after the window is `later` (the bars and lines
     // still read the window as it stood). ponytail: only from the runs opened here
     const after = open.map((o) => (o.mail ?? []).filter((m) => m.at > to).map((m) => ({ ...m, to: o.summary.botName ?? o.summary.bot })));
-    const cut = withAnswers(open.map((o) => ({ ...o.summary, mail: (o.mail ?? []).filter((m) => m.at >= from - PENDING_MS && m.at <= to) })), after, 'later');
+    const cut = withVia(withAnswers(open.map((o) => ({ ...o.summary, mail: (o.mail ?? []).filter((m) => m.at >= from - PENDING_MS && m.at <= to) })), after, 'later'), sentVia(open.map(runOf)));
     const ids = new Set(cut.map((s) => s.id));
     const roster = [...cut, ...all.filter((x) => !ids.has(x.id))]; // every bot keeps its row
     const body = redactor.apply('live', { sessions: roster });

@@ -76,7 +76,22 @@ button:focus-visible { outline: 2px solid var(--orca-ring, var(--ink)); outline-
 .none-lanes { color: var(--mute); font-size: 12px; text-align: center; margin: -4px 0 6px; }
 @keyframes pulse { 50% { opacity: .35; } }
 
-/* the sheet: a bar's whole request, under the lanes */
+/* a picked work: its bars numbered and joined, the rest at 25% (panel.ts pickBar) */
+.svg.picking .bar:not(.in) { opacity: .25; }
+.svg.picking .bar:not(.in) .bt { fill: var(--dim); }
+.chain { fill: none; stroke: var(--ink); stroke-opacity: .7; stroke-width: 1.2; }
+/* the sheet: the picked work's steps, then a bar's whole request, under the lanes */
+.story { padding-right: 30px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--edge); }
+.story .sh { font-weight: 600; margin-bottom: 4px; overflow-wrap: anywhere; }
+.story .se { margin-top: 4px; color: var(--ink); }
+.steps { display: grid; gap: 1px; }
+.step { display: block; width: 100%; text-align: left; border: 0; background: none; color: var(--mute); font: inherit; font-size: 12px; line-height: 1.4; padding: 3px 4px; border-radius: 5px; overflow-wrap: anywhere; }
+button.step { cursor: pointer; } button.step:hover { background: var(--bg); }
+.step.on { color: var(--ink); font-weight: 650; }
+.step .n { color: var(--ink); margin-right: 4px; }
+.step .mono { font-size: 11px; font-variant-numeric: tabular-nums; }
+.step .dot { margin: 0 3px 0 0; }
+.team-h { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .04em; margin: 6px 0 2px; }
 .sheet { position: relative; margin-top: 10px; border: 1px solid var(--edge); border-radius: 10px; padding: 10px 12px; font-size: 12.5px; background: var(--soft); }
 .sheet .x { position: absolute; right: 8px; top: 6px; width: 26px; height: 26px; border: 1px solid var(--edge); border-radius: 6px; background: none; color: var(--mute); font-size: 14px; cursor: pointer; display: grid; place-items: center; padding: 0; }
 .hd { display: flex; align-items: center; gap: 4px; color: var(--mute); padding-right: 30px; flex-wrap: wrap; }

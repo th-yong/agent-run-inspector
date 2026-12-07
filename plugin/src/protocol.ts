@@ -9,9 +9,12 @@ export type Request = {
   kind: 'handoff' | 'question'
   at: number
   subject: string
-  /** "Sender: subject" ("? " first for a question) */
+  /** its work's name ("? " first for a question); 0.27 and older: "Sender: subject" */
   label: string
-  sender?: string
+  /** ARI 0.28+: the work it is a step of (a `works` key), the work's name, its step number */
+  work?: string
+  workName?: string
+  step?: number
   /** closed at (answered or expired); null while open at the window's end */
   end: number | null
   closeBy?: 'reply' | 'status' | 'superseded'
@@ -23,6 +26,18 @@ export type Request = {
   reply?: { from: string; at: number; excerpt?: string }
 }
 
+/** A piece of work: requests that follow from one another, each a numbered step (ARI 0.28+). */
+export type Work = {
+  id: string
+  name: string
+  /** who started it, when */
+  from: string
+  at: number
+  /** when its last step was answered; null while one is open */
+  end: number | null
+  steps: { id: string; step: number; from: string; to: string; kind: string; at: number; subject: string; end: number | null; expired?: boolean }[]
+}
+
 /** The Team view's swimlanes for one window (ARI's web/team-model.js laneModel, rows naming their run). */
 export type Lanes = {
   window: { from: number; to: number; live: boolean }
@@ -30,6 +45,7 @@ export type Lanes = {
   requests: Request[]
   dots: { id: string; from: string; to: string; kind: string; at: number; title: string }[]
   external: string[]
+  works?: Record<string, Work>
 }
 
 /** GET /api/team of Agent Run Inspector (src/server/team.js there). `lanes`: 0.25.0+; `sid`, `work`, mail `id`: 0.27.0+. */
