@@ -16,7 +16,7 @@
 import { S } from './strings.js';
 import { cardOf, laneModel } from './team-model.js';
 import { ago, botDot, botColor, W_MS } from './bot-calls.js';
-import { barLayout, chainPaths, circled, clearLabels, fitText, keepFocus, laneRows as rowsOf, nameBeside, timeX, waitLayout } from './lane-layout.js';
+import { barLayout, chainPaths, circled, clearLabels, fitText, keepFocus, laneRows as rowsOf, laneTaken, nameBeside, timeX, waitLayout } from './lane-layout.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const el = (tag, cls, text) => { const n = document.createElement(tag); n.className = cls; if (text !== undefined) n.textContent = text; return n; };
@@ -232,14 +232,13 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     // Every label's box first: open work and "waiting on …" always win; a closed bar's text that would cross one (or
     // sit within a few px of another closed label) is not drawn, its card still says it. Widths are estimated.
     const boxes = []; const box = (x0, x1, y0, y1, win, what) => boxes.push({ x0, x1, y0, y1, win, what });
-    // an open bar on a row's lower lane ends at now, where "waiting on …" sits: that text goes under its line instead
-    const low = new Set(bars.filter((b) => b.open && b.lane === 1).map((b) => b.row));
+    // a bar on a row's lower lane under "waiting on …" (an open one ends at now, where it sits): the text goes under its line instead
     const waits = [];
     for (const wt of waitLayout(model.requests, { x: X, left: L })) {
       if (!y.has(wt.row)) continue;
       const yw = y.get(wt.row) + ROW / 2 - 9;
       const text = fitText(S.team.waitingOn(wt.names.map((n) => nameBeside(model.rows, wt.row, n)).join(', ')), Math.min(R - L - 4, Math.max(R - Math.min(...wt.lines.map((l) => l.x0)) - 6, 150)), CW);
-      const yt = low.has(wt.row) ? yw + 11 : yw - 4;
+      const yt = text && laneTaken(bars, wt.row, 1, R - 4 - text.length * CW, R - 4) ? yw + 11 : yw - 4;
       if (text) box(R - 4 - text.length * CW, R - 4, yt - 9, yt + 3, true);
       waits.push({ wt, yw, yt, text });
     }
@@ -255,7 +254,10 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     clearLabels(boxes).forEach((k, i) => { if (!k && boxes[i].what) drop.add(`${boxes[i].what.b.id}:${boxes[i].what.k}`); });
     for (const { wt, yw, yt, text } of waits) {
       for (const l of wt.lines) at(gWait, `w:${l.id}`, 'line', { x1: l.x0, x2: R, y1: yw, y2: yw, class: 'tl-wait', 'data-l': l.id });
-      if (text) at(gWaitText, `wt:${wt.row}`, 'text', { x: R - 4, y: yt, class: 'tl-wt', 'text-anchor': 'end' }, text);
+      if (text) { // an opaque box behind the words: a connector passes behind them
+        at(gWaitText, `wb:${wt.row}`, 'rect', { x: R - 6 - text.length * CW, y: yt - 10, width: text.length * CW + 4, height: 13, class: 'tl-wt-back' });
+        at(gWaitText, `wt:${wt.row}`, 'text', { x: R - 4, y: yt, class: 'tl-wt', 'text-anchor': 'end' }, text);
+      }
     }
     const tips = new Set();
     bars.forEach((b, i) => {
@@ -266,6 +268,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
       const g = at(gBars, k, 'g', { class: `tl-bar k-${q.kind}${b.open ? ' open' : ''}${q.id === cardId ? ' hot' : ''}${inWork(q) ? ' in' : ''}`, 'data-l': q.id, role: 'button', tabindex: 0,
         'aria-label': `${q.label} · ` + S.team.barTitle(q.from, q.to, S.team.card.kind[q.kind], q.subject, clock(q.at), ob?.state ?? null, q.expired),
         'aria-pressed': String(inWork(q)) });
+      at(g, `${k}:u`, 'rect', { x: b.x0, y: top, width: b.x1 - b.x0, height: BAR, rx: 4, class: 'tl-back' }); // opaque: a connector passes behind
       const rect = at(g, `${k}:r`, 'rect', { x: b.x0, y: top, width: b.x1 - b.x0, height: BAR, rx: 4 });
       // CSSOM, not a style attribute: the app's CSP (default-src 'self') drops inline style attributes
       const fill = b.open ? `color-mix(in srgb, ${botColor(q.to)} 30%, transparent)` : '';
@@ -283,7 +286,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     });
     svg.classList.toggle('picking', picked != null);
     if (picked != null) { // the picked work's steps, joined in order
-      const mine = bars.flatMap((b, i) => { const q = byId.get(b.id); return inWork(q) ? [{ ...b, step: q.step, from: q.from, to: q.to, y: geo[i] + BAR / 2 }] : []; });
+      const mine = bars.flatMap((b, i) => { const q = byId.get(b.id); return inWork(q) ? [{ ...b, step: q.step, from: q.from, to: q.to, y: geo[i] + BAR / 2, y0: geo[i], y1: geo[i] + BAR }] : []; });
       for (const c of chainPaths(mine)) at(gChain, `c:${c.id}`, 'path', { d: c.d, class: 'tl-chain' });
     }
     for (const [k, n] of kept) if (!used.has(k)) { n.remove(); kept.delete(k); }

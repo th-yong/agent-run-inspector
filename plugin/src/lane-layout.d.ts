@@ -8,7 +8,8 @@ export function barLayout(requests: BarIn[], o: { x: (t: number) => number; left
 export function waitLayout(requests: BarIn[], o: { x: (t: number) => number; left: number }): { row: string; names: string[]; lines: { id: string; x0: number }[] }[]
 export function clearLabels(boxes: { x0: number; x1: number; y0: number; y1: number; win?: boolean }[], gap?: number): boolean[]
 export function circled(n: number): string
-export function chainPaths(bars: { id: string; step: number; from: string; to: string; x0: number; x1: number; y: number }[]): { id: string; d: string }[]
+export function chainPaths(bars: { id: string; step: number; from: string; to: string; x0: number; x1: number; y: number; y0: number; y1: number }[]): { id: string; d: string }[]
+export function laneTaken(bars: { row: string; lane: number; x0: number; x1: number }[], row: string, lane: number, x0: number, x1: number): boolean
 export function nameBeside(rows: { name: string; label: string; team: string }[], here: string, name: string): string
 export const DOT_GAP: number
 export function keepFocus(box: Element, rebuild: () => void): void
