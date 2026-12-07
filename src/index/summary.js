@@ -118,7 +118,8 @@ function quickClaude(entry, store, now) {
       if (typeof m === 'string' && m && !m.startsWith('<') && !models.includes(m)) models.push(m);
     }
   }
-  const recent = (t) => now - t < RUNNING_MS && now >= t;
+  // A file's mtimeMs keeps sub-ms digits that Date.now() drops: one written this very ms is not "in the future".
+  const recent = (t) => now - t < RUNNING_MS && now >= Math.floor(t);
   // The main thread's last turn ended (a final answer or system/turn_duration last): it waits for the user.
   // No turn record at all: done when the tail holds only command records (a file /clear started); otherwise
   // the tail may just sit inside one huge record, so keep the old reading (not ended).
@@ -181,7 +182,7 @@ function quickCodex(entry, store, now) {
   const turnEv = lastOf(tail, (r) => r.type === 'event_msg' && TURN_EVENTS.includes(r.payload?.type));
   // Like Claude Code's list (and the full parse): a closed last turn waits for the user, it is not running.
   // A sub-agent rollout still in a turn keeps the run going.
-  const recent = (t) => now - t <= RUNNING_MS && now >= t;
+  const recent = (t) => now - t <= RUNNING_MS && now >= Math.floor(t); // floor: mtimeMs has sub-ms digits
   const childBusy = entry.children.some((c) => recent(c.mtimeMs) && !codexTurnClosed(readTail(store, c.fileId, c.size)));
   const running = (recent(last) && !codexTurnClosed(tail)) || childBusy;
   let status = 'unknown';

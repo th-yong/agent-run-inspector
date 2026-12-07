@@ -1,7 +1,7 @@
 // A run whose last turn has ended is waiting for the user: it is not "running", even right after the last write.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseSessionText } from '../src/adapters/claude-code/index.js';
@@ -39,11 +39,14 @@ test('session list: ended turn is done unless a sub-agent is still working', () 
   const proj = join(root, '-synthetic-turns');
   mkdirSync(join(proj, SID, 'subagents'), { recursive: true });
   writeFileSync(join(proj, `${SID}.jsonl`), jl(turn));
-  const list = () => createIndex({ roots: { claude: [{ path: root }] }, source: 'claude' }).list()[0].status;
+  const list = (now = Date.now) => createIndex({ roots: { claude: [{ path: root }] }, source: 'claude', now }).list()[0].status;
   assert.equal(list(), 'ok');
-  writeFileSync(join(proj, SID, 'subagents', 'agent-abc.jsonl'), jl([{ ...base, type: 'user', timestamp: at(4), message: { role: 'user', content: 'sub' } }]));
+  const sub = join(proj, SID, 'subagents', 'agent-abc.jsonl');
+  writeFileSync(sub, jl([{ ...base, type: 'user', timestamp: at(4), message: { role: 'user', content: 'sub' } }]));
   writeFileSync(join(proj, SID, 'subagents', 'agent-abc.meta.json'), JSON.stringify({ agentType: 'worker' }));
   assert.equal(list(), 'running');
+  // listed in the very ms of the write: the mtime's sub-ms digits put it "ahead" of Date.now()
+  assert.equal(list(() => Math.floor(statSync(sub).mtimeMs)), 'running');
   writeFileSync(join(proj, SID, 'subagents', 'agent-abc.meta.json'), JSON.stringify({ agentType: 'worker', finished: true }));
   assert.equal(list(), 'ok');
 });
