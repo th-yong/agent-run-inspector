@@ -2,7 +2,7 @@
 // the state boxes, a bot's hour.
 import { assert, test } from 'orca/testing'
 import { fakeLanes, fakeTeam } from './fake'
-import { ago, busyOf, cardOf, lastHourOf, liveWindow, nameRows, openRequests, openTail, pageTo, problemOf, retryShown, SPAN, windowLabel } from './view'
+import { ago, busyOf, cardOf, lastHourOf, liveWindow, nameIn, nameRows, openGroups, openRequests, openTail, pageTo, problemOf, retryShown, SPAN, storyOf, windowLabel } from './view'
 import { barLayout, timeX } from './lane-layout.js'
 import { countsOf, statusBarText, summary } from './text'
 
@@ -17,13 +17,25 @@ test('live window: the last 15 minutes of the hour ARI sent; what closed before 
   assert.equal(liveWindow(fakeLanes(NOW), NOW + 20 * M).dots.length, 0)
 })
 
-test('bars from the shared layout: open ones run to now, a closed one ends where it was answered and says "↩ Sender"', () => {
+test('bars from the shared layout: open ones run to now, a closed one ends where it was answered; the text is the work\'s name', () => {
   const w = liveWindow(fakeLanes(NOW), NOW)
   const X = timeX(NOW, 0, 240, SPAN)
-  const bars = barLayout(w.requests, { x: X, left: 0, right: 240, cw: 6.2, leftMax: 150, back: 30 })
-  const r1 = bars.find((b) => b.id === 'msg_r1')!; const r4 = bars.find((b) => b.id === 'msg_r4')!
+  const bars = barLayout(w.requests, { x: X, left: 0, right: 240, cw: 6.2, leftMax: 150 })
+  const r1 = bars.find((b) => b.id === 'msg_r1')!; const r4 = bars.find((b) => b.id === 'msg_r4')!; const r2 = bars.find((b) => b.id === 'msg_r2')!
   assert.deepEqual([r1.open, r1.x1, r1.row], [true, 240, 'demo Dev'])
-  assert.deepEqual([r4.open, r4.x1, r4.back], [false, 160, '↩ demo Lead'])
+  assert.deepEqual([r4.open, r4.x1, r4.text], [false, 160, 'Sidebar spec'])
+  assert.equal(r2.text, '? Sidebar spec', 'a step of the same work reads the same')
+})
+
+test('a picked work\'s story: its state, a line per step, how it ended; open ones say how long so far', () => {
+  const L = fakeLanes(NOW)
+  const s = storyOf(L.works!.msg_r4, L.rows, NOW)
+  assert.equal(s.head, 'Sidebar spec · in progress')
+  assert.deepEqual(s.steps.map((x) => [x.step, x.time.length, `${x.fromName} → ${x.toName}${x.rest}`]), [[1, 5, 'Lead → Planner: Sidebar spec · 9m'], [2, 5, 'Planner → Designer: Which width does the panel get? · 8m']])
+  assert.equal(s.end, null)
+  const done = storyOf(L.works!.msg_r5, L.rows, NOW)
+  assert.equal(done.head, 'Run the release checklist · done · 9m')
+  assert.ok(done.end!.startsWith('✓ Back to Reviewer, done '))
 })
 
 test('paging: 15 minutes a turn; a turn that would still overlap the live window is live; Now is live', () => {
@@ -40,19 +52,31 @@ test('paging: 15 minutes a turn; a turn that would still overlap the live window
 test("a past window that couldn't load says so and offers Retry; a read one, or live, doesn't", () => {
   const d = new Date(2026, 11, 7, 16, 15).getTime()
   const w = { from: d - SPAN, to: d, live: false }
-  assert.equal(windowLabel(w, true), "16:00–16:15 · couldn't\u00a0load")
+  assert.equal(windowLabel(w, true), "16:00–16:15 ·\u00a0couldn't\u00a0load", 'wrapped, "· couldn\'t load" goes to line 2 whole')
   assert.deepEqual([retryShown(w, true), retryShown(w, false), retryShown({ ...w, live: true }, true), retryShown(null, true)], [true, false, false, false])
 })
 
-test('name column: every team has its name above it and its rows drop it ("demo Lead" under DEMO reads "Lead")', () => {
+test('name column: with two teams every team has its name above it and its rows drop it ("demo Lead" under DEMO reads "Lead")', () => {
   const rows = fakeLanes(NOW).rows
-  assert.deepEqual(rows.slice(0, 2).map((r) => r.label), ['demo Lead', 'demo Planner'], 'ARI labels the first team in full')
+  const old = rows.map((r, i) => ({ ...r, divider: i === 6, label: i < 6 ? r.name : r.label })) // ARI 0.27: the first team in full, no header
+  assert.deepEqual(nameRows(old).map((r) => [r.label, r.divider]), nameRows(rows).map((r) => [r.label, r.divider]))
   const shown = nameRows(rows)
   assert.deepEqual(shown.map((r) => r.label), ['Lead', 'Planner', 'Designer', 'Reviewer', 'Dev', 'QA', 'Lead', 'QA'])
   assert.deepEqual(shown.map((r) => r.divider), [true, false, false, false, false, false, true, false])
   assert.deepEqual(shown.map((r) => r.name), rows.map((r) => r.name), 'the name stays whole (title, aria-label, the sheet)')
   const odd = nameRows([{ name: 'Solo', label: 'Solo', team: 'solo-bot', divider: false }])
-  assert.deepEqual([odd[0].label, odd[0].divider], ['Solo', true], "a name that doesn't start with its team stays")
+  assert.deepEqual([odd[0].label, odd[0].divider], ['Solo', false], "a name that doesn't start with its team stays; one team: no header")
+})
+
+test('open list: under team headers with two teams, short names inside; a pair across teams names the other team\'s bot whole', () => {
+  const team = fakeTeam(NOW)
+  team.lanes!.requests.push({ ...team.lanes!.requests[2], id: 'msg_x', from: 'arena Lead', to: 'demo Dev', at: NOW - M })
+  const g = openGroups(team)
+  assert.deepEqual(g.map((x) => [x.team, x.rows.map((r) => `${r.from} → ${r.to}`)]), [
+    ['demo', ['arena Lead → Dev', 'Planner → Designer', 'Reviewer → Dev']], ['arena', ['Lead → QA']]])
+  const one = { ...team, lanes: { ...team.lanes!, rows: team.lanes!.rows.slice(0, 6) } }
+  assert.deepEqual(openGroups(one).map((x) => x.team), [null], 'one team: no header')
+  assert.equal(nameIn(team.lanes!.rows, null, 'demo QA'), 'QA')
 })
 
 test('sheet: Working only while the bot is at it, else "To answer"; Waiting for a question; Done with the reply', () => {

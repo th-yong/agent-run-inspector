@@ -1,18 +1,21 @@
 // The Team panel: a summary line, the Team view's swimlanes shrunk to the sidebar (15 minutes, now at the right),
 // the requests still open, and detail screens for a bot and a work item. Each request is a bar on the row of the bot
-// it went to, labelled "Sender: subject": open, filled in that bot's colour and running to now; closed, grey and
-// ending in "↩ Sender". The asker's row says "waiting on …". Other messages are not drawn (the Team view dots them). No legend.
-// A tap on a bar (or Enter) opens its sheet under the lanes, from what the window brought (no request of its own).
+// it went to, labelled with its work's name (every bar of one work reads the same; the sender is the dot at its
+// start): open, filled in that bot's colour and running to now; closed, grey. The asker's row says "waiting on …".
+// Other messages are not drawn (the Team view dots them). No legend.
+// A tap on a bar (or Enter) picks its work: its bars get ①②… and elbow lines, the rest dim, and the sheet under the
+// lanes lists its steps over the tapped bar's card (a step's row swaps the card). The same bar again, ×, or Esc
+// clears it; paging keeps it while the work is in the window. All from what the window brought (no request).
 // Earlier time: ‹ ›, dragging the lanes right, or a sideways swipe; only the window landed on is fetched and drawn.
 // One that could not be read says so, with Retry. The name column puts each team's name over its rows, which drop it.
 // Data comes from the worker (src/worker.ts), which asks Agent Run Inspector; what to show is src/view.ts, the bar
 // geometry ARI's own lane-layout.js. Motion: live, the lanes are drawn again every 5 s and an open bar's tip pulses
 // while its bot is at it; a past window, reduced motion and a hidden page are still.
 // CSP rule as in ARI: no style attributes, only CSSOM (el.style.x).
-import type { Lanes, Team, TeamState, TeamWindow } from './protocol'
+import type { Lanes, Request, Team, TeamState, TeamWindow } from './protocol'
 import { countsOf, summary } from './text'
-import { barLayout, clearLabels, fitText, laneRows, timeX, waitLayout } from './lane-layout.js'
-import { ago, busyOf, cardOf, hm, ITEM_STATUS, lastHourOf, liveWindow, nameRows, OPEN_SHOWN, openRequests, openTail, pageTo, problemOf, retryShown, SPAN, STATE_WORDS, windowLabel } from './view'
+import { barLayout, chainPaths, circled, clearLabels, fitText, keepFocus, laneRows, timeX, waitLayout } from './lane-layout.js'
+import { ago, busyOf, cardOf, hm, ITEM_STATUS, lastHourOf, liveWindow, nameIn, nameRows, OPEN_SHOWN, openGroups, openRequests, openTail, pageTo, problemOf, retryShown, SPAN, STATE_WORDS, storyOf, windowLabel } from './view'
 
 const SVG = 'http://www.w3.org/2000/svg'
 const ROW = 36; const HEAD = 18; const DIVIDER = 14 // px (the Designer's rules)
@@ -76,7 +79,8 @@ const names = el('div', 'names')
 const time = el('div', 'time'); const stage = el('div', 'stage') // stage: what a drag moves
 const svg = svgEl('svg', { class: 'svg' }) as SVGSVGElement
 const hide = { 'aria-hidden': 'true' } // only the bars are for a screen reader: buttons that open their sheet
-const gAxis = svgEl('g', hide, svg); const gWait = svgEl('g', hide, svg); const gBars = svgEl('g', {}, svg)
+const gAxis = svgEl('g', hide, svg); const gWait = svgEl('g', hide, svg)
+const gChain = svgEl('g', hide, svg); const gBars = svgEl('g', {}, svg) // the picked work's connectors, under its bars
 const gWaitText = svgEl('g', hide, svg)
 const glow = el('div', 'glow') // the pulsing tips: HTML boxes (an animated SVG element repaints its whole SVG)
 stage.append(svg, glow); time.append(stage); lanes.append(names, time)
@@ -131,8 +135,9 @@ function at(layer: Element, key: string, tag: string, attrs: Record<string, stri
 const nameButtons = new Map<string, HTMLButtonElement>()
 const tipBoxes = new Map<string, El>()
 let axisKey = ''
-function dropLanes(): void { // a window left: nothing of it stays
-  closeSheet()
+function dropLanes(): void { // a window left: nothing of it stays but the pick (its sheet comes back if the work is there)
+  reopen = picked != null
+  closeSheet(false, false)
   for (const n of kept.values()) n.remove()
   kept.clear(); axisKey = ''
   for (const t of tipBoxes.values()) t.remove()
@@ -163,6 +168,7 @@ function paintNames(rows: Lanes['rows'], ys: number[]): void {
 
 function paintLanes(m: Lanes): void {
   const w = time.clientWidth
+  const loading = Boolean(past) && !pastLanes && !failed // a page turn's window not here yet: the pick waits for it
   const rows = nameRows(m.rows)
   const { ys, height } = laneRows(rows, { row: ROW, head: HEAD, divider: DIVIDER })
   lanes.style.height = `${height}px`
@@ -188,14 +194,19 @@ function paintLanes(m: Lanes): void {
   // ponytail: no faint dots for other messages (ARI's Team view has them): at 36 px a row they fell in the lower bar
   // lane and read as stray bar ends; a dot under the lanes is the Designer's alternative if they are missed
   const byId = new Map(m.requests.map((q) => [q.id, q]))
-  const shownReqs = m.requests.filter((q) => q.end == null || q.end >= from).map((q) => (q.end == null ? { ...q, label: `${q.label} · ${openTail(q, m.window)}` } : q))
+  const inWork = (q: { work?: string }) => picked != null && q.work === picked
+  const shownReqs = m.requests.filter((q) => q.end == null || q.end >= from).map((q) => {
+    const label = inWork(q) && q.step ? `${circled(q.step)} ${q.label}` : q.label
+    return { ...q, label: q.end == null ? `${label} · ${openTail(q, m.window)}` : label }
+  })
   const bars = barLayout(shownReqs, { x: X, left: L, right: R, cw: CW, leftMax: LEFT_MAX })
     .filter((b) => y.has(byId.get(b.id)!.to) && y.has(byId.get(b.id)!.from))
+    .map((b) => (b.text || !inWork(byId.get(b.id)!) ? b : { ...b, text: circled(byId.get(b.id)!.step ?? 1), place: 'left' as const })) // a picked step keeps its number
   // labels that would cross: open work and "waiting on …" win, a closed bar's words give way (its sheet says them)
   const boxes: { x0: number; x1: number; y0: number; y1: number; win: boolean; what?: string }[] = []
   const waits = waitLayout(m.requests, { x: X, left: L }).filter((wt) => y.has(wt.row)).map((wt) => {
     const yw = y.get(wt.row)! + ROW / 2 - 7
-    const text = fitText(`waiting on ${wt.names.map((n) => labelOf(m, n)).join(', ')}`, Math.min(R - L - 4, Math.max(R - Math.min(...wt.lines.map((l) => l.x0)) - 6, 90)), CW)
+    const text = fitText(`waiting on ${wt.names.map((n) => nameIn(m.rows, m.rows.find((r) => r.name === wt.row)?.team ?? null, n)).join(', ')}`, Math.min(R - L - 4, Math.max(R - Math.min(...wt.lines.map((l) => l.x0)) - 6, 90)), CW)
     if (text) boxes.push({ x0: R - 4 - text.length * CW, x1: R - 4, y0: yw - 13, y1: yw - 1, win: true })
     return { wt, yw, text }
   })
@@ -203,10 +214,9 @@ function paintLanes(m: Lanes): void {
     const top = y.get(b.row)! - BAR - LANE_GAP / 2 + b.lane * (BAR + LANE_GAP)
     if (b.open) boxes.push({ x0: b.x0, x1: b.x1, y0: top, y1: top + BAR, win: true })
     const tw = b.text.length * CW
-    if (b.text) boxes.push({ x0: b.place === 'left' ? b.x0 - 5 - tw : b.x0 + 13, x1: b.place === 'left' ? b.x0 - 5 : b.x0 + 13 + tw, y0: top, y1: top + BAR, win: b.open, what: `${b.id}:text` })
+    if (b.text) boxes.push({ x0: b.place === 'left' ? b.x0 - 5 - tw : b.x0 + 13, x1: b.place === 'left' ? b.x0 - 5 : b.x0 + 13 + tw, y0: top, y1: top + BAR, win: b.open || inWork(byId.get(b.id)!), what: `${b.id}:text` })
     return top
   })
-  bars.forEach((b, i) => { if (b.back) boxes.push({ x0: b.x1 + 4, x1: b.x1 + 4 + b.back.length * CW, y0: geo[i], y1: geo[i] + BAR, win: false, what: `${b.id}:back` }) })
   const drop = new Set<string>()
   clearLabels(boxes).forEach((k, i) => { if (!k && boxes[i].what) drop.add(boxes[i].what!) })
   for (const { wt, yw, text } of waits) {
@@ -219,14 +229,15 @@ function paintLanes(m: Lanes): void {
     const top = geo[i]; const mid = top + BAR / 2; const k = `b:${q.id}`
     const busy = busyOf(state.team, q.to)
     const st = b.open ? (isLive ? `${busy ? 'working' : 'to answer ·'} ${openTail(q, m.window)}` : openTail(q, m.window)) : null
-    const g = at(gBars, k, 'g', { class: `bar k-${q.kind} c-${hueOf(q.to)}${b.open ? ' open' : ''}${q.id === sheetId ? ' hot' : ''}`, 'data-l': q.id, role: 'button', tabindex: 0,
-      'aria-label': `${q.from} asked ${q.to}: ${q.subject} · ${st ?? (q.expired ? 'expired unanswered' : `done, sent back to ${q.from}`)}`, 'aria-controls': 'sheet' })
+    const g = at(gBars, k, 'g', { class: `bar k-${q.kind} c-${hueOf(q.to)}${b.open ? ' open' : ''}${q.id === sheetId ? ' hot' : ''}${inWork(q) ? ' in' : ''}`, 'data-l': q.id, role: 'button', tabindex: 0,
+      'aria-label': `${q.label} · ${q.from} → ${q.to} · ${KIND[q.kind] ?? q.kind} · ${q.subject} · ${hm(q.at)} · ${st ?? (q.expired ? 'expired unanswered' : `done, sent back to ${q.from}`)}`,
+      'aria-controls': 'sheet', 'aria-pressed': String(inWork(q)) })
+    at(g, `${k}:t`, 'title', {}, `${q.label} · ${q.from} → ${q.to} · ${KIND[q.kind] ?? q.kind} · ${q.subject} · ${hm(q.at)}`)
     at(g, `${k}:r`, 'rect', { x: b.x0, y: top, width: b.x1 - b.x0, height: BAR, rx: 3.5 })
-    at(g, `${k}:d`, 'circle', { cx: b.x0 + 6, cy: mid, r: 2.6, class: `c-${hueOf(q.from)}` })
+    if (b.dot) at(g, `${k}:d`, 'circle', { cx: b.x0 + 6, cy: mid, r: 2.6, class: `c-${hueOf(q.from)}` })
     const tk = `${k}:l`
     if (b.text && !drop.has(`${b.id}:text`)) at(g, tk, 'text', b.place === 'left' ? { x: b.x0 - 5, y: mid + 3.5, 'text-anchor': 'end', class: 'bt on halo' }
       : { x: b.x0 + 13, y: mid + 3.5, class: `bt${b.open ? ' on' : ''}` }, b.text)
-    if (b.back && !drop.has(`${b.id}:back`)) at(g, `${k}:b`, 'text', { x: b.x1 + 4, y: mid + 3.5, class: 'bt' }, b.back)
     if (b.open && isLive && busy && !rm) { // the tip at now, while its bot is at it; none for an idle bot or in the past
       tips.add(q.id)
       let t = tipBoxes.get(q.id)
@@ -234,30 +245,58 @@ function paintLanes(m: Lanes): void {
       t.style.left = `${R - 3}px`; t.style.top = `${top}px`
     }
   })
+  svg.classList.toggle('picking', picked != null)
+  if (picked != null) {
+    const mine = bars.flatMap((b, i) => { const q = byId.get(b.id)!; return inWork(q) ? [{ ...b, step: q.step ?? 1, from: q.from, to: q.to, y: geo[i] + BAR / 2 }] : [] })
+    for (const c of chainPaths(mine)) at(gChain, `c:${c.id}`, 'path', { d: c.d, class: 'chain' })
+    if (reopen && !sheetId) { const first = mine.sort((a, b) => a.x0 - b.x0)[0]; if (first) openSheet(first.id) }
+  }
+  if (!loading) reopen = false
   for (const [k, n] of kept) if (!used.has(k)) { n.remove(); kept.delete(k) }
   for (const [id, t] of tipBoxes) if (!tips.has(id)) { t.remove(); tipBoxes.delete(id) }
   noneText.hidden = !failed && m.requests.length + m.dots.length > 0
   noneText.textContent = failed ? "Couldn't load this window" : isLive ? 'No bot-to-bot messages in the last 15 minutes' : 'No bot-to-bot messages in this window'
   setHl(hl)
-  if (sheetId) { if (bars.some((b) => b.id === sheetId)) fillSheet(); else closeSheet() }
+  if (picked != null && !loading && !m.requests.some((q) => q.work === picked)) { picked = null; reopen = false; closeSheet(); paintLanes(m); return } // the work left the window
+  if (sheetId) { if (m.requests.some((q) => q.id === sheetId)) fillSheet(); else closeSheet() }
 }
 
-// ---- the sheet: one request's whole life, under the lanes; another bar swaps it, × or Esc closes it ----
+// ---- the sheet: the picked work's steps over one request's whole life, under the lanes; another bar or a step's row
+// swaps the card, × or Esc closes it and clears the pick ----
 let sheetId: string | null = null; let sheetKey = ''
+let picked: string | null = null // the picked work's id
+let reopen = false // a page turn closed the sheet of a picked work: open it again where the work is
 const barOf = (id: string | null) => (id ? kept.get(`b:${id}`) as SVGGElement | undefined : undefined)
 function fillSheet(): void {
   const m = model()
   const q = m?.requests.find((r) => r.id === sheetId)
   if (!m || !q) { closeSheet(); return }
   const c = cardOf(q, m.window, still() ? state.team!.at : Date.now(), busyOf(state.team, q.to))
-  const key = JSON.stringify([q, c])
+  const w = picked != null ? m.works?.[picked] : undefined
+  const key = JSON.stringify([q, c, w ?? null, w ? Math.floor(m.window.to / 60_000) : 0])
   if (key === sheetKey) return // the age ticks once a minute: the sheet is built again only when what it says changed
   sheetKey = key
   const dim = (edge: string | null) => (edge ? [el('span', 'edge', ` · ${edge} this window`)] : [])
-  const x = el('button', 'x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.addEventListener('click', () => closeSheet(true))
+  const x = el('button', 'x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.dataset.f = 'x'; x.addEventListener('click', () => closeSheet(true))
   const head = el('div', 'hd'); head.append(...who(m, q.from), ' → ', ...who(m, q.to), el('span', 'kd', KIND[q.kind] ?? q.kind))
   const st = el('div', `st ${c.state}${c.pulse && !reduced() ? ' beat' : ''}`); st.append(el('i'), c.state === 'done' ? 'Done' : STATE_WORDS[c.state as 'working'](c.age!))
-  const kids: Node[] = [x, head, st, el('div', 'ti', q.subject)]
+  const kids: Node[] = [x]
+  if (w) { // the story: a row per step, the card's own bold; a row's tap swaps the card
+    const story = storyOf(w, m.rows, m.window.to)
+    const box = el('div', 'story'); box.setAttribute('aria-live', 'polite')
+    const list = el('div', 'steps'); list.setAttribute('aria-label', 'Steps')
+    for (const s of story.steps) {
+      const on = s.id === q.id; const bar = m.requests.some((r) => r.id === s.id)
+      const r = el(bar ? 'button' : 'div', `step${on ? ' on' : ''}`)
+      if (r instanceof HTMLButtonElement) { r.type = 'button'; r.dataset.f = s.id; r.addEventListener('click', () => openSheet(s.id)) }
+      if (on) r.setAttribute('aria-current', 'step')
+      r.append(el('span', 'n', circled(s.step)), el('span', 'mono', s.time), ' · ', dot(s.from), s.fromName, ' → ', dot(s.to), s.toName, s.rest)
+      list.append(r)
+    }
+    box.append(el('div', 'sh', story.head), list, ...(story.end ? [el('div', 'se', story.end)] : []))
+    kids.push(box)
+  }
+  kids.push(head, st, el('div', 'ti', q.subject))
   if (q.body) kids.push(el('div', 'bd', q.body))
   const tm = el('div', 'tm'); tm.append('Sent ', el('b', '', hm(q.at)), ...dim(c.sent.edge))
   if (c.back) tm.append(' → back ', el('b', '', hm(c.back.at)), ` · ${c.back.took}`)
@@ -269,24 +308,41 @@ function fillSheet(): void {
     kids.push(rp)
   }
   kids.push(openButton(q.sid))
-  sheet.replaceChildren(...kids)
+  keepFocus(sheet, () => sheet.replaceChildren(...kids)) // a tapped step, ×: still focused after the sheet is built again
 }
 function openSheet(id: string): void {
   if (sheetId !== id) { barOf(sheetId)?.classList.remove('hot'); sheetId = id; sheetKey = ''; barOf(id)?.classList.add('hot') }
   sheet.hidden = false
   fillSheet()
 }
-function closeSheet(refocus = false): void {
+/** `unpick`: the pick goes too (×, Esc, the same bar again); a page turn keeps it. */
+function closeSheet(refocus = false, unpick = true): void {
   const g = barOf(sheetId)
   g?.classList.remove('hot')
   sheetId = null; sheetKey = ''; sheet.hidden = true; sheet.replaceChildren()
+  if (unpick && picked != null) { picked = null; const m = model(); if (m) paintLanes(m) }
   if (refocus && g?.isConnected) g.focus()
 }
+/** A request's card with its own work picked (the open list, a bot's last hour): never another work's steps over it. */
+function showRequest(id: string): void {
+  const was = picked; picked = model()?.requests.find((r) => r.id === id)?.work ?? null
+  openSheet(id)
+  if (picked !== was) { const m = model(); if (m) paintLanes(m) }
+}
+/** A tap or Enter on a bar: picks its work and shows its card; the bar whose card shows, again: clears both. */
+function pickBar(id: string): void {
+  const q = model()?.requests.find((r) => r.id === id)
+  if (!q) return
+  if (sheetId === id && (picked == null || picked === q.work)) { closeSheet(); return }
+  const was = picked; picked = q.work ?? null
+  openSheet(id)
+  if (picked !== was) { const m = model(); if (m) paintLanes(m) }
+}
 const barAt = (n: EventTarget | null) => (n as Element | null)?.closest?.('.bar')?.getAttribute('data-l') ?? null
-gBars.addEventListener('click', (e) => { const id = barAt(e.target); if (id && !dragged) openSheet(id) })
+gBars.addEventListener('click', (e) => { const id = barAt(e.target); if (id && !dragged) pickBar(id) })
 gBars.addEventListener('keydown', (e) => {
   const id = barAt(e.target)
-  if (id && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openSheet(id) }
+  if (id && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pickBar(id) }
 })
 
 // ---- paging: ‹ ›, Now →, drag (half speed, a sixth of the width turns), sideways swipe ----
@@ -366,26 +422,35 @@ const listRows = new Map<string, HTMLButtonElement>()
 function paintList(team: Team, now: number): void {
   const open = openRequests(team)
   openHead.textContent = `Open · ${open.length}`
-  const shown = all ? open : open.slice(0, OPEN_SHOWN)
-  const rows = shown.map((q) => {
-    let r = listRows.get(q.id)
-    if (!r) {
-      r = el('button', `row k-${q.kind}`); r.type = 'button'
-      r.dataset.l = q.id
-      r.setAttribute('aria-controls', 'sheet')
-      r.addEventListener('click', () => { if (past) void go(0); openSheet(q.id) })
-      listRows.set(q.id, r)
-    }
-    const t = el('span', 't'); t.append(...who(team.lanes!, q.from), ' → ', ...who(team.lanes!, q.to))
-    r.replaceChildren(el('i', '', MARK[q.kind]), t, el('span', 'a', ago(now - q.at)), el('span', 's', q.subject))
-    r.title = `${q.from} → ${q.to} · ${q.kind}: ${q.subject}`
-    return r
-  })
-  for (const id of [...listRows.keys()]) if (!shown.some((q) => q.id === id)) listRows.delete(id)
+  const shown = new Set((all ? open : open.slice(0, OPEN_SHOWN)).map((q) => q.id))
+  const rows: El[] = []
+  for (const g of openGroups(team)) {
+    const mine = g.rows.filter((x) => shown.has(x.q.id))
+    if (!mine.length) continue
+    if (g.team != null) rows.push(teamHead(g.team))
+    rows.push(...mine.map(({ q, from, to }) => listRow(q, from, to, now)))
+  }
+  for (const id of [...listRows.keys()]) if (!shown.has(id)) listRows.delete(id)
   if (openList.children.length !== rows.length || rows.some((r, i) => openList.children[i] !== r)) openList.replaceChildren(...rows)
   showAll.hidden = all || open.length <= OPEN_SHOWN
   showAll.textContent = `Show all ${open.length}`
   nothing.hidden = open.length > 0
+}
+const teamHeads = new Map<string, El>()
+const teamHead = (t: string) => { let h = teamHeads.get(t); if (!h) { h = el('div', 'team-h', t); teamHeads.set(t, h) } return h }
+function listRow(q: Request, from: string, to: string, now: number): HTMLButtonElement {
+  let r = listRows.get(q.id)
+  if (!r) {
+    r = el('button', `row k-${q.kind}`); r.type = 'button'
+    r.dataset.l = q.id
+    r.setAttribute('aria-controls', 'sheet')
+    r.addEventListener('click', () => { if (past) void go(0); showRequest(q.id) })
+    listRows.set(q.id, r)
+  }
+  const t = el('span', 't'); t.append(dot(q.from), from, ' → ', dot(q.to), to)
+  r.replaceChildren(el('i', '', MARK[q.kind]), t, el('span', 'a', ago(now - q.at)), el('span', 's', q.subject))
+  r.title = `${q.from} → ${q.to} · ${q.kind}: ${q.subject}`
+  return r
 }
 
 function paint(): void {
@@ -450,11 +515,11 @@ function toSheet(id: string): void {
   screen = null; opener = null; back.length = 0
   main.hidden = false; detail.hidden = true
   if (past) void go(0)
-  paint(); openSheet(id); sheet.querySelector<El>('.x')?.focus()
+  paint(); showRequest(id); sheet.querySelector<El>('.x')?.focus()
 }
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return
-  if (screen) { e.preventDefault(); goBack() } else if (sheetId) { e.preventDefault(); closeSheet(sheet.contains(document.activeElement) || barAt(document.activeElement) === sheetId) }
+  if (screen) { e.preventDefault(); goBack() } else if (sheetId || picked != null) { e.preventDefault(); closeSheet(sheet.contains(document.activeElement) || barAt(document.activeElement) === sheetId) }
 })
 
 function bar(title: string | (string | Node)[]): El {

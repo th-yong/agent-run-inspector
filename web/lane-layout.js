@@ -22,18 +22,17 @@ export function fitText(s, px, cw) {
 /**
  * Each request as a bar on its receiver's row, from when it was sent to when it closed (open: to the right edge).
  * Two sub-lanes per row, filled greedily by start time; a third overlapping bar goes on lane 2 over the other.
- * The label ("Sender: subject", "? " before a question) sits inside the bar; an open bar too short for it has it at
- * its left, right-aligned; with under 4 characters of room only the sender's dot is left. A closed (not expired)
- * bar is followed by "↩ Sender" when that fits before the right edge; the next bar on its lane starts after it. A closed
- * bar's label or "↩ Sender" that another bar on its lane would still cross (a third bar, two lanes full) is dropped
- * whole (its sheet still says it), never cut.
- * @param {{ id, from, to, kind, at, end: number|null, expired?: boolean, label: string, sender?: string }[]} requests `end`:
- *   closed at; sender: how "↩" names the sender (default `from`)
+ * The label (its work's name, "? " before a question) sits inside the bar; an open bar too short for it has it at
+ * its left, right-aligned; with under 4 characters of room only the sender's dot is left. A closed bar's label that
+ * another bar on its lane would still cross (a third bar, two lanes full) is dropped whole (its card still says it),
+ * never cut. A sender's dot closer than DOT_GAP px to the one before it on its lane is not drawn (`dot` false): one
+ * dot stands for both, the card names each sender.
+ * @param {{ id, from, to, kind, at, end: number|null, label: string }[]} requests `end`: closed at
  * @param {{ x: (t: number) => number, left: number, right: number, cw: number, pad?: number, leftMax?: number }} o
- *   cw: px per label character; pad: px a bar's label needs besides its text (the dot); leftMax: widest label left of
- *   a bar
- * @returns {{ id, row, lane, x0, x1, open: boolean, place: 'in'|'left'|'dot', text: string, back: string }[]}
+ *   cw: px per label character; pad: px a bar's label needs besides its text (the dot); leftMax: widest label left of a bar
+ * @returns {{ id, row, lane, x0, x1, open: boolean, place: 'in'|'left'|'dot', text: string, dot: boolean }[]}
  */
+export const DOT_GAP = 6;
 export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 230 }) {
   const ends = new Map(); // row -> [lane 1's end, lane 2's end]
   const bars = [...requests].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)).map((q) => {
@@ -41,9 +40,7 @@ export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 23
     const x0 = Math.max(left, x(q.at)); const x1 = Math.max(x0 + 3, open ? right : Math.min(right, x(q.end)));
     const lanes = ends.get(q.to) ?? [-Infinity, -Infinity]; ends.set(q.to, lanes);
     const lane = lanes[0] <= x0 + 1 ? 0 : 1;
-    const backText = !open && !q.expired ? `↩ ${q.sender ?? q.from}` : '';
-    const showBack = Boolean(backText) && x1 + 4 + backText.length * cw <= right;
-    lanes[lane] = Math.max(lanes[lane], x1 + (showBack ? 4 + backText.length * cw : 0));
+    lanes[lane] = Math.max(lanes[lane], x1);
     let place = 'in'; let text = fitText(q.label, x1 - x0 - pad, cw);
     if (open && text !== q.label) {
       const room = Math.min(x0 - left - 8, leftMax);
@@ -51,16 +48,49 @@ export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 23
       if (outside.length > text.length) { place = 'left'; text = outside; }
     }
     if (!text) place = 'dot';
-    return { id: q.id, row: q.to, lane, x0, x1, open, place, text, back: showBack ? backText : '' };
+    return { id: q.id, row: q.to, lane, x0, x1, open, place, text, dot: true };
   });
   // ponytail: O(n²) over a window's bars (at most MAX_BARS, 40)
-  const crossed = (b, x0, x1) => bars.some((o) => o !== b && o.row === b.row && o.lane === b.lane && o.x0 < x1 && x0 < o.x1);
+  const same = (b, o) => o !== b && o.row === b.row && o.lane === b.lane;
   for (const b of bars) {
-    if (b.open) continue;
-    if (b.back && crossed(b, b.x1, b.x1 + 4 + b.back.length * cw)) b.back = '';
-    if (b.text && crossed(b, b.x0, b.x1)) { b.text = ''; b.place = 'dot'; }
+    if (!b.open && b.text && bars.some((o) => same(b, o) && o.x0 < b.x1 && b.x0 < o.x1)) { b.text = ''; b.place = 'dot'; }
+    const i = bars.indexOf(b);
+    if (bars.slice(0, i).some((o) => same(b, o) && o.dot && Math.abs(o.x0 - b.x0) < DOT_GAP)) b.dot = false;
   }
   return bars;
+}
+
+/** A step number as its circled figure (① … ⑳), "(21)" past that. */
+export const circled = (n) => (n >= 1 && n <= 20 ? String.fromCodePoint(0x245f + n) : `(${n})`);
+
+/**
+ * The picked work's connectors: each step's bars joined to the step before, an elbow from the earlier bar (where the
+ * later one starts, or its end) across, down and across to the later bar's start. A bar's parent is the earlier
+ * step's bar whose receiver sent it, else that step's first. Only the steps drawn as bars are joined.
+ * @param {{ id, step: number, from, to, x0, x1, y }[]} bars y: the bar's middle
+ * @returns {{ id, d: string }[]} id: the later bar's
+ */
+export function chainPaths(bars) {
+  const by = new Map();
+  for (const b of [...bars].sort((p, q) => p.x0 - q.x0)) { if (!by.has(b.step)) by.set(b.step, []); by.get(b.step).push(b); }
+  const steps = [...by.keys()].sort((a, b) => a - b);
+  const out = [];
+  steps.forEach((n, i) => {
+    if (!i) return;
+    const prev = by.get(steps[i - 1]);
+    for (const b of by.get(n)) {
+      const p = prev.find((q) => q.to === b.from) ?? prev[0];
+      const xs = Math.max(p.x0, Math.min(p.x1, b.x0)); const xm = (xs + b.x0) / 2;
+      out.push({ id: b.id, d: `M${xs} ${p.y}H${xm}V${b.y}H${b.x0}` });
+    }
+  });
+  return out;
+}
+
+/** How `name` reads beside `here`'s row: its row label (no team) in the same team, its full name in another. */
+export function nameBeside(rows, here, name) {
+  const a = rows.find((r) => r.name === here); const b = rows.find((r) => r.name === name);
+  return b && (!a || a.team === b.team) ? b.label : name;
 }
 
 /** The asker's rows while they wait: one per sender with open requests, the receivers merged ("waiting on Dev, QA"),
@@ -90,4 +120,11 @@ export function clearLabels(boxes, gap = 4) {
   const kept = boxes.filter((b) => b.win);
   boxes.forEach((b, i) => { if (!b.win && !kept.some((k) => hit(b, k))) { keep[i] = true; kept.push(b); } });
   return keep;
+}
+
+/** Rebuild a box without losing focus: the element focused in it before (marked `data-f`) gets it back afterwards. */
+export function keepFocus(box, rebuild) {
+  const a = box.ownerDocument?.activeElement; const f = a && box.contains(a) ? a.dataset?.f : undefined;
+  rebuild();
+  if (f !== undefined) [...box.querySelectorAll('[data-f]')].find((n) => n.dataset.f === f)?.focus();
 }

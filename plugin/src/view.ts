@@ -1,5 +1,5 @@
 // What the panel shows, as data (pure: no DOM), so `orca plugin test` reads it in Node. src/panel.ts draws it.
-import type { Lanes, Request, Team, TeamState } from './protocol'
+import type { Lanes, Request, Team, TeamState, Work } from './protocol'
 import { MIN_ARI } from './text'
 
 export const SPAN = 15 * 60_000 // the sidebar's window (ARI's Team view: an hour)
@@ -32,17 +32,48 @@ export function pageTo(base: number, d: number, now: number): number {
 }
 
 /** "Last 15 min · live", "16:00–16:15 · past"; a past window that could not be read, "16:00–16:15 · couldn't load"
- *  (a no-break space: beside Retry at 320 px it wraps before "couldn't", not inside it). */
+ *  (no-break spaces: beside Retry at 320 px "· couldn't load" goes to line 2 whole, no " ·" left dangling on line 1). */
 export const windowLabel = (w: Lanes['window'], failed = false) =>
-  (w.live ? `Last ${Math.round(SPAN / 60_000)} min · live` : `${hm(w.from)}–${hm(w.to)} · ${failed ? "couldn't\u00a0load" : 'past'}`)
+  (w.live ? `Last ${Math.round(SPAN / 60_000)} min · live` : failed ? `${hm(w.from)}–${hm(w.to)} ·\u00a0couldn't\u00a0load` : `${hm(w.from)}–${hm(w.to)} · past`)
 /** Retry is offered for a past window that could not be read (live data comes back by itself). */
 export const retryShown = (w: Lanes['window'] | null, failed: boolean) => Boolean(w && !w.live && failed)
 
-/** The name column's rows: every team gets its name above it (ARI marks only the second team on), and a row drops
- *  its team's name ("demo Lead" under DEMO reads "Lead") so it fits the 76 px column. A name that doesn't start with
- *  its team's stays as ARI labelled it. */
+/** The name column's rows: with two teams or more every team gets its name above it (ARI before 0.28 marked only the
+ *  second team on), with one none; a row drops its team's name ("demo Lead" under DEMO reads "Lead") so it fits the
+ *  76 px column. A name that doesn't start with its team's stays as ARI labelled it. */
 export const nameRows = (rows: Lanes['rows']): Lanes['rows'] => rows.map((r, i) =>
-  ({ ...r, divider: r.divider || i === 0, label: r.name.startsWith(`${r.team} `) ? r.name.slice(r.team.length + 1) : r.label }))
+  ({ ...r, divider: r.divider || (i === 0 && rows.some((x) => x.divider)), label: r.name.startsWith(`${r.team} `) ? r.name.slice(r.team.length + 1) : r.label }))
+
+/** How `name` reads beside `team`: without the team in it, whole from another team (ARI's lane-layout.js nameBeside). */
+export function nameIn(rows: Lanes['rows'], team: string | null, name: string): string {
+  const r = rows.find((x) => x.name === name)
+  return r && (team == null || r.team === team) && name.startsWith(`${r.team} `) ? name.slice(r.team.length + 1) : name
+}
+
+/** The open list under team headers when two teams or more show (`team` null: one team, no header). Each row's
+ *  receiver reads short; its sender too, unless from another team. */
+export function openGroups(team: Team): { team: string | null; rows: { q: Request; from: string; to: string }[] }[] {
+  const rows = team.lanes?.rows ?? []
+  const teams = [...new Set(rows.map((r) => r.team))]
+  const teamOf = (name: string) => rows.find((r) => r.name === name)?.team ?? null
+  const open = openRequests(team)
+  if (teams.length < 2) return [{ team: null, rows: open.map((q) => ({ q, from: nameIn(rows, null, q.from), to: nameIn(rows, null, q.to) })) }]
+  return teams.map((t) => ({ team: t, rows: open.filter((q) => teamOf(q.to) === t).map((q) => ({ q, from: nameIn(rows, t, q.from), to: nameIn(rows, t, q.to) })) }))
+    .filter((g) => g.rows.length)
+}
+
+const dur = (ms: number) => (ms < 60_000 ? '<1m' : ago(ms))
+/** A picked work's story, as the sheet tells it above the card: its name and state, one line per step, and how it
+ *  ended ("✓ Back to Lead, done 13:59"). `now`: the window's end. */
+export function storyOf(w: Work, rows: Lanes['rows'], now: number) {
+  const name = (n: string) => nameIn(rows, null, n)
+  return {
+    head: `${w.name}${w.end == null ? ' · in progress' : ` · done · ${dur(w.end - w.at)}`}`,
+    steps: w.steps.map((s) => ({ id: s.id, step: s.step, time: hm(s.at), from: s.from, to: s.to, fromName: name(s.from), toName: name(s.to),
+      rest: `: ${s.subject} · ${dur((s.end ?? now) - s.at)}` })),
+    end: w.end != null && w.steps.some((s) => !s.expired) ? `✓ Back to ${name(w.from)}, done ${hm(w.end)}` : null
+  }
+}
 
 /** Whether `name`'s agent runs now (its Work line says so): an open handoff to it is worked on, not only "to answer". */
 export const busyOf = (team: Team | null, name: string) => team?.bots.find((b) => b.name === name)?.lineKind === 'running'

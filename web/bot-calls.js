@@ -30,7 +30,7 @@ const since = (t) => `${new Date(t).toLocaleDateString('en-US', { month: 'short'
 const NAMED = ['lead', 'planner', 'dev', 'reviewer', 'qa', 'designer'];
 /** 0-5: the palette slot of a bot (stable: the same name always gets the same colour). */
 export function botHue(name = '') {
-  const i = NAMED.indexOf(name.toLowerCase());
+  const i = NAMED.indexOf(name.toLowerCase().split(/\s+/).at(-1)); // "demo Designer" is a Designer: the team's name first doesn't count
   if (i >= 0) return i;
   let h = 0;
   for (const c of name) h = (h * 31 + c.codePointAt(0)) >>> 0;
@@ -54,6 +54,9 @@ export function initialsOf(name = '') {
   const next = name.slice(1).match(/[bcdfghjklmnpqrstvwxz]/i);
   return `${(name[0] ?? '?').toUpperCase()}${next ? next[0].toLowerCase() : name[1] ?? ''}`;
 }
+
+/** A subject's "[tag] #N" key ("[ari] #149 …", "[ari] PR #149 …", "[ari] 리뷰: owner/repo#149"); undefined without one. */
+export const topic = (m) => /^((?:\[[^\]]*\]\s*)+)(?:\S+\s+)?(?:[\w.-]+\/[\w.-]+)?(#\d+)(?!\d)/.exec(m.subject ?? '')?.slice(1).join('|').replace(/\s+/g, '');
 
 /**
  * Every bot message of these sessions, paired and grouped (pure: no DOM).
@@ -97,7 +100,6 @@ export function callGraph(sessions) {
   // and only it gets answered: its answer closes the older open ones too (`superseded`). Same sender, receiver and
   // tag(s) and number only ("[ari] #149 …", "[ari] PR #149 …", "[ari] 리뷰: owner/repo#149"); an untagged subject
   // never matches. The kind is not compared: an answered question closes an older handoff on the same key too.
-  const topic = (m) => /^((?:\[[^\]]*\]\s*)+)(?:\S+\s+)?(?:[\w.-]+\/[\w.-]+)?(#\d+)(?!\d)/.exec(m.subject ?? '')?.slice(1).join('|').replace(/\s+/g, '');
   const all = mail.filter((m) => (m.type === 'handoff' || m.type === 'question') && topic(m));
   for (const n of all.filter((m) => m.answer)) { // ponytail: O(n²) over tagged requests (a day's are a few hundred)
     for (const q of all) {

@@ -134,6 +134,7 @@ export class ClaudeCodeSession {
         this.tools.onAssistant(rec, ts, line);
         this.agents.onAssistant(rec, ts, line);
         this.bg.onAssistant(rec);
+        this.mail.onAssistant(rec, ts);
         break;
       case 'user':
         if (!isLocalCommand(rec)) this.turnEnded = false;
@@ -260,6 +261,7 @@ export class ClaudeCodeSession {
       markers: this.markers.slice(),
       turns: this.turns.slice(),
       mail: this.mail.list.slice(),
+      sent: this.mail.sent.slice(), // bot sends tied to the mail they answered (see orca.js BotMail)
       spans: [session, this.#rootAgent(session), ...kids],
     };
   }

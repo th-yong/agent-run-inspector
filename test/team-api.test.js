@@ -76,3 +76,26 @@ test('Team polls fit the 32-session LRU alongside live, today and reply lookups 
     assert.equal(parses.length, firstParses, 'an unchanged second poll reuses the same sessions despite listing order');
   }
 });
+
+test('Team: a request its sender sent while handling another gets `via` (live and a past window); the commands never leave the server', async () => {
+  const now = Date.now();
+  const all = [{ id: 'lead', bot: 'demo-lead', botName: 'Lead', status: 'ok', lastWrite: now }, { id: 'planner', bot: 'demo-planner', botName: 'Planner', status: 'ok', lastWrite: now },
+    { id: 'dev', bot: 'demo-dev', botName: 'Dev', status: 'ok', lastWrite: now }];
+  const runs = {
+    lead: { mail: [] },
+    planner: { mail: [{ id: 'msg_h1', from: 'Lead', type: 'handoff', at: now - 600e3, subject: 'Spec' }],
+      sent: [{ at: now - 300e3, in: 'msg_h1', sends: [{ to: 'Dev', subject: 'Build it' }] }] }, // no id printed: matched by receiver, sender, subject, time
+    dev: { mail: [{ id: 'msg_h2', from: 'Planner', type: 'handoff', at: now - 299e3, subject: 'Build it' }] },
+  };
+  const index = { list: () => all, open: (id) => ({ summary: all.find((s) => s.id === id), spans: [], ...runs[id] }) };
+  const handler = createApiHandler({ index, redactor: createRedactor({ mode: 'off' }) });
+  const get = async (url) => { let body; await handler({ url, method: 'GET' }, { writeHead() {}, setHeader() {}, end(t) { body = JSON.parse(t); } }); return body; };
+  const live = await get('/api/live?today=1&team=1');
+  const devMail = [...live.today, ...live.bots].find((s) => s.id === 'dev').mail;
+  assert.equal(devMail[0].via, 'msg_h1');
+  assert.ok(!JSON.stringify(live).includes('"sent"') && !JSON.stringify(live).includes('"sends"'));
+  const past = await get(`/api/team?from=${now - 1800e3}&to=${now - 60e3}`);
+  const q = past.lanes.requests.find((r) => r.id === 'msg_h2');
+  assert.deepEqual([q.work, q.step, q.label], ['msg_h1', 2, 'Spec']);
+  assert.deepEqual(past.lanes.works.msg_h1.steps.map((s) => s.to), ['Planner', 'Dev']);
+});

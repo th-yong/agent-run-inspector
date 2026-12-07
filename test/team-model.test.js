@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { teamOf, botNow, laneModel, cardOf, readTeamView, saveTeamView, MAX_BARS, MAX_DOTS, REPORTS_MIN } from '../web/team-model.js';
-import { W_MS, PENDING_MS, callGraph } from '../web/bot-calls.js';
+import { W_MS, PENDING_MS, botHue, callGraph } from '../web/bot-calls.js';
 import { botLine } from '../web/bot-work.js';
 import { laneRows } from '../web/team-view.js';
 
@@ -17,18 +17,20 @@ test('team key follows display-name first word, otherwise two folder pieces', ()
   assert.equal(teamOf(bot('  demo-arena   QA  ')), 'demo-arena');
 });
 
-test('rows: every bot in role order, another team below a divider without its prefix; line 2 is the Work card\'s', () => {
+test('rows: every bot in role order, each team under its header (two teams or more) without its prefix; line 2 is the Work card\'s', () => {
   const s = ['QA', 'Dev', 'Reviewer', 'Designer', 'Planner', 'Lead'].map((n) => bot(n));
   s.push(bot('demo-arena Builder'), bot('demo-arena QA'), bot('Routine', [], { routine: true }));
   s[1].mail = [msg('h', 'Planner', 'handoff', 'Build the Team view', now - 5 * 60e3)];
   const m = laneModel(s, now);
   assert.deepEqual(m.rows.map((r) => r.label), ['Lead', 'Planner', 'Designer', 'Reviewer', 'Dev', 'QA', 'QA', 'Builder']);
-  assert.deepEqual(m.rows.map((r) => r.divider), [false, false, false, false, false, false, true, false]);
+  assert.deepEqual(m.rows.map((r) => r.divider), [true, false, false, false, false, false, true, false], 'the first team gets a header too');
+  assert.deepEqual(laneModel(s.slice(0, 6), now).rows.map((r) => r.divider), [false, false, false, false, false, false], 'one team: no header');
   const dev = m.rows.find((r) => r.name === 'Dev');
   assert.equal(dev.line.text, 'To answer: Build the Team view');
   assert.equal(dev.line.text, botLine('Dev', callGraph(s).mail, [], now), 'the same function as the Work card');
   assert.equal(m.rows.find((r) => r.name === 'QA').line.text, 'Idle');
   const { ys, height } = laneRows(m.rows);
+  assert.equal(ys[0], 26 + 22 + 30, 'the first team\'s header above it');
   assert.equal(ys[1] - ys[0], 60);
   assert.equal(ys[6] - ys[5], 60 + 22, 'a gap above another team');
   assert.ok(height > ys.at(-1) + 30);
@@ -44,11 +46,11 @@ test('line 2: an idle bot owes its open handoff ("To answer"), never "Working"; 
 
 const ids = (m) => m.requests.map((q) => [q.id, q.end]);
 
-test('an open request: a bar from its send, open to the window end, labelled "Sender: subject" ("? " for a question)', () => {
+test('an open request: a bar from its send, open to the window end, labelled with its work\'s name ("? " for a question)', () => {
   const s = [bot('Lead'), bot('Dev', [msg('h', 'Lead', 'handoff', '[ari] Build it', now - 10 * 60e3), msg('q', 'Lead', 'question', 'ETA?', now - 60e3)])];
   const m = laneModel(s, now);
   assert.deepEqual(m.requests.map((q) => [q.id, q.from, q.to, q.kind, q.end, q.label]), [
-    ['h', 'Lead', 'Dev', 'handoff', null, 'Lead: [ari] Build it'], ['q', 'Lead', 'Dev', 'question', null, '? Lead: ETA?']]);
+    ['h', 'Lead', 'Dev', 'handoff', null, 'Build it'], ['q', 'Lead', 'Dev', 'question', null, '? ETA?']]);
   assert.deepEqual(m.window, { from: now - W_MS, to: now, live: true });
   assert.deepEqual(m.dots, []);
 });
@@ -199,4 +201,16 @@ test('card fields: an answer after a past window (`later`) is the card\'s reply;
   const m = laneModel([bot('Lead'), bot('Dev', [ask])], now, { from: t0 - 60e3, to: t0 + W_MS - 60e3 });
   assert.equal(m.requests[0].end, null);
   assert.deepEqual(m.requests[0].reply, { from: 'Dev', at: t0 + W_MS + 60e3, excerpt: 'Late.' });
+});
+
+test('a team\'s prefix: "Waiting on" names a bot of the same team short; colours go by the role; story steps drop [project] and Re:', () => {
+  const s = ['demo Lead', 'demo Designer', 'demo-arena QA'].map((n) => bot(n, [], { bot: `x-${n.split(' ')[0]}` }));
+  s[1].mail = [msg('q', 'demo Lead', 'question', 'Re: [demo] #12 Which width?', now - 5 * 60e3)];
+  s[2].mail = [msg('r', 'demo Lead', 'handoff', 'Smoke test', now - 4 * 60e3)];
+  const m = laneModel(s, now);
+  assert.equal(m.rows.find((r) => r.name === 'demo Lead').line.text, 'Waiting on demo-arena QA: Smoke test', 'another team: whole');
+  s[2].mail = [];
+  assert.equal(laneModel(s, now).rows.find((r) => r.name === 'demo Lead').line.text, 'Waiting on Designer: [demo] #12 Which width?', 'its own team: short');
+  assert.equal(m.works[m.requests.find((q) => q.id === 'q').work].steps[0].subject, '#12 Which width?', '#N stays');
+  assert.deepEqual(['demo Designer', 'demo Dev', 'demo Reviewer'].map(botHue), ['Designer', 'Dev', 'Reviewer'].map(botHue));
 });

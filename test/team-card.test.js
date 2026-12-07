@@ -1,7 +1,7 @@
 // The Team view's detail card: where it goes in a narrow window, and Tab while it is pinned.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { placeCard, cardTab, openBar, focusOpens } from '../web/team-view.js';
+import { placeCard, cardTab, openBar, focusOpens, droppedTitle, storyRows, cardHome } from '../web/team-view.js';
 
 const rect = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
 
@@ -55,4 +55,22 @@ test('an open bar: "working 14m" and a pulsing tip only when the bot it went to 
   assert.deepEqual(openBar({ to: 'QA' }, rows, true, '14m'), { state: 'to answer · 14m', tip: false });
   assert.deepEqual(openBar({ to: 'Gone' }, rows, true, '14m'), { state: 'to answer · 14m', tip: false });
   assert.deepEqual(openBar({ to: 'Dev' }, rows, false, 'open at 15:20'), { state: 'open at 15:20', tip: false }, 'a past hour');
+});
+
+test('a bar whose label was dropped has it as its title (and stays a button); a labelled bar has none', () => {
+  const q = { id: 'a', label: 'Sidebar spec' };
+  assert.equal(droppedTitle({ id: 'a', text: '' }, q, new Set()), 'Sidebar spec', 'no room: dropped by barLayout');
+  assert.equal(droppedTitle({ id: 'a', text: 'Sidebar spec' }, q, new Set(['a:text'])), 'Sidebar spec', 'lost to another label');
+  assert.equal(droppedTitle({ id: 'a', text: 'Sidebar spec' }, q, new Set()), null);
+});
+
+test('a click or Enter docks the card in the story (hover and focus float it); a step\'s row swaps the card and goes bold', () => {
+  assert.equal(cardHome(true, true), 'story', 'picked by click or Enter');
+  assert.equal(cardHome(false, true), 'float', 'hover or focus, even with a work picked');
+  assert.equal(cardHome(true, false), 'float');
+  const w = { steps: [{ id: 'a', step: 1 }, { id: 'b', step: 2 }, { id: 'c', step: 2 }] };
+  const reqs = [{ id: 'a' }, { id: 'b' }]; // c's bar is outside the window: a line, not a button
+  const rows = (card) => storyRows(w, reqs, card).map((r) => [r.id, r.bar, r.on]);
+  assert.deepEqual(rows('a'), [['a', true, true], ['b', true, false], ['c', false, false]]);
+  assert.deepEqual(rows('b'), [['a', true, false], ['b', true, true], ['c', false, false]], 'b clicked: its card, its row bold');
 });
