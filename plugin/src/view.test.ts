@@ -49,7 +49,7 @@ test('sheet: Working only while the bot is at it, else "To answer"; Waiting for 
   assert.equal(cardOf(q('msg_r2'), w, NOW, false).state, 'waiting')
   const done = cardOf(q('msg_r4'), w, NOW, false)
   assert.deepEqual([done.state, done.back?.took, done.back?.excerpt, done.sent.edge], ['done', '9m', 'Spec ready: 15-minute window, bars with words.', null])
-  const past = { from: NOW - 30 * M, to: NOW - 15 * M, live: false }
+  const past = { from: NOW - 20 * M, to: NOW - 10 * M, live: false }
   const p = cardOf(q('msg_r4'), past, NOW, true)
   assert.deepEqual([p.sent.edge, p.back?.edge, p.pulse], [null, 'after', false], 'answered after that window; nothing pulses in the past')
   assert.equal(cardOf(q('msg_r1'), past, NOW, true).pulse, false)
