@@ -5,7 +5,7 @@
 // Earlier time: drag the lanes right, swipe or scroll sideways, or ‹ ›. Only the window landed on is fetched and
 // drawn; the one left is dropped. A past window is still: no timer, no pulse.
 // A bar's detail card: pointing at a bar (150 ms) or focusing it opens one card with the request's whole life, from
-// what the window brought (no request of its own); Enter pins it, Esc closes it. Only one at a time.
+// what the window brought (no request of its own); Enter pins it (Tab then goes into it), Esc closes it. Only one at a time.
 // Motion: live, the time area is drawn again once a second, moving only what moved; an open bar's tip pulses a few
 // times. Nothing runs on a hidden tab, under the Work view or in the past; reduced motion repaints every 5 s, still.
 import { S } from './strings.js';
@@ -32,6 +32,29 @@ export const laneRows = (rows) => rowsOf(rows, { row: ROW, head: HEAD, divider: 
 export function pageTo(base, d, now) {
   const to = base - d * W_MS;
   return d === 0 || to > now - W_MS ? Infinity : to;
+}
+
+/**
+ * Where the detail card goes, relative to the view (`root`): as wide as CARD_W or the view less 8 px a side, at its
+ * bar's left kept inside the view; above the bar when that is inside the lanes or below would run past the window's
+ * bottom (`vh`), else below. `bar`, `root`, `lanes`: client rects; `h`: the card's height at that width.
+ */
+export function placeCard({ bar, root, lanes, h, vh }) {
+  const w = Math.max(0, Math.min(CARD_W, root.width - 2 * CARD_GAP));
+  const left = Math.min(Math.max(bar.left, root.left + CARD_GAP), root.right - CARD_GAP - w) - root.left;
+  const up = bar.top - CARD_GAP - h; const down = bar.bottom + CARD_GAP;
+  return { w, left, top: (up >= lanes.top || (down + h > vh && up >= 0) ? up : down) - root.top };
+}
+
+/**
+ * Tab while a card is pinned (Enter): from its bar into the card's button, from the button (Shift+Tab) back to the
+ * bar, or on (Tab) to the next bar. `at`: 'bar' (the pinned one) or 'button'. Returns where focus goes, or null:
+ * the browser's own order.
+ */
+export function cardTab({ at, shift, pinned, hasButton, hasNext }) {
+  if (!pinned) return null;
+  if (at === 'bar') return !shift && hasButton ? 'button' : null;
+  return shift ? 'bar' : hasNext ? 'next' : null;
 }
 
 /**
@@ -254,17 +277,16 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
         kids.push(rp);
       }
       const foot = el('div', 'tl-c-foot');
-      if (q.sid) { const go = el('button', 'tl-c-open', C.open); go.type = 'button'; go.addEventListener('click', () => { closeCard(); onOpen(q.sid); }); foot.append(go); }
+      if (q.sid) { const go = el('button', 'tl-c-open', C.open); go.type = 'button'; go.addEventListener('click', () => { closeCard(); onOpen(q.sid); }); foot.append(go); } // the opened run takes focus (app.js)
       foot.append(el('span', 'tl-c-esc', C.esc));
       card.replaceChildren(...kids, foot);
     }
     card.hidden = false;
-    // above its bar (below when there is no room), kept inside the lanes area; CSSOM only (the CSP)
+    // see placeCard; CSSOM only (the CSP)
     const r = g.querySelector('rect').getBoundingClientRect(); const box = root.getBoundingClientRect(); const lanes = time.getBoundingClientRect();
-    const w = Math.min(CARD_W, lanes.width); card.style.width = `${w}px`;
-    const x = Math.min(Math.max(r.left, lanes.left), lanes.right - w) - box.left;
-    const up = r.top - CARD_GAP - card.offsetHeight;
-    card.style.left = `${x}px`; card.style.top = `${(up >= lanes.top ? up : r.bottom + CARD_GAP) - box.top}px`;
+    const w = placeCard({ bar: r, root: box, lanes, h: 0, vh: 0 }).w; card.style.width = `${w}px`;
+    const p = placeCard({ bar: r, root: box, lanes, h: card.offsetHeight, vh: window.innerHeight });
+    card.style.left = `${p.left}px`; card.style.top = `${p.top}px`;
   }
   function openCard(id, pin = false) {
     clearTimeout(openT); clearTimeout(closeT);
@@ -294,6 +316,14 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
   gBars.addEventListener('keydown', (e) => {
     const id = barAt(e.target);
     if (id && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openCard(id, true); }
+    const go = card.querySelector('.tl-c-open');
+    if (e.key === 'Tab' && id === cardId && cardTab({ at: 'bar', shift: e.shiftKey, pinned, hasButton: !!go }) === 'button') { e.preventDefault(); go.focus(); }
+  });
+  card.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || !e.target.closest?.('.tl-c-open')) return;
+    const bars = [...gBars.querySelectorAll('.tl-bar')]; const b = barOf(cardId); const next = bars[bars.indexOf(b) + 1];
+    const to = cardTab({ at: 'button', shift: e.shiftKey, pinned, hasNext: !!next });
+    if (to) { e.preventDefault(); (to === 'bar' ? b : next).focus(); }
   });
   root.addEventListener('keydown', (e) => { // Esc: the card closes, focus stays on its bar (or goes back to it from the card)
     if (e.key !== 'Escape' || !cardId) return;
