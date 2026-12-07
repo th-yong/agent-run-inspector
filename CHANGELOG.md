@@ -6,6 +6,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-03
+
+### Changed
+
+- Home's Team view is now a swimlane timeline instead of the hexagon. One row per bot (another team below a divider), the last hour left to right with now at the right edge. A request (handoff or question) is a vertical arrow from sender to receiver at the time it was sent, styled by kind. Every other message is a short tick on the sender's row; ticks from one bot to another within 2 minutes merge into one "×N", and pointing at a tick lists its subjects (up to 5). A bot that received 10 or more reports in the hour says "↙ N reports · last 1h". At most 40 arrows (then the oldest answered requests become ticks) and 120 ticks (then 5-minute groups). A request still open keeps a work bar on the receiver's row (handoff) and a dashed rail on the sender's row running to now, and is written out at the right: "▸ Doing for Dev: …", "▸ Asked by Lead: …", "Waiting on Reviewer: …" with its age, two per row then "+N more". Pointing at or focusing a line lights up that request alone. When the answer comes, the bar stops there with a ✓, the rail goes, the request turns quiet (a faint arrow, a thin bar; pointing at it brings it back), and "✓ Sent back to …" shows for a moment. Line 2 of each row is the Work card's line (one function). Clicking a bot opens its Work card or its timeline. The node and edge detail panel is gone.
+- The timeline repaints once a second (it moves about 0.3 px a second) and stops on a hidden tab or under the Work view. A new arrow draws in with a ring at the receiver; an open handoff's bar tip pulses and a highlight runs into it for about 10 seconds, then rests. With reduced motion it repaints every 5 s with no motion.
+- A status from the receiver back to the sender whose subject is exactly "Re: <the request's subject>" now answers that request, as a reply does. A similar subject never does. This also clears "Waiting on" and "Working" lines on the Work view and in the Orca plugin.
+
+### Fixed
+
+- A bot's older card under "Earlier today" says when that run ended again; the bot's current line is on its newest card only.
+- A Work card's item titles end in "…" when cut, with the full title on hover.
+- When Orca's work-item board can't be read, the last items stay for up to a minute even if a new worker appeared or the minute turned in the meantime (v0.22.1 kept them only while nothing changed).
+
 ## [0.23.3] - 2026-12-03
 
 ### Fixed
@@ -581,7 +595,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.23.3...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.24.0...HEAD
+[0.24.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.23.3...v0.24.0
 [0.23.3]: https://github.com/th-yong/agent-run-inspector/compare/v0.23.2...v0.23.3
 [0.23.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.23.1...v0.23.2
 [0.23.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.23.0...v0.23.1

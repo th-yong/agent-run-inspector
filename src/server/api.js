@@ -134,9 +134,20 @@ export async function itemsForHome(runs, env, now = Date.now()) {
  */
 export function withAnswers(shown, more) {
   const replies = new Map();
-  for (const mail of more) for (const r of mail ?? []) if (r.type === 'reply' && r.requestId && !replies.has(r.requestId)) replies.set(r.requestId, { from: r.from, at: r.at });
-  if (!replies.size) return shown;
-  return shown.map((s) => (s.mail ? { ...s, mail: s.mail.map((m) => { const a = m.type !== 'reply' && m.id && replies.get(m.id); return a && !m.answer ? { ...m, answer: a } : m; }) } : s));
+  const backs = []; // a status "Re: <a request's subject>" from its receiver to its sender answers it too (it has no requestId)
+  for (const mail of more) for (const r of mail ?? []) {
+    if (r.type === 'reply' && r.requestId && !replies.has(r.requestId)) replies.set(r.requestId, { from: r.from, at: r.at });
+    if (r.type === 'status' && r.to && r.subject?.startsWith('Re: ')) backs.push(r);
+  }
+  if (!replies.size && !backs.length) return shown;
+  const answer = (s, m) => {
+    if (m.answer || m.type === 'reply' || m.type === 'status') return null;
+    const a = m.id && replies.get(m.id);
+    if (a) return a;
+    const i = backs.findIndex((b) => b.from === (s.botName ?? s.bot) && b.to === m.from && b.at > m.at && b.subject === `Re: ${m.subject}`);
+    return i < 0 ? null : (({ from, at }) => ({ from, at }))(backs.splice(i, 1)[0]); // one status answers one request
+  };
+  return shown.map((s) => (s.mail ? { ...s, mail: s.mail.map((m) => { const a = answer(s, m); return a ? { ...m, answer: a } : m; }) } : s));
 }
 
 /** The bots that sent requests on Home no reply on Home answers, each with its oldest such request's time. */
@@ -224,7 +235,7 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
       if (!(newest.get(x.botName)?.lastWrite >= x.lastWrite)) newest.set(x.botName, x);
     }
     const replySessions = new Map([...newest.values()].map(x => [x.id, openSession(x.id)]));
-    const more = [...replySessions.values()].map(o => o?.mail);
+    const more = [...replySessions.values()].map(o => o?.mail?.map((m) => ({ ...m, to: o.summary.botName ?? o.summary.bot }))); // `to`: whose session
     const body = withWaitingBots(withAnswers(liveHome, more), withAnswers(todayHome, more));
     if (withTeam) {
       // Team needs the whole roster for stable positions and idle peers, not just Work's eight lanes.

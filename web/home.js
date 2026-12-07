@@ -4,12 +4,11 @@
 import { S } from './strings.js';
 import { fmtDuration, fmtTokens, fmtUsd } from './format.js';
 import { providerTile, iconNode, callIcon, toolLabel } from './card.js';
-import { nowOf } from './mini.js';
-import { botState, cardItems, itemText, moreText } from './bot-work.js';
+import { cardItems, itemText, moreText } from './bot-work.js';
 import { eventRow, when } from './activity.js';
 import { createBotCalls, botDot, botColor, ago, callGraph } from './bot-calls.js';
 import { createTeamView } from './team-view.js';
-import { readTeamView, saveTeamView } from './team-model.js';
+import { readTeamView, saveTeamView, botNow } from './team-model.js';
 
 const LIVE_MS = 3000;
 const SYS_MS = 2000;
@@ -403,6 +402,12 @@ function createStream() {
 
 /** A bot's name from its bot.json, else its folder. */
 const botLabel = (s) => s.botName ?? s.bot;
+/** Bot name -> the id of its newest run among these (by last write; a scheduled run or another computer's is not it). */
+export function newestRuns(sessions) {
+  const best = new Map();
+  for (const s of sessions) if (s.bot && !s.routine && !s.host && !((best.get(botLabel(s))?.lastWrite ?? -1) >= (s.lastWrite ?? 0))) best.set(botLabel(s), s);
+  return new Map([...best].map(([k, s]) => [k, s.id]));
+}
 
 function rootTitle(s) {
   return s.bot ? `${S.list.bot} · ${s.title && !s.routine ? s.title : botLabel(s)}` : s.title || s.project || S.list.untitled;
@@ -640,6 +645,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
   const lanes = new Map(); // session id -> { el, svg, rootBtn, cols, chips: Map, lane }
   const opened = new Set(); // lanes whose folded items were unfolded
   let mail = []; // every bot message on the page, paired: the bot cards' lines
+  let newestRun = new Map(); // bot name -> its newest run on the page: the card that says what the bot does now
   const lastCalls = new Map(); // agent id -> calls seen
   let sparks = 0;
   let prevT = 0;
@@ -693,6 +699,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
     c.el.classList.toggle('planned', it.status === 'planned');
     c.el.classList.toggle('closed', it.status === 'done' || it.status === 'canceled');
     c.nm.textContent = `${it.number != null ? `#${it.number} ` : ''}${it.title}`;
+    c.nm.title = c.nm.textContent; // cut short in the item column
     const text = itemText(it, Date.now());
     const st = S.activity.status[it.status] ?? it.status;
     if (it.status === 'needs_you' && text.startsWith(st)) c.now.replaceChildren(el('span', 'h-ask', st), text.slice(st.length)); // the status word in the question colour
@@ -736,6 +743,7 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
   function paintLive(sessions, today = []) {
     const now = Date.now();
     mail = callGraph([...sessions, ...today]).mail;
+    newestRun = newestRuns([...sessions, ...today]);
     const order = sessions.map((s) => paintLane(s, now, false));
     const past = today.map((s) => paintLane(s, now, true));
     let agents = 0;
@@ -765,10 +773,10 @@ export function createHome({ onOpen, fetchLive, fetchSystem, getHosts = () => []
     }
     l.nm.replaceChildren(...(s.bot ? [el('span', 'badge bot', S.list.bot), botDot(botLabel(s)), el('span', 'h-nm-t', s.routine ? s.title ?? botLabel(s) : botLabel(s))] : [document.createTextNode(rootTitle(s))]));
     l.el.classList.toggle('past', past);
-    const n = past || s.waiting ? null : nowOf(s.agents ?? []); // its turn ended: an agent still marked running is stale
-    const between = !n && s.bot ? botState(botLabel(s), mail, s.items, now) : null; // what a bot does between turns: its messages, else its items
-    l.now.textContent = n ? `${n.agent.depth > 0 ? `${n.agent.name} · ` : ''}${n.tool ?? S.home.thinking}${n.since ? ` · ${fmtDuration(now - n.since)}` : ''}`
-      : between ? between.text
+    let line = botNow(s, mail, now, past); // its agent at work; a bot between turns: its messages, else its items
+    if (line && line.kind !== 'running' && newestRun.get(botLabel(s)) !== s.id) line = null; // a bot's older card keeps its own end
+    const between = line?.kind === 'running' ? null : line;
+    l.now.textContent = line ? line.text
       : past ? S.home.endedAt(S.home.ended[s.status] ?? S.home.ended.ok, clockOf(s.end ?? s.lastWrite))
       : s.background ? S.status.background : S.home.idle;
     l.now.title = l.now.textContent; // cut short in one line
