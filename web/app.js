@@ -1,6 +1,6 @@
 import { S } from './strings.js';
 import { parseState, toSearch } from './state.js';
-import { onAuthLost, fetchSession, fetchRoots, watchList, watchSession, mergeSpan, trimSpans, upsertSession, ApiError, fetchMeta, fetchLive, fetchSystem } from './api.js';
+import { onAuthLost, fetchSession, fetchRoots, watchList, watchSession, mergeSpan, trimSpans, upsertSession, ApiError, fetchMeta, fetchLive, fetchSystem, fetchTeamWindow } from './api.js';
 import { liveState, createFlushGate, startVisiblePolling } from './live-follow.js';
 import { mount, emptyBlock } from './session-list.js';
 import { createRunHeader } from './run-header.js';
@@ -145,7 +145,7 @@ function renderMain() {
       return void main.replaceChildren(emptyBlock(roots));
     }
     // nothing chosen: Home (this machine and everything running)
-    home ??= createHome({ onOpen: openFromHome, fetchLive, fetchSystem, getHosts, onHosts });
+    home ??= createHome({ onOpen: openFromHome, fetchLive, fetchSystem, fetchTeamWindow, getHosts, onHosts });
     if (main.firstChild !== home.el) main.replaceChildren(home.el);
     return void home.start();
   }

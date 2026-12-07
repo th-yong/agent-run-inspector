@@ -26,6 +26,8 @@ async function getJson(path) {
 export const fetchSessions = async () => (await getJson('/api/sessions')).sessions;
 export const fetchRoots = async () => (await getJson('/api/roots')).roots;
 export const fetchMeta = () => getJson('/api/meta');
+/** The Team view's past window: GET /api/team?from=&to= ({ lanes, first }). */
+export const fetchTeamWindow = ({ from, to }) => getJson(`/api/team?from=${Math.round(from)}&to=${Math.round(to)}`);
 export const fetchLive = (team = false) => getJson(`/api/live?today=1${team ? '&team=1' : ''}`); // Team additionally requests the bot roster.
 export const fetchSystem = (since = 0) => getJson(`/api/system?since=${since}`);
 export const fetchSession = (id) => getJson(`/api/sessions/${encodeURIComponent(id)}`);

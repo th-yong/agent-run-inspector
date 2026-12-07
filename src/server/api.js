@@ -10,7 +10,9 @@ import { addHost, candidates as hostCandidates, dismiss as dismissHost } from '.
 import { orcaTargets, parseDest, sshAliases } from '../hosts/target.js';
 import { homeItems, itemsForDispatches } from '../orca-items.js';
 import { MAX_OPEN } from '../index/index.js';
-import { teamSummary } from './team.js';
+import { teamLanes, teamSummary } from './team.js';
+import { PENDING_MS } from '../../web/bot-calls.js';
+import { MSG } from '../strings.js';
 
 const MAX_GROUPS_BODY = 256 * 1024;
 const MAX_HOSTS_BODY = 1024;
@@ -66,6 +68,8 @@ const TEAM_OPEN_MAX = 8;
 const TEAM_MAX_AGE_MS = 30e3; // GET /api/team: at most this old
 const TEAM_MIN_AGE_MS = 15e3; // ...and not computed again sooner, however often a log file changes (each is a Home-sized read)
 const OPEN_HEADROOM = 2; // leave room for session detail requests between Home polls
+const WINDOW_OPEN_MAX = 24; // runs a past Team window opens at most, the newest written in or after it first (room: below)
+const WINDOW_MAX_MS = 6 * 60 * 60e3; // the longest window /api/team?from=&to= answers
 
 /** A session's newest calls for Home's event stream: what each was, who made it, when. */
 export function recentCalls(spans, max = 12) {
@@ -278,6 +282,34 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
     }
     return teamCache.body;
   }
+  /**
+   * GET /api/team?from=&to= (the Team view's earlier hours, the plugin's): that window's swimlanes, read from only the
+   * bot runs written since its start that began before its end (by the listing's times: older files are never
+   * opened), their mail cut to what the window can show. Not cached: a person turning a page asks for it once.
+   */
+  function teamWindow(from, to) {
+    const list = index.list();
+    const all = list.filter((x) => x.bot && !x.routine);
+    // ...and only what the session cache has room for beside Home's live set (running, earlier today, Team's), so
+    // turning pages never pushes out the sessions the next Home or /api/team poll reads. Runs in that set are free.
+    const running = list.filter((x) => x.status === 'running').length;
+    let room = Math.max(0, Math.min(WINDOW_OPEN_MAX, MAX_OPEN - OPEN_HEADROOM - running - TODAY_MAX - TEAM_OPEN_MAX));
+    // ponytail: a run last written before `from` is not opened, so a request still open in the window whose
+    // receiver's run had already stopped has no bar there (its bot keeps its row); opening every run of the 24 h
+    // before `from` to find those would cost far more than the window
+    const open = all.filter((x) => x.lastWrite >= from && (x.start ?? 0) <= to)
+      .sort((a, b) => b.lastWrite - a.lastWrite || a.id.localeCompare(b.id))
+      .filter((x) => x.status === 'running' || (room > 0 && room--))
+      .map((x) => { const o = openSession(x.id); return o && { ...o.summary, mail: (o.mail ?? []).filter((m) => m.at >= from - PENDING_MS && m.at <= to) }; })
+      .filter(Boolean);
+    const ids = new Set(open.map((s) => s.id));
+    const roster = [...open, ...all.filter((x) => !ids.has(x.id))]; // every bot keeps its row
+    const body = redactor.apply('live', { sessions: roster });
+    const lanes = teamLanes(body.sessions, Date.now(), { from, to });
+    if (redactor.mode() === 'strict') for (const r of lanes.rows) if (r.line && r.line.kind !== 'running' && r.line.kind !== 'idle') r.line = { ...r.line, text: MSG.hidden };
+    const starts = all.map((x) => x.start || x.lastWrite).filter((t) => Number.isFinite(t) && t > 0);
+    return { version: meta.version, at: Date.now(), lanes, first: starts.length ? Math.min(...starts) : null };
+  }
   const onBatch = (events) => { teamDirty = true; return live.onBatch(events); };
 
   async function handler(req, res) {
@@ -321,7 +353,14 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
     }
     if (pathname === '/api/system' && req.method === 'GET') return send(res, 200, 'system', await system(Number(url.searchParams.get('since')) || 0)); // Home: this machine's load
     if (pathname === '/api/live' && req.method === 'GET') return send(res, 200, 'live', await liveBody({ withToday: url.searchParams.get('today') === '1', withTeam: url.searchParams.get('team') === '1' }));
-    if (pathname === '/api/team' && req.method === 'GET') return send(res, 200, 'team', await teamBody());
+    if (pathname === '/api/team' && req.method === 'GET') {
+      if (!url.searchParams.has('from') && !url.searchParams.has('to')) return send(res, 200, 'team', await teamBody());
+      const now = Date.now();
+      const num = (k, d) => (url.searchParams.has(k) ? Number(url.searchParams.get(k)) : d);
+      const to = num('to', now); const from = num('from', to - 60 * 60e3);
+      if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || to - from < 60e3 || to - from > WINDOW_MAX_MS || to > now + 60e3 || from < 0) return fail(res, 400, 'bad_request');
+      return send(res, 200, 'raw', teamWindow(from, to));
+    }
     if (pathname !== '/api/roots' && pathname !== '/api/sessions' && !pathname.startsWith('/api/sessions/')) return false;
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.setHeader('Allow', 'GET, HEAD');

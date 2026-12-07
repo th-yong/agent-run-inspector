@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { teamSummary, TEAM_MAIL_MAX } from '../src/server/team.js';
 import { createApiHandler } from '../src/server/api.js';
+import { MAX_OPEN } from '../src/index/index.js';
 import { createRedactor } from '../src/model/redact.js';
 import { startServer } from '../src/server/http.js';
 import { botState } from '../web/bot-work.js';
@@ -133,5 +134,72 @@ test('Bearer cannot change anything: PUT and POST routes still need a browser Or
     await handler({ url, method, headers: { authorization: 'Bearer x' } }, res);
     assert.equal(status, 403, `${method} ${url}`);
   }
+  handler.live.close();
+});
+
+// ---- the Team view's windows: GET /api/team carries the live hour's lanes; ?from=&to= reads one earlier window ----
+test('/api/team has the live hour\'s lanes: rows name their run, no line (the plugin reads bots), bars as requests', async () => {
+  const handler = createApiHandler({ index: fakeIndex() });
+  const t = await get(handler, '/api/team');
+  assert.deepEqual(t.lanes.rows.map((r) => [r.name, r.sid, 'line' in r]), [['demo-team Lead', 's-lead', false], ['demo-team Reviewer', 's-rev', false], ['demo-team Dev', 's-dev', false], ['other-team Designer', 's-x', false]]);
+  assert.deepEqual(t.lanes.requests.map((q) => [q.from, q.to, q.kind, q.end]).sort(), [['demo-team Dev', 'demo-team Reviewer', 'question', null], ['demo-team Lead', 'demo-team Dev', 'handoff', null]]);
+  assert.equal(t.lanes.window.live, true);
+  handler.live.close();
+});
+
+function windowIndex() {
+  const H0 = Date.now() - 5 * H; // the window: 5 h to 4 h ago
+  const opened = [];
+  const all = [
+    bot('w-dev', 'Dev', { lastWrite: Date.now(), start: H0 - 3 * H, mail: [m('handoff', 'demo-team Lead', 'demo-team Dev', 'build it', H0 + 10 * M), m('handoff', 'demo-team Lead', 'demo-team Dev', 'later one', Date.now() - M)] }),
+    bot('w-lead', 'Lead', { lastWrite: Date.now(), start: H0 - 3 * H, mail: [m('reply', 'demo-team Dev', 'demo-team Lead', 'Re: build it', H0 + 2 * H, { requestId: `handoff-demo-team Lead-${H0 + 10 * M}` })] }),
+    bot('w-old', 'Reviewer', { lastWrite: H0 - 2 * H, start: H0 - 9 * H, mail: [] }), // done before the window: never opened
+  ];
+  return {
+    opened, H0,
+    list() { return all; },
+    open(id) { opened.push(id); const s = all.find((x) => x.id === id); return { summary: s, spans: [], mail: s.mail }; },
+  };
+}
+
+test('/api/team?from=&to=: that window only, as it stood at its end; runs done before it are never opened', async () => {
+  const index = windowIndex();
+  const handler = createApiHandler({ index });
+  const from = index.H0; const to = from + H;
+  const t = await get(handler, `/api/team?from=${from}&to=${to}`);
+  assert.deepEqual(t.lanes.window, { from, to, live: false });
+  assert.deepEqual(t.lanes.requests.map((q) => [q.subject, q.end]), [['build it', null]], 'answered after the window: open in it; the later one is not in it');
+  assert.deepEqual(t.lanes.rows.map((r) => r.name), ['demo-team Lead', 'demo-team Reviewer', 'demo-team Dev'], 'every bot keeps its row');
+  assert.ok(!index.opened.includes('w-old'), 'a run last written before the window is not read');
+  assert.equal(t.first, from - 9 * H);
+  handler.live.close();
+});
+
+test('/api/team?from=&to= opens only what the session cache has room for beside Home\'s live set', async () => {
+  const index = windowIndex();
+  for (let i = 0; i < 30; i++) index.list().push(bot(`w-${i}`, `Bot${i}`, { lastWrite: index.H0 + 2 * H, start: index.H0, mail: [] }));
+  const handler = createApiHandler({ index });
+  await get(handler, `/api/team?from=${index.H0}&to=${index.H0 + H}`);
+  assert.equal(index.opened.length, MAX_OPEN - 2 - 8 - 8, 'MAX_OPEN less headroom, earlier today and Team (none running here)');
+  handler.live.close();
+});
+
+test('/api/team?from=&to= refuses a bad window: not numbers, backwards, too long, in the future', async () => {
+  const handler = createApiHandler({ index: windowIndex() });
+  const n = Date.now();
+  for (const q of ['from=x&to=1', `from=${n}&to=${n - H}`, `from=${n - 7 * H}&to=${n}`, `from=${n}&to=${n + H}`, `from=-5&to=${n}`]) {
+    let status;
+    const res = { statusCode: 0, setHeader() {}, end() { status = res.statusCode; } };
+    await handler({ url: `/api/team?${q}`, method: 'GET', headers: {} }, res);
+    assert.equal(status, 400, q);
+  }
+  handler.live.close();
+});
+
+test('/api/team?from=&to= in strict mode hides subjects and the lines that quote them', async () => {
+  const index = windowIndex();
+  const handler = createApiHandler({ index, redactor: createRedactor({ mode: 'strict' }) });
+  const t = await get(handler, `/api/team?from=${index.H0}&to=${index.H0 + H}`);
+  assert.ok(!JSON.stringify(t).includes('build it'));
   handler.live.close();
 });
