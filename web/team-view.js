@@ -322,6 +322,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
       const tip = droppedTitle(b, q, drop);
       if (tip) at(g, `${k}:t`, 'title', {}, `${tip} · ${clock(q.at)}`);
       else {
+        if (b.place === 'left') { const lw = textW(b.text, CW); at(gLeft, `${k}:Lb`, 'rect', { x: b.x0 - 7 - lw, y: top, width: lw + 4, height: BAR, class: 'tl-left-back' }); } // a connector passes behind
         const t = b.place === 'left' ? at(gLeft, `${k}:L`, 'text', { x: b.x0 - 5, y: top + mid + 4, 'text-anchor': 'end', class: `tl-bt on halo${inWork(q) ? ' in' : ''}`, 'data-l': q.id })
           : at(g, `${k}:l`, 'text', { x: 14, y: mid + 4, class: `tl-bt${b.open ? ' on' : ''}` });
         if (t.firstChild?.nodeValue !== b.text || t.childNodes.length !== (b.tail ? 2 : 1)) { // the label, then " · 3m" faint

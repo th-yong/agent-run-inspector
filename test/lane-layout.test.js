@@ -41,11 +41,13 @@ test('R1: a closed box is as wide as its words (" · 3m" while it fits, 170 px a
   assert.deepEqual([atNow.lane, atNow.x0, atNow.x1, atNow.text], [1, 510, 600, 'Lead: task n'], 'a box at now whose lane is too full moves to the lane that frees first, at its full width');
   const both = lay([q('a', 'QA', 12, 11), q('b', 'QA', 11.5, 11), q('c', 'QA', 2.5, 2), q('d', 'QA', 2.4, 2), q('n', 'QA', 0.1, 0.05)]); // both lanes run to now
   const newest = both.at(-1); const older = both.find((b) => b.lane === newest.lane && b !== newest && b.x1 > 500);
-  assert.deepEqual([newest.x0, newest.x1, newest.text, older.x1 <= newest.x0 - 3], [510, 600, 'Lead: task n', true], 'both lanes full at now: the newest box is whole, the older one under it is cut');
+  assert.deepEqual([newest.x0, newest.x1, newest.text, older.x1 <= newest.x0 - 3, older.text], [552, 600, 'Lead…', true, 'Lead…'], 'both lanes full at now, three boxes in the last minute: each keeps a few characters, cut with …');
   // a "+N" at 493–523 on lane 1, then both lanes full to now: the box at now goes back to 526, not over the "+N"
   const crowded = barLayout([q('a', 'QA', 20, 19), q('b', 'QA', 20, 19), q('c', 'QA', 20, 19), q('d', 'QA', 20, 19), q('e', 'QA', 4, 3.9), q('f', 'QA', 3.9, 3.8), q('n', 'QA', 0.5, 0.4)], { ...o, drift: 5 });
   const plus = crowded.more[0]; const at = crowded.bars.at(-1);
   assert.ok(plus && (at.lane !== plus.lane || at.x0 >= plus.x1), 'a box at now never goes back over a "+N"');
+  const [kept, tight] = lay([q('k', 'Dev', 12, 11), q('t', 'Dev', 2.5, null)]); // a box at 480–570, an open bar at 575: its words left of it leave the box a few characters
+  assert.deepEqual([kept.text, kept.x1 <= tight.x0 - 5 - 6 * tight.text.length - 3, tight.place, tight.text], ['Lead…', true, 'left', 'Lead:…'], 'both cut with …, the box never under the open words');
   const [box, open] = lay([q('p', 'Dev', 20, 19), q('o', 'Dev', 6, null)]); // the box ends at 490, the open bar starts at 540
   assert.deepEqual([open.place, open.text, box.x1, box.text], ['left', 'Lead: task o', 460, 'Lead: …'], 'open work wins: its words go left of it over the box, which ends before them, cut');
   const [, , crowd] = lay([q('a', 'QA', 30, 29), q('b', 'QA', 30, 29), q('c', 'QA', 30, 29), q('n', 'QA', 0.2, null)]); // 2 s before now, 2 px wide
