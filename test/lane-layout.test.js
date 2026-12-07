@@ -70,3 +70,12 @@ test('labels never cross: open work and "waiting on" always win, closed labels k
     }
   }
 });
+
+test('page turns: a later page that would still overlap the last hour is live, even after a minute on a past one', async () => {
+  const { pageTo } = await import('../web/team-view.js');
+  const H = 60 * M; const T = END;
+  assert.equal(pageTo(T, 1, T), T - H, '‹ from live: the hour before');
+  assert.equal(pageTo(T - H, -1, T + 65e3), Infinity, '› after 65 s on that hour: live, not a frozen copy');
+  assert.equal(pageTo(T - 2 * H, -1, T + 65e3), T - H, '› from two hours back: still a past hour');
+  assert.equal(pageTo(T - 2 * H, 0, T), Infinity, 'back to now');
+});

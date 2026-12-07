@@ -24,6 +24,13 @@ const clock = (t) => { const d = new Date(t); return `${two(d.getHours())}:${two
 /** Row centres: the axis first, then the rows, a gap above another team's first row. */
 export const laneRows = (rows) => rowsOf(rows, { row: ROW, head: HEAD, divider: DIVIDER });
 
+/** The window a page turn lands on: `d` hours earlier (1), later (-1) or now (0) from the one ending at `base`.
+ *  Infinity is live: now, and any window that would still overlap the last hour (a past page left open a while). */
+export function pageTo(base, d, now) {
+  const to = base - d * W_MS;
+  return d === 0 || to > now - W_MS ? Infinity : to;
+}
+
 /**
  * @param {{ onWork, onOpen, canOpenWork?, fetchWindow? }} o fetchWindow({ from, to }): a past window's
  *   { lanes: laneModel's shape (rows with `sid`), first } from GET /api/team?from=&to=
@@ -129,6 +136,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
       svg.setAttribute('width', w); svg.setAttribute('height', height); svg.setAttribute('viewBox', `0 0 ${w} ${height}`);
       gAxis.replaceChildren();
       for (let i = 0; i <= 4; i++) {
+        if (i % 2 && (R - L) / 4 < 60) continue; // too narrow for five times: three
         const t = to - (span * i) / 4; const x = X(t);
         svgEl('line', { x1: x, x2: x, y1: HEAD - 6, y2: height, class: 'tl-grid' }, gAxis);
         svgEl('text', { x, y: HEAD - 10, class: 'tl-tick', 'text-anchor': i === 4 ? 'start' : i ? 'middle' : 'end' }, gAxis).textContent = live && !i ? S.team.now : clock(t);
@@ -159,7 +167,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     for (const wt of waitLayout(model.requests, { x: X, left: L })) {
       if (!y.has(wt.row)) continue;
       const yw = y.get(wt.row) + ROW / 2 - 9;
-      const text = fitText(S.team.waitingOn(wt.names.map((n) => labelOf.get(n) ?? n).join(', ')), Math.max(R - Math.min(...wt.lines.map((l) => l.x0)) - 6, 150), CW);
+      const text = fitText(S.team.waitingOn(wt.names.map((n) => labelOf.get(n) ?? n).join(', ')), Math.min(R - L - 4, Math.max(R - Math.min(...wt.lines.map((l) => l.x0)) - 6, 150)), CW);
       const yt = low.has(wt.row) ? yw + 11 : yw - 4;
       if (text) box(R - 4 - text.length * CW, R - 4, yt - 9, yt + 3, true);
       waits.push({ wt, yw, yt, text });
@@ -235,8 +243,8 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
   /** Earlier (`d` 1), later (-1) or now (0): fetch that one window and draw only it. */
   async function go(d) {
     if (d > 0 && earlier.disabled) return;
-    const base = past?.to ?? Date.now();
-    return open(d === 0 ? Infinity : base - d * W_MS);
+    const now = Date.now();
+    return open(pageTo(past?.to ?? now, d, now));
   }
   /** The window ending at `to` (now or later: live). */
   async function open(to) {

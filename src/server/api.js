@@ -68,7 +68,7 @@ const TEAM_OPEN_MAX = 8;
 const TEAM_MAX_AGE_MS = 30e3; // GET /api/team: at most this old
 const TEAM_MIN_AGE_MS = 15e3; // ...and not computed again sooner, however often a log file changes (each is a Home-sized read)
 const OPEN_HEADROOM = 2; // leave room for session detail requests between Home polls
-const WINDOW_OPEN_MAX = 24; // runs a past Team window opens at most (the newest written in or after it)...
+const WINDOW_OPEN_MAX = 24; // runs a past Team window opens at most, the newest written in or after it first (room: below)
 const WINDOW_MAX_MS = 6 * 60 * 60e3; // the longest window /api/team?from=&to= answers
 
 /** A session's newest calls for Home's event stream: what each was, who made it, when. */
