@@ -6,6 +6,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-08
+
+### Changed
+
+- Team view: one continuous timeline instead of hour pages. Scroll sideways (wheel, trackpad, a mouse drag, ‹ ›, ← → by half a view), and End or "Back to now →" returns. Only the right end is live: it follows now once a second; scrolled back, no timer runs and nothing under the pointer moves when new requests arrive. The header says the visible range: "13:52–now · live", "13:52–14:52 · past", with the date on another day and across midnight. Clock labels fall on round times (5, 10, 15, 30 or 60 minutes, at least 80 px apart), and midnight is a full-height line with the date ("Dec 9").
+- Team view: earlier hours still come from `GET /api/team?from=&to=`, an hour at a time. The hour before is asked for once, when the scroll comes within half a view of the loaded range's left end; one fetch at a time, never the same hour twice at once. At most 3 hours are kept; the far one out of view is dropped with its boxes and fetched again when scrolled back to. Only the live hour is refreshed. Joining an hour keeps every box in view where it was (the scroll is corrected by the width added). The loaded range's left end shows "Loading 12:00–13:00…", "Couldn't load 12:00–13:00 · Retry", or "Start of history" (‹ off).
+- Team view: the loaded hours are laid out as one axis (`web/team-strip.js`): 6-minute folds, lanes, pushes and "+N" run across an hour's seam, an idle stretch over a seam is one fold, and a request in two hours is drawn once, as the newest hour has it. The axis is a fixed px per minute of activity (the view's width an hour), so an hour joined before keeps the times after it in place. Only boxes within half a view of the visible range are drawn.
+- Team view: an open request is a box as wide as its words, at most 170 px, like an answered one, not a bar stretched to now. It is tinted 18% in its bot's colour with a 1 px border (dashed for a question), has a tick inside its right end (pulsing while its bot is at work; still with reduced motion or scrolled back), and its age after the name (" · 4h"), in the warn colour from an hour. When the label is cut, the age goes first. Too near now for its width, it starts earlier (its send time is in its card) rather than being squeezed.
+- Team view: "waiting on X" on the asker's row is text only (no dashed line to now), shown while now is in view; clicking it (or Enter) picks that work and scrolls to its open box. An open work's chip scrolls to its box too; for an ask sent before the loaded hours (open for hours), the hours before load one by one until its box is in. A failed hour is asked for again only by Retry, which has a focus ring and keeps focus while the hour loads (on success focus goes to the lanes). Gliding back to now, the header already says live. The chips are the visible range's works, with every open one loaded first.
+- `web/lane-layout.js` is unchanged, so the Orca plugin's copy and its layout are too; the plugin follows in its own release.
+
 ## [0.31.1] - 2026-12-08
 
 ### Changed
@@ -774,7 +785,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.31.1...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.32.0...HEAD
+[0.32.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.31.1...v0.32.0
 [0.31.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.31.0...v0.31.1
 [0.31.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.30.1...v0.31.0
 [0.30.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.30.0...v0.30.1

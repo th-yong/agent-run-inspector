@@ -72,12 +72,12 @@ A link to Home with `?bot=<name>` opens the Work view with that bot's card scrol
 
 ### Team view
 
-**Team** shows the last hour of bot-to-bot work, one row per bot, grouped by team.
+**Team** shows bot-to-bot work on one timeline you scroll sideways, now at the right end, one row per bot, grouped by team.
 
-- **Bars named by work**: each request (a handoff, or a question marked "? ") is a box on the row of the bot asked, starting at the sender's dot and labelled with its work's name, so every step of one job reads the same on every row. A request joins a work when its sender sent it while handling one of that work's messages, when it has the same "[project] #N", when it answers it as "Re: …", or when one sender sent it to several bots at once. Open, it is filled in the bot's colour and runs to now; answered, it is a grey box as wide as its words (" · 3m" when it took a minute or more). A crowded row folds the rest into "+N", and 6 minutes or more with no message fold to a narrow "⋯14m" band. Other messages are faint dots.
+- **Bars named by work**: each request (a handoff, or a question marked "? ") is a box on the row of the bot asked, starting at the sender's dot and labelled with its work's name, so every step of one job reads the same on every row. A request joins a work when its sender sent it while handling one of that work's messages, when it has the same "[project] #N", when it answers it as "Re: …", or when one sender sent it to several bots at once. Every box is as wide as its words (at most 170 px), open or answered. Open, it is tinted in the bot's colour with a border, a tick at its right end and its age (" · 4h", in the warn colour from an hour); answered, it is grey (" · 3m" when it took a minute or more). A crowded row folds the rest into "+N", and 6 minutes or more with no message fold to a narrow "⋯14m" band. Other messages are faint dots.
 - **Pick a work**: click a bar or its chip above the lanes (or press Enter on it). Its boxes are numbered ①②… and joined, the rest dim, and its steps are listed under the lanes, ending "✓ Back to Lead, done 13:59", beside the clicked box's card. The same bar or chip again, Esc or a click on empty lane space clears it.
 - **Hover cards**: point at a bar (or Tab to it) for its card: who asked whom, how it stands (Working, Waiting, Done), the subject, the start of the message and of the answer, and when it was sent and answered.
-- **Earlier hours**: ‹ ›, dragging the lanes or scrolling sideways moves an hour at a time ("14:20–15:20 · past, frozen"); "Back to now →" returns. Only the hour you land on is read.
+- **Earlier time**: scroll sideways, drag the lanes, ‹ › or ← → ("13:52–14:52 · past"); End or "Back to now →" returns, and only the right end is live. Earlier hours are read an hour at a time as you near the left end, and at most 3 hours are kept.
 
 A request closes with a reply naming it or a "Re: <subject>" status back; unanswered ones expire after 24 hours. Click a bot's name for its Work card.
 

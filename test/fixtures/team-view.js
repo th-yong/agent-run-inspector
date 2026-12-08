@@ -12,7 +12,7 @@ S[2].mail=[mail('Planner','handoff','Draw the Team view',40),mail('Planner','que
 S[1].mail.push(mail('Designer','reply','Re: Which label position?',18,{requestId:S[2].mail[1].id,body:'Inside the bar when it fits, to its left when it does not. Never over another label.'})); // a reply (rule a)
 S[3].mail=[mail('Dev','handoff','Review PR #140',12)];
 S[4].mail=[mail('Planner','handoff','Build the Team view',47,{body:'Swimlanes from the design rules: one row per bot, a bar per request, earlier hours by paging. Screenshots at three widths.'}),mail('Reviewer','question','Check focus order',6,{body:'Does Tab reach every bar before the pager, and does Esc keep focus where it was?'})];
-S[5].mail=[mail('Reviewer','handoff','Test PR #139',35),mail('Former tester','status','Old sender record',20)];
+S[5].mail=[mail('Reviewer','handoff','Test PR #139',35),mail('Dev','handoff','Review #164',250),mail('Former tester','status','Old sender record',20)];
 S[3].mail.push(mail('QA','reply','Re: Test PR #139',15,{requestId:S[5].mail[0].id,body:'All green on dark and light; one flaky test filed separately.'}));
 S[6].mail=[mail('demo-arena QA','question','Review the local release',25)];
 S[7].mail=[mail('demo-arena Builder','status','The build is ready',8)];
@@ -57,8 +57,13 @@ ask(7.2,'Lead','Designer','[demo] B안 실데이터 개선');ask(5.9,'Lead','Dev
 }
 window.fixture={fail:new URLSearchParams(location.search).get('fail')==='1',sessions,empty:false,calls:[],opened:[],windows:[],reply(){S[3].mail.push(mail('Dev','reply','Re: Check focus order',0,{requestId:S[4].mail[1].id}));}};
 // earlier hours: the same made-up team, every message moved back by whole hours (an hour ago and before is "past")
-const pastWindow=async({from,to})=>{window.fixture.windows.push({from,to});if(window.fixture.fail)throw new Error('made-up failure');const back=Math.round((now-to)/3600000)*3600000;
- const shifted=sessions.map(s=>({...s,mail:s.mail.map(x=>({...x,at:x.at-back}))}));
- const m=laneModel(shifted,Date.now(),{from,to});return {lanes:{...m,rows:m.rows.map(({session,...r})=>({...r,sid:session.id}))},first:now-6*3600000};};
+const pastWindow=async({from,to})=>{window.fixture.windows.push({from,to});if(window.fixture.delay)await new Promise((r)=>setTimeout(r,window.fixture.delay));if(window.fixture.fail)throw new Error('made-up failure');const back=Math.round((now-to)/3600000)*3600000;
+ const h=back/3600000;const re=(id)=>id&&`${id}-${h}h`; // each earlier hour its own messages (ids), as real hours have
+ // plus the made-up messages that really fall in that hour (an ask open over an hour: its box is in the hour before)
+ const shifted=sessions.map(s=>({...s,mail:[...s.mail.map(x=>({...x,at:x.at-back,id:re(x.id),...(x.requestId?{requestId:re(x.requestId)}:{}),...(x.via?{via:re(x.via)}:{})})),...(h>0?s.mail.filter(x=>x.at>=from&&x.at<=to):[])]}));
+ // an earlier hour's copy of a request still open now was answered back then (3 min on): one open block per work, not one an hour
+ const answered=new Set(sessions.flatMap(s=>s.mail.map(x=>x.requestId)));const by=Object.fromEntries(shifted.map(s=>[s.botName,s]));
+ if(h>0)for(const s of sessions)for(const x of s.mail)if((x.type==='handoff'||x.type==='question')&&!answered.has(x.id)&&by[x.from])by[x.from].mail.push({id:re(x.id)+'r',from:s.botName,type:'reply',subject:'Re: '+x.subject,at:x.at-back+3*60000,requestId:re(x.id)});
+ const m=laneModel(shifted,Date.now(),{from,to});return {lanes:{...m,rows:m.rows.map(({session,...r})=>({...r,sid:session.id}))},first:now-(Number(new URLSearchParams(location.search).get('hours'))||6)*3600000};}; // ?hours=12: a longer history to scroll
 const home=createHome({focusBot:new URLSearchParams(location.search).get('bot'),fetchTeamWindow:pastWindow,onOpen:(...args)=>window.fixture.opened.push(args),fetchLive:async team=>{window.fixture.calls.push(team);const s=window.fixture.empty?[]:sessions;return {sessions:s.filter(s=>s.status==='running'),today:s.filter(s=>s.status!=='running').slice(0,2),...(team?{bots:s}:{})};},fetchSystem:async()=>({t:Date.now(),history:[],cpu:.12,cores:8,mem:{used:.32,total:16*2**30},load:[1.2,1.1,1.0]})});
 document.querySelector('#fixture').append(home.el);home.start();window.home=home;
