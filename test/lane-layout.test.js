@@ -374,3 +374,11 @@ test('keep: the picked box (mark) is never folded or shrunk and wins over the cl
   const [m0] = barLayout(crowd.map(({ mark, ...r }) => r), { ...o, x: xs }).more;
   assert.equal(m.ids.length, 3); assert.ok(m.x1 - m.x0 >= textW('+3 ③④', 6) + 12, '"+3 ③④" fits'); assert.equal(m0.x1 - m0.x0, textW('+3', 6) + 12, 'no marks: as before');
 });
+
+test('keep, 420 px with a work picked: no box over a box, the pick keeps words, no box pushed back over a "+N"', () => {
+  const picked = row420.map((r) => (r.id === 'c' ? { ...r, label: `① ${r.label}`, mark: '①' } : r));
+  const { bars, more } = barLayout(picked, { ...narrow, x: x420 });
+  assert.deepEqual(hits([...bars, ...more]), []);
+  assert.ok(bars.find((b) => b.id === 'c').text.startsWith('① 부하'));
+  for (const b of bars) assert.ok(b.text.length >= 3, `${b.id}: "${b.text}"`);
+});

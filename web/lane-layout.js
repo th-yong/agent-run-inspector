@@ -21,7 +21,7 @@ export const textW = (s, cw) => { let w = 0; for (const c of s) w += wide(c) ? W
 /** `s` cut with "…" to fit `px` at `cw` px a character (see textW); '' when under 4 characters' room. */
 export function fitText(s, px, cw) {
   if (textW(s, cw) <= px + 0.01) return s; // 0.01: sums of fractions (a box sized to its words must fit them)
-  if (px < 4 * cw - 0.01) return '';
+  if (px < 4 * cw) return '';
   let out = ''; let w = cw; // the "…"
   for (const c of s) { const d = wide(c) ? WIDE * cw : cw; if (w + d > px) break; out += c; w += d; }
   return `${out}…`;
@@ -125,8 +125,11 @@ export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 23
   const fold = (q, t0, lane) => { // into the row's newest "+N" when close by, else a new one on `lane`
     const g = last.get(q.to);
     if (g && t0 <= g.x1 + drift) { g.ids.push(q.id); grow(g, q); return; }
-    const busy = (l) => bars.some((b) => b.open && b.row === q.to && b.lane === l);
-    if (keep && busy(lane) && !busy(1 - lane)) lane = 1 - lane; // keep: not over open work
+    if (keep) { // not over open work or a picked box: the other lane, else the row's nearest "+N"
+      const fits = (l) => !bars.some((b) => b.row === q.to && b.lane === l && (b.open || (picks.has(b.id) && b.x1 + GAP > Math.min(ends.get(q.to)[l], right - MORE_W))));
+      const n = more.filter((m) => m.row === q.to).sort((p, r) => Math.abs(p.x0 - t0) - Math.abs(r.x0 - t0))[0];
+      if (!fits(lane) && fits(1 - lane)) lane = 1 - lane; else if (!fits(lane) && n) { n.ids.push(q.id); grow(n, q); return; }
+    }
     const x0 = Math.min(ends.get(q.to)[lane], right - MORE_W);
     const m = { row: q.to, lane, x0, x1: x0 + MORE_W, ids: [q.id], marks: [] };
     more.push(m); last.set(q.to, m); grow(m, q);
@@ -147,7 +150,8 @@ export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 23
     }
     const soon = lanes[0] <= lanes[1] ? 0 : 1; const pushed = Math.min(lanes[soon], right - (open ? 3 : minW));
     const pick = keep && !open && Boolean(q.mark);
-    if (free < 0 && !open && !pick && pushed - t0 > drift) { fold(q, t0, soon); continue; }
+    // keep: pushed back over its lane's last box (capped short of now) is folded too
+    if (free < 0 && !open && !pick && (pushed - t0 > drift || (keep && lanes[soon] > pushed + 0.5))) { fold(q, t0, soon); continue; }
     let lane = free < 0 ? soon : free;
     let x0 = free < 0 && pushed - t0 <= drift ? Math.max(t0, pushed) : t0;
     const w = open ? 3 : Math.min(maxW, pad + textW(q.label + tail, cw));
