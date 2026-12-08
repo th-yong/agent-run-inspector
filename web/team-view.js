@@ -31,6 +31,20 @@ const reduced = () => Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: 
 const ROW = 60; const HEAD = 26; const DIVIDER = 22; // px: a bot's row, the axis labels, a gap above another team
 const BAR = 15; const LANE_GAP = 4; const CW = 6.4; // px: a bar's height, between its two lanes, a label character
 const BAR_MAX = 170; const DRIFT = 60; const CHIP_MAX = 230; // px: a box at most, how far a box is pushed before "+N", a chip at most
+/** A box's words measured in their font (canvas measureText, cached), not CW a character: an open box's are .on (650),
+ *  a closed one's 500, both 11.5 px (app.css .tl-bt). Without a canvas (Node), CW a character. */
+let ctx; const widths = new Map();
+function measurer(root) {
+  ctx ??= globalThis.document?.createElement('canvas').getContext?.('2d') ?? null;
+  if (!ctx) return undefined;
+  const family = getComputedStyle(root).getPropertyValue('--sans').trim() || 'system-ui, sans-serif';
+  return (s, q) => {
+    const font = `${q?.bold ? 650 : 500} 11.5px ${family}`; const k = `${font}\n${s}`;
+    let w = widths.get(k);
+    if (w === undefined) { if (widths.size > 5000) widths.clear(); ctx.font = font; w = ctx.measureText(s).width; widths.set(k, w); }
+    return w;
+  };
+}
 const MIN_W = Math.ceil(18 + 4 * CW); // px: a box shrunk near now keeps 3 characters and "…" (fitText's least)
 const NARROW = 560; // px: a Team panel narrower takes the plugin's measures (a 96 px name column, boxes 96 px, 30 px drift)
 const WAIT_W = 150; // px: "waiting on …" at most, then cut with …
@@ -244,6 +258,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     const y = new Map(model.rows.map((r, i) => [r.name, ys[i]]));
     const byId = new Map(model.requests.map((q) => [q.id, q]));
     const inWork = (q) => picked != null && q.work === picked;
+    const measure = measurer(root); const mw = (s, q) => textW(s, CW, measure && ((x) => measure(x, q)));
     const open = new Map(); // id -> its age's tail, while open now
     // a request sent before the loaded range has no box yet (it comes with its hour); its work's chip and "waiting on" still say it
     const shownReqs = model.requests.filter((q) => q.at >= from && y.has(q.to) && y.has(q.from)).map((q) => {
@@ -253,10 +268,10 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
       const age = openAge(q, now); open.set(q.id, age);
       // as wide as its words, like a closed box (the age goes first when cut); too near now for that, it starts earlier
       // (its send time is in its card), never squeezed against now
-      const at = openStart(q.at, Math.min(narrow ? 96 : BAR_MAX, 18 + textW(label + age.tail, CW)), { x: X, from, to, right: R });
-      return { ...q, label, at, end: at, tail: age.tail, ...mark };
+      const at = openStart(q.at, Math.min(narrow ? 96 : BAR_MAX, 18 + mw(label + age.tail, { bold: true })), { x: X, from, to, right: R });
+      return { ...q, label, at, end: at, tail: age.tail, bold: true, ...mark };
     });
-    const laid = barLayout(shownReqs, { x: X, left: L, right: R, cw: CW, maxW: narrow ? 96 : BAR_MAX, drift: narrow ? 30 : DRIFT, minW: MIN_W, keep: true });
+    const laid = barLayout(shownReqs, { x: X, left: L, right: R, cw: CW, maxW: narrow ? 96 : BAR_MAX, drift: narrow ? 30 : DRIFT, minW: MIN_W, keep: true, measure });
     const bars = laid.bars.map((b) => (b.text || !inWork(byId.get(b.id)) ? b : { ...b, text: circled(byId.get(b.id).step), place: 'left' })); // a picked step keeps its number
     const topOf = (row, lane) => y.get(row) - BAR - LANE_GAP / 2 + lane * (BAR + LANE_GAP);
     // "waiting on …" at the asker's row's right end (now), text only; a bar on the lower lane under it: it goes under the line
@@ -270,19 +285,19 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
       if (text) waits.push({ row: wt.row, id: wt.lines.at(-1).id, yt, text, tw });
     }
     // every label's box: "waiting on …" and the picked work's always win; a closed box's text that would cross one (or
-    // sit within a few px of another label) is not drawn, its card still says it. Widths are estimated.
+    // sit within a few px of another label) is not drawn, its card still says it. A box's words are measured (measurer), the rest estimated.
     const boxes = []; const box = (x0, x1, y0, y1, win, what) => boxes.push({ x0, x1, y0, y1, win, what });
     for (const w of waits) box(R - 4 - w.tw, R - 4, w.yt - 9, w.yt + 3, true);
     const geo = bars.map((b) => {
       const q = byId.get(b.id); const top = topOf(q.to, b.lane);
-      const w = textW(b.text + b.tail, CW);
+      const w = mw(b.text + b.tail, { bold: open.has(b.id) });
       if (b.text) box(b.place === 'left' ? b.x0 - 5 - w : b.x0 + 14, b.place === 'left' ? b.x0 - 5 : b.x0 + 14 + w, top, top + BAR, open.has(b.id) || inWork(q), { b, k: 'text' });
       return top;
     });
     const drop = new Set();
     clearLabels(boxes).forEach((kp, i) => { if (!kp && boxes[i].what) drop.add(`${boxes[i].what.b.id}:${boxes[i].what.k}`); });
     folded = new Map(laid.more.flatMap((m) => m.ids.map((id) => [id, `m:${m.row}:${m.ids[0]}`])));
-    lay = { from, to, k, L, R, W, X, fx, y, byId, bars, more: laid.more, geo, drop, open, waits, topOf, none: Boolean(!model.requests.length && !model.dots.length) };
+    lay = { from, to, k, L, R, W, X, fx, y, byId, bars, more: laid.more, geo, drop, open, waits, topOf, mw, none: Boolean(!model.requests.length && !model.dots.length) };
     svg.setAttribute('width', W); svg.setAttribute('height', height); svg.setAttribute('viewBox', `0 0 ${W} ${height}`);
     stage.style.width = `${W}px`; stage.style.height = `${height}px`;
     const want = follow ? W - vw : anchor != null ? X(anchor) - vw / 2 : time.scrollLeft;
@@ -375,7 +390,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
       const tip = droppedTitle(b, q, drop);
       if (tip) at(g, `${k}:t`, 'title', {}, `${tip} · ${clock(q.at)}`);
       else {
-        if (b.place === 'left') { const lw = textW(b.text, CW); at(gLeft, `${k}:Lb`, 'rect', { x: b.x0 - 7 - lw, y: top, width: lw + 4, height: BAR, class: 'tl-left-back' }); } // a connector passes behind
+        if (b.place === 'left') { const lw = lay.mw(b.text, { bold: true }); at(gLeft, `${k}:Lb`, 'rect', { x: b.x0 - 7 - lw, y: top, width: lw + 4, height: BAR, class: 'tl-left-back' }); } // a connector passes behind
         const t = b.place === 'left' ? at(gLeft, `${k}:L`, 'text', { x: b.x0 - 5, y: top + mid + 4, 'text-anchor': 'end', class: `tl-bt on halo${inWork(q) ? ' in' : ''}`, 'data-l': q.id })
           : at(g, `${k}:l`, 'text', { x: 14, y: mid + 4, class: `tl-bt${o ? ' on' : ''}` });
         const tc = `tl-tail${o?.warn ? ' warn' : ''}`;

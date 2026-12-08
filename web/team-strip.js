@@ -3,8 +3,10 @@
 // Hours are slots chained back from one seam (the live hour's start when the first earlier hour was asked for), so
 // the live part never leaves a gap: it starts at the seam and runs to now. At most CAP parts are kept (the live part
 // counts as one): the far end goes, and comes back by a fetch when scrolled to again.
-import { W_MS, PENDING_MS } from './bot-calls.js';
+// Imports only lane-layout.js: the Orca plugin keeps a byte-for-byte copy (plugin/src/team-strip.js, checked by a test).
 import { FOLD, foldX } from './lane-layout.js';
+
+export const W_MS = 60 * 60e3; export const PENDING_MS = 24 * 60 * 60e3; // bot-calls.js's (a test keeps them equal)
 
 export const CAP = 3; // hours kept: the one seen and one each side
 

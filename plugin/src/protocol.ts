@@ -96,7 +96,8 @@ declare module 'orca' {
     'team.get': { output: TeamState }
     /** Held open while a panel shows (answered after ~100 s or when the panel closes): ARI is asked every 15 s meanwhile. */
     'team.watch': { output: null }
-    /** One earlier window from ARI (a page turn); null when ARI does not answer. Not kept: the panel drops it on leaving. */
+    /** One earlier hour from ARI (the strip's hour before or after what is loaded); null when ARI does not answer. The
+     *  panel keeps at most 3 hours and drops the far one. */
     'team.window': { input: { from: number; to: number }; output: TeamWindow | null }
     /** A link that signs the browser in to ARI and opens Home, or (`s`) that run. For one press: never store it. */
     'ari.openUrl': { input: { s?: string }; output: { url: string | null } }

@@ -85,11 +85,11 @@ A request closes with a reply naming it or a "Re: <subject>" status back; unansw
 
 ### Orca sidebar plugin
 
-The plugin in [`plugin/`](plugin/README.md) puts the Team view in Orca's right sidebar and status bar ("3 working · ○2 pending"): the **last 60 minutes**, one row per bot, earlier hours with ‹ › or a drag. Tap a bar to pick its work and see its steps and card in a sheet; a bot's name opens what it is on.
+The plugin in [`plugin/`](plugin/README.md) puts the Team view in Orca's right sidebar and status bar ("3 working · ○2 pending"): one continuous timeline with now at the right, one row per bot; scroll sideways (‹ ›, a drag) for earlier hours. Open requests are boxes as wide as their words, like answered ones. Tap a box to pick its work and see its steps and card in a sheet; a bot's name opens what it is on.
 
 It needs Agent Run Inspector running as the service. When it isn't running or isn't installed, the panel shows an **Install ARI** card with the two commands it would run (`npm i -g agent-run-inspector`, then `ari service install --no-open`). Nothing runs until you press it; it never uses `sudo`, and Copy gives you the commands to run yourself.
 
-<img src="docs/screenshots/plugin-60m-320-dark.png" width="320" alt="Orca sidebar plugin, made-up data: the last 60 minutes of a demo team, one row per bot, open requests listed below"> <img src="docs/screenshots/plugin-install-idle-dark.png" width="320" alt="The plugin's Install ARI card: Agent Run Inspector isn't running, with the two commands it runs and Copy">
+<img src="docs/screenshots/plugin-60m-320-dark.png" width="320" alt="Orca sidebar plugin, made-up data: a demo team on one timeline, one row per bot, open requests as tinted boxes and listed below"> <img src="docs/screenshots/plugin-install-idle-dark.png" width="320" alt="The plugin's Install ARI card: Agent Run Inspector isn't running, with the two commands it runs and Copy">
 
 The plugin is submitted to Orca's community catalog: [orca.dev/plugins/th-yong/agent-run-inspector](https://orca.dev/plugins/th-yong/agent-run-inspector). Once it is listed there, install it from Orca's plugin catalog. Until then, load it from a clone of this repository as described in [`plugin/README.md`](plugin/README.md#develop).
 
