@@ -476,11 +476,11 @@ export function createHome({ onOpen, focusBot = null, fetchLive, fetchSystem, fe
     switcher.append(button); return button;
   });
   head.append(switcher);
-  const focusCard = (sid) => requestAnimationFrame(() => { const card = lanes.get(sid)?.rootBtn; card?.scrollIntoView({ block: 'center', behavior: reduceMotion() ? 'instant' : 'smooth' }); card?.focus({ preventScroll: true, focusVisible: true }); });
+  const focusCard = (sid) => { const card = lanes.get(sid)?.rootBtn; card?.scrollIntoView({ block: 'center', behavior: reduceMotion() ? 'instant' : 'smooth' }); card?.focus({ preventScroll: true, focusVisible: true }); };
   const team = createTeamView({ fetchWindow: fetchTeamWindow, canOpenWork: id => lanes.has(id), onOpen: sid => onOpen(sid, null, 'timeline'), onWork: session => {
     setFlowView('work', false);
     saveTeamView('work');
-    focusCard(session.id);
+    requestAnimationFrame(() => focusCard(session.id));
   } });
   flow.append(team.el); head.append(team.legend);
   const teamSessions = () => [...new Map([...lastBots, ...lastLive, ...lastToday].map(s => [s.id, s])).values()];
@@ -915,7 +915,8 @@ export function createHome({ onOpen, focusBot = null, fetchLive, fetchSystem, fe
       lastLive = sessions; lastToday = today ?? []; if (bots) lastBots = bots;
       const t = Date.now();
       const { agents } = paintLive(sessions, lastToday);
-      if (focusBot) { const id = botCardId([...sessions, ...lastToday], focusBot); focusBot = null; if (id) focusCard(id); } // once: later polls leave focus alone
+      const target = focusBot && botCardId([...sessions, ...lastToday], focusBot); // ?bot=: once, later polls leave focus alone
+      focusBot = null;
       const r = callsPerMin(sessions, seenCalls, prevT ? t - prevT : 0);
       if (prevT) {
         rate = rate * 0.5 + r * 0.5;
@@ -929,7 +930,8 @@ export function createHome({ onOpen, focusBot = null, fetchLive, fetchSystem, fe
       if (flowView === 'team') team.update(teamSessions(), t);
       stream.update([...sessions, ...(today ?? [])], calls.graph().mail); // calls of what ran earlier today too: the log is never blank between runs
       flowCount.textContent = S.home.flowCount(sessions.length);
-      requestAnimationFrame(() => { if (flowView === 'work') { drawWires(); calls.draw(); sparkle(sessions); } });
+      // ?bot='s card is scrolled to after calls.draw(): its call rows grow the cards above and would push it off centre
+      requestAnimationFrame(() => { if (flowView === 'work') { drawWires(); calls.draw(); sparkle(sessions); } if (target) focusCard(target); });
     } catch { /* offline: the next poll tries again */ } finally { busyLive = false; }
   }
   async function pollSystem() {

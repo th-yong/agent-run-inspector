@@ -136,3 +136,12 @@ test('botCardId: ?bot= points at the bot\'s newest run; an unknown name points n
   assert.equal(botCardId(runs, 'Nobody'), null);
   assert.equal(botCardId([], 'Scout'), null);
 });
+
+test('?bot= scrolls to its card in the poll\'s draw frame, after calls.draw() grows the cards above it', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../web/home.js', import.meta.url), 'utf8');
+  const poll = src.slice(src.indexOf('async function pollLive'), src.indexOf('async function pollSystem'));
+  const frame = poll.match(/requestAnimationFrame\(\(\) => \{ if \(flowView === 'work'\) \{[^\n]*\n/)?.[0] ?? '';
+  assert.ok(frame.indexOf('calls.draw()') >= 0 && frame.indexOf('focusCard(target)') > frame.indexOf('calls.draw()'), frame);
+  assert.equal(poll.match(/focusCard\(/g).length, 1); // nowhere earlier in the poll
+});
