@@ -17,7 +17,7 @@
 import type { Lanes, Request, Team, TeamState, TeamWindow } from './protocol'
 import { countsOf, summary } from './text'
 import { axisKeep, barLayout, chainPaths, circled, cleanTitle, clearLabels, fitText, foldX, homeOf, keepFocus, laneRows, laneTaken, textW, waitLayout } from './lane-layout.js'
-import { ago, BAR, BCW, busyOf, cardOf, focusAfter, hm, ITEM_STATUS, LANE_GAP, laneArgs, laneTop, lastHourOf, listAfter, liveWindow, nameColW, nameIn, nameRows, OPEN_SHOWN, openGroups, openRequests, openTail, pageTo, problemOf, retryShown, ROW, SPAN, STATE_WORDS, storyOf, waitAt, windowLabel } from './view'
+import { ago, BAR, BCW, busyOf, cardOf, focusAfter, hm, ITEM_STATUS, LANE_GAP, laneArgs, laneTop, lastHourOf, listAfter, liveWindow, nameColW, nameIn, nameRows, OPEN_SHOWN, openGroups, openRequests, openTail, pageTo, problemOf, retryShown, ROW, SPAN, STATE_WORDS, storyOf, waitAt, windowLabel, wordCut } from './view'
 
 const SVG = 'http://www.w3.org/2000/svg'
 const HEAD = 18; const DIVIDER = 14 // px (the Designer's rules; a row, its bars and lanes: view.ts ROW, BAR, LANE_GAP)
@@ -226,12 +226,14 @@ function paintLanes(m: Lanes): void {
   })
   // the Team view's layout and rules (`keep`); only the sizes differ: 8 px words, maxW and drift from the panel's width
   const laid = barLayout(shownReqs, { x: X, left: L, right: R, ...laneArgs(document.documentElement.clientWidth) })
+  const labels = new Map(shownReqs.map((q) => [q.id, q.label]))
+  for (const b of laid.bars) if (!b.open) { b.text = wordCut(labels.get(b.id)!, b.text); if (!b.text) { b.tail = ''; b.place = 'dot' } } // no "? 사…": a first word whole, or the dot
   const bars = laid.bars.map((b) => (b.text || !inWork(byId.get(b.id)!) ? b : { ...b, text: circled(byId.get(b.id)!.step ?? 1), place: 'left' as const })) // a picked step keeps its number
   // labels that would cross: open work and "waiting on …" win, a closed bar's words give way (its sheet says them)
   const boxes: { x0: number; x1: number; y0: number; y1: number; win: boolean; what?: string }[] = []
   const waits = waitLayout(m.requests, { x: X, left: L }).filter((wt) => y.has(wt.row)).map((wt) => {
     const { line: yw, text: ywt } = waitAt(y.get(wt.row)!) // its words under the upper lane's, never over them
-    let text = fitText(`waiting on ${wt.names.map((n) => nameIn(m.rows, m.rows.find((r) => r.name === wt.row)?.team ?? null, n)).join(', ')}`, Math.min(R - L - 4, Math.max(R - Math.min(...wt.lines.map((l) => l.x0)) - 6, 90)), CW)
+    let text = fitText(`waiting on ${wt.names.map((n) => nameIn(m.rows, m.rows.find((r) => r.name === wt.row)?.team ?? null, n)).join(', ')}`, Math.min(R - L - 4, Math.max(R - Math.min(...wt.lines.map((l) => l.x0)) - 6, 150)), CW) // at least 150 px: it may run left of its first send
     // the text sits over the lower lane: with a bar there it goes to the upper lane, or (a bar there too) is left out;
     // the open list says it
     const x0 = R - 4 - textW(text, CW); const x1 = R - 4
@@ -253,10 +255,8 @@ function paintLanes(m: Lanes): void {
   clearLabels(boxes).forEach((k, i) => { if (!k && boxes[i].what) drop.add(boxes[i].what!) })
   for (const { wt, yw, yt, text } of waits) {
     for (const l of wt.lines) at(gWait, `w:${l.id}`, 'line', { x1: l.x0, x2: R, y1: yw, y2: yw, class: 'wait', 'data-l': l.id })
-    if (text) { // an opaque box behind the words: a connector passes behind them
-      const tw = textW(text, CW)
-      at(gWaitText, `wb:${wt.row}`, 'rect', { x: R - 6 - tw, y: yt - 9.5, width: tw + 4, height: 12, class: 'wt-back' })
-      at(gWaitText, `wt:${wt.row}`, 'text', { x: R - 4, y: yt, class: 'wt', 'text-anchor': 'end' }, text)
+    if (text) {
+      at(gWaitText, `wt:${wt.row}`, 'text', { x: R - 4, y: yt, class: 'wt halo', 'text-anchor': 'end' }, text) // a --bg stroke behind its letters: bands and a connector show around them
     }
   }
   const tips = new Set<string>()

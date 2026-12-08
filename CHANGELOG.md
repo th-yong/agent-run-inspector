@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Orca plugin (0.5.0): the sidebar shows the last hour, the same window as the Team view, instead of 15 minutes. ‹ › and a drag page by an hour ("Last 60 min · live", "15:15–16:15 · past").
 - Orca plugin: a bar's work name is 8 px (was 10.5 px), and so is a "+N". A closed box's width now follows the panel's width W: at most round(120 × W / 320) px, from 96 px up to the Team view's 170 px (120 px at 320, 170 px from about 453 px). The push before a box goes into "+N" is round(30 × W / 320) px, from 30 px up to the Team view's 60 px (from about 640 px). Rows are 30 px (was 36). The name column is as wide as the longest bot name and its dot (56–110 px), not a fixed 76 px, and the time gets the rest. A resized panel is drawn again once it rests (120 ms), the same for a live window and an earlier one.
 - Orca plugin: the bars use the Team view's layout rules from 0.29.1 too (`lane-layout.js` with `keep` and the picked step's `mark`): no closed box is left only its dot, an open bar keeps its words, and the picked work's boxes get room first. Only the window, the font, the box and drift widths and the shortest box differ, as arguments. The Team view's bars are unchanged; a test compares them with 0.29.1's.
-- Orca plugin: its card and page in Orca have a preview image: `cover` in `orca-plugin.json` (`assets/cover.webp`, 1600×1000 WEBP, dark), and `screenshots` with the same shot in dark and light (`theme`). It is the 320 px panel on made-up data, drawn at 5× and cropped to 16:10 from the pager down.
+- Orca plugin: its card and page in Orca have a preview image: `cover` in `orca-plugin.json` (`assets/cover.webp`, 1600×1000 WEBP, dark), and `screenshots` with the same shot in dark and light (`theme`). It is the 320 px panel on made-up data, drawn at 5×: the pager, the axis and five whole rows, the crop ending on a row line.
 
 ### Fixed
 
@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Orca plugin: a closed box on the upper lane of a bot that waits ("waiting on …") keeps its words. At the 30 px rows the "waiting on" text's box reached into the upper lane, and the box's label was dropped (a 107 px box at 453 px showed only its dot).
 - Orca plugin and Team view (`lane-layout.js`): an open bar after a "+N" fits its words to the "+N" as drawn (as wide as its "+N" text), not the 30 px the "+N" held while boxes were placed. With a long bot name at 320 px Dev's open work said nothing; it now says "Team…". The Team view's bars on the recorded 0.29.1 hours are unchanged.
 - Orca plugin: an open "+N" list stays open, with focus in it, when the panel is resized: it follows its requests to the "+N" that holds them at the new width. Before, it closed and focus fell to the page.
+- Orca plugin: an open bar at now stays inside the panel. It is at least 10 px wide (its sender's dot and a little), ending at the right edge; before, a just-sent request was a 3 px bar whose dot stuck out past the edge. `lane-layout.js` takes this as `openW` (the Team view keeps 3, its output unchanged), and an open bar never starts past `right - openW`.
+- Orca plugin: "waiting on …" has no box behind it; a `--bg` stroke behind its letters keeps it readable, and the folded bands show around it. It may take 150 px (was 90) before it is cut ("waiting on Designer" whole at 790 px).
+- Orca plugin: a closed box's cut label keeps at least its first word ("#157", "? 사이드바"); with less room it shows only its dot, never "#15…" or "? 사…".
 
 ## [0.29.2] - 2026-12-08
 

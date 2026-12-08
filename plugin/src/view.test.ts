@@ -2,7 +2,7 @@
 // sheet's words, the open list, the state boxes, a bot's hour.
 import { assert, test } from 'orca/testing'
 import { fakeBusy, fakeLanes, fakeTeam } from './fake'
-import { ago, BAR, busyOf, cardOf, focusAfter, lastHourOf, laneArgs, laneSizes, laneTop, listAfter, liveWindow, nameColW, nameIn, nameRows, openGroups, openRequests, openTail, pageTo, problemOf, retryShown, SPAN, storyOf, waitAt, windowLabel } from './view'
+import { ago, BAR, busyOf, cardOf, focusAfter, OPEN_W, wordCut, lastHourOf, laneArgs, laneSizes, laneTop, listAfter, liveWindow, nameColW, nameIn, nameRows, openGroups, openRequests, openTail, pageTo, problemOf, retryShown, SPAN, storyOf, waitAt, windowLabel } from './view'
 import { barLayout, clearLabels, cleanTitle, foldX, homeOf } from './lane-layout.js'
 import { countsOf, statusBarText, summary } from './text'
 
@@ -38,14 +38,14 @@ test("the shared layout's arguments: the Team view's, only the sizes differ (8 p
   const web = { cw: 6.4, maxW: 170, drift: 60, minW: Math.ceil(18 + 4 * 6.4), keep: true } // web/team-view.js
   for (const W of [320, 453, 790]) {
     const a = laneArgs(W)
-    assert.deepEqual(Object.keys(a).sort(), Object.keys(web).sort())
-    assert.deepEqual([a.cw, a.minW, a.keep, a.maxW, a.drift], [4.5, 36, true, laneSizes(W).maxW, laneSizes(W).drift])
+    assert.deepEqual(Object.keys(a).sort(), [...Object.keys(web), 'openW'].sort())
+    assert.deepEqual([a.cw, a.minW, a.openW, a.keep, a.maxW, a.drift], [4.5, 36, 10, true, laneSizes(W).maxW, laneSizes(W).drift])
   }
   // at 790 with the Team view's font the plugin lays out exactly what the Team view would
   const L = fakeBusy(NOW)
   const fx = foldX(L.requests.flatMap((q) => [q.at, q.end ?? q.at]), { from: NOW - SPAN, to: NOW, left: 2, right: 700 })
   const o = { x: fx.x, left: 2, right: 700 }
-  assert.deepEqual(barLayout(L.requests, { ...o, ...laneArgs(790), cw: 6.4, minW: web.minW }), barLayout(L.requests, { ...o, ...web }))
+  assert.deepEqual(barLayout(L.requests, { ...o, ...laneArgs(790), cw: 6.4, minW: web.minW, openW: 3 }), barLayout(L.requests, { ...o, ...web }))
 })
 
 test('bars from the shared layout at 320: open ones run to now, a closed one is as wide as its words (120 px at most); the text is the work\'s name', () => {
@@ -237,4 +237,24 @@ test('a "+N" list stays open when the lanes are drawn at another size: it follow
     assert.ok(now && mores.get(now)!.some((id) => at320.ids.includes(id)), `${W}: ${now}`)
   }
   assert.equal(listAfter('m:x:gone', ['gone'], new Map([['m:y:a', ['a']]])), null, 'none holds them: the list closes')
+})
+
+test('an open bar at now stays inside the panel: at least its dot and 4 px wide, ending at the edge (its dot too)', () => {
+  for (const [W, qa] of [[320], [453], [790], [320, 'Release-Coordinator']] as [number, string?][]) {
+    const { bars, R } = busyAt(W, qa)
+    for (const b of bars.filter((x) => x.open)) {
+      assert.ok(b.x1 <= R + 0.01 && b.x1 - b.x0 >= OPEN_W - 0.01, `${W}: ${b.id} ${b.x0}–${b.x1} (edge ${R})`)
+      assert.ok(b.x0 + 6 + 2.6 <= R, `${W}: ${b.id}'s dot`)
+    }
+  }
+})
+
+test('a closed box\'s cut label keeps its first word ("#157" whole, "? 사이드바"), else only the dot', () => {
+  assert.equal(wordCut('#157 새 head 6ce00d9', '#15…'), '')
+  assert.equal(wordCut('#157 새 head 6ce00d9', '#157 새…'), '#157 새…')
+  assert.equal(wordCut('? 사이드바 60분 스펙', '? 사…'), '')
+  assert.equal(wordCut('? 사이드바 60분 스펙', '? 사이드바…'), '? 사이드바…')
+  assert.equal(wordCut('Team view B 후속 · 3m', 'Team…'), 'Team…')
+  assert.equal(wordCut('② Sidebar plugin', '② Si…'), '')
+  assert.equal(wordCut('Sidebar spec', 'Sidebar spec'), 'Sidebar spec')
 })

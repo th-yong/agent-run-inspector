@@ -61,7 +61,6 @@ button:focus-visible { outline: 2px solid var(--orca-ring, var(--ink)); outline-
 .name .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .team { position: absolute; left: 0; font-size: 10px; color: var(--dim); line-height: 12px; text-transform: uppercase; letter-spacing: .04em; }
 .wait { stroke: var(--dim); stroke-width: 1; stroke-dasharray: 2 3; }
-.svg .wt-back { fill: var(--bg); } /* a connector passes behind "waiting on …" */
 .svg .left-back { fill: var(--bg); } /* and behind an open bar's words left of it */
 .svg .wt { font: italic 10.5px var(--orca-font-sans, system-ui, sans-serif); fill: var(--mute); }
 .bar { cursor: pointer; outline: none; }
