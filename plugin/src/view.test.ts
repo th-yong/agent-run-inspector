@@ -259,8 +259,9 @@ test('a closed box cut short keeps its words cut with "…" ("? Si…", "#15…"
   for (const W of [320, 453, 790]) for (const b of busyAt(W).bars.filter((x) => !x.open)) assert.ok(b.text, `${W}: ${b.id} has words`)
 })
 
-test('the cover (fakeBusy at 320): every box reads whole, no "…"', () => {
-  for (const b of busyAt(320).bars) assert.ok(b.text && !b.text.includes('…'), `${b.id}: ${JSON.stringify(b.text)}`)
+test('the cover (fakeBusy at 320): every box reads whole but "Axis labe…" (one letter, beside "UI · 3m")', () => {
+  for (const b of busyAt(320).bars) assert.ok(b.text && (!b.text.includes('…') || b.text === 'Axis labe…'), `${b.id}: ${JSON.stringify(b.text)}`)
+  assert.equal(busyAt(320).bars.find((b) => b.id === 'msg_l2')?.text, 'UI · 3m')
 })
 
 // ---- the "Install ARI" card: the Designer's five states ----

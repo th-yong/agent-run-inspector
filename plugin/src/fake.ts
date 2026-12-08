@@ -71,7 +71,7 @@ export function fakeBusy(now: number): Lanes {
   ]
   const later = [
     req(now, 'msg_l1', 'demo Planner', 'demo Designer', 'question', 4.5, 'Re: [demo] Version label'),
-    req(now, 'msg_l2', 'demo Lead', 'demo Dev', 'handoff', 3, '[demo] B', undefined, {}, ['msg_l2', 'B', 1]),
+    req(now, 'msg_l2', 'demo Lead', 'demo Dev', 'handoff', 3, '[demo] UI', undefined, {}, ['msg_l2', 'UI', 1]),
     req(now, 'msg_l3', 'demo Dev', 'demo Reviewer', 'handoff', 2.4, '[demo] #157', 1.2, {}, ['msg_l3', '#157', 1])
   ]
   later[0].workName = 'Re: [demo] Version label' // an ARI before 0.29: the panel cleans it
