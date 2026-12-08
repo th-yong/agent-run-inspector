@@ -1,6 +1,6 @@
 {
   "name": "agent-run-inspector",
-  "version": "0.32.0",
+  "version": "0.33.0",
   "description": "Local, read-only inspector for Claude Code and Codex CLI agent runs.",
   "keywords": [
     "claude-code",
@@ -42,6 +42,6 @@
   "scripts": {
     "test": "node --test \"test/**/*.test.js\"",
     "lint": "node scripts/lint.js",
-    "plugin:copy": "cp web/lane-layout.js plugin/src/lane-layout.js"
+    "plugin:copy": "cp web/lane-layout.js web/team-strip.js plugin/src/"
   }
 }

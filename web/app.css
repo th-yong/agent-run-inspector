@@ -923,7 +923,7 @@ body.mini { height: auto; background: var(--bg); }
 .tl-tick.tl-date { font-size: 10px; font-weight: 600; fill: var(--text); }
 /* the loaded range's left end: loading the hour before (dashed), it failed (Retry), the start of history (solid) */
 .tl-edge { stroke: var(--faint); stroke-width: 1; } .tl-edge.load { stroke-dasharray: 3 3; } .tl-edge.start { stroke: var(--line); }
-.tl-edge-t { font: 10px var(--mono); stroke: none; fill: var(--team-muted); } .tl-edge-t.start { fill: var(--faint); }
+.tl-edge-t { font: 10px var(--mono); stroke: none; fill: var(--team-muted); } /* "Start of history" too */
 .tl-edge-retry { font: 10px var(--mono); fill: var(--text); cursor: pointer; outline: none; } .tl-edge-retry:hover, .tl-edge-retry:focus-visible { text-decoration: underline; } .tl-edge-retry.busy { fill: var(--faint); cursor: default; }
 .tl-edge-ring { fill: none; stroke: none; pointer-events: none; } .tl-edge-retry:focus-visible + .tl-edge-ring { stroke: var(--text); stroke-width: 2; } /* SVG text draws no outline: a ring box after it */
 .tl-crowd { cursor: pointer; outline: none; }

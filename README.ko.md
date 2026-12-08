@@ -85,7 +85,7 @@ Home 주소에 `?bot=<name>` 을 붙이면 Work 보기로 열리고, 페이지�
 
 ### Orca sidebar plugin
 
-[`plugin/`](plugin/README.md) 의 플러그인은 Team 보기를 Orca 오른쪽 사이드바와 상태바("3 working · ○2 pending")에 띄웁니다: **최근 60분**, 봇마다 한 줄, 이전 시간은 ‹ › 나 끌기로. 막대를 누르면 그 일을 골라 시트에 단계와 카드를 보여 주고, 봇 이름을 누르면 그 봇이 하는 일이 나옵니다.
+[`plugin/`](plugin/README.md) 의 플러그인은 Team 보기를 Orca 오른쪽 사이드바와 상태바("3 working · ○2 pending")에 띄웁니다: 오른쪽 끝이 지금인 이어진 시간축, 봇마다 한 줄, 옆으로 밀어(‹ ›, 끌기) 이전 시간을 봅니다. 열린 요청도 답한 요청처럼 글자 폭 블록입니다. 블록을 누르면 그 일을 골라 시트에 단계와 카드를 보여 주고, 봇 이름을 누르면 그 봇이 하는 일이 나옵니다.
 
 Agent Run Inspector 가 서비스로 실행 중이어야 합니다. 실행 중이 아니거나 설치되지 않았으면 패널에 **Install ARI** 카드가 나오고, 돌릴 명령 두 개(`npm i -g agent-run-inspector`, 이어서 `ari service install --no-open`)를 보여 줍니다. 누르기 전에는 아무것도 실행하지 않고, `sudo` 는 쓰지 않으며, Copy 로 명령을 복사해 직접 실행할 수도 있습니다.
 

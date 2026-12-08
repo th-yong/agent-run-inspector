@@ -6,6 +6,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-08
+
+### Changed
+
+- Orca plugin (0.7.0): the sidebar's Team panel is one continuous timeline too, like the Team view since 0.32.0. Scroll sideways (a trackpad, a mouse drag, ‹ ›, ← → by half a view on the lanes); End or "Now →" returns. Only the right end is live: it follows now, laid out again every 5 s; scrolled back, nothing moves when new requests arrive. The header says the visible range ("13:52–now · live", "13:52–14:52 · past", the date only on another day). Clock labels fall on round times (5 to 60 minutes, at least 80 px apart), and midnight is a full-height line with the date.
+- Orca plugin: earlier hours come from `GET /api/team?from=&to=` (the worker's `team.window`), an hour at a time, once the scroll comes within half a view of the loaded range's left end: one fetch at a time, never the same hour twice at once, at most 3 hours kept (the far one out of view is dropped and fetched again when scrolled back to). Joining an hour keeps what is in view in place. The left end says "Loading…", "Couldn't load · Retry" or "Start" (‹ off). The loaded hours are laid out as one axis with the Team view's own `web/team-strip.js`, now copied byte for byte to `plugin/src/team-strip.js` like `lane-layout.js` (`npm run plugin:copy` copies both, a test checks both). `team-strip.js` no longer imports `bot-calls.js`: it keeps its own hour and 24-hour expiry, which a test keeps equal to `bot-calls.js`'s.
+- Orca plugin: the live part keeps every poll since the earliest loaded hour's seam, merged by id (the newest wins), so a request answered after the seam stays drawn after ARI's last hour has slid past it.
+- Orca plugin: an open request is a box as wide as its words, at most the panel's clamp (120 px at 320, up to 170), not a bar stretched to now. It is tinted 18% in its bot's colour with a 1 px border (dashed for a question), has a 2×9 px tick inside its right end (pulsing while its bot is at work; still with reduced motion or scrolled back), and its age after the name (" · 4h"), in the warn colour from an hour. When the name is cut, the age goes first. Too near now for its width, it starts earlier rather than being squeezed. "waiting on X" has no dashed line to now; it shows while now is in view, and a tap (or Enter) picks that work and scrolls to its box. An open-list row scrolls to its box too, loading earlier hours until it is in.
+- Team view: a box's words are measured in their font (canvas `measureText`, cached) instead of 6.4 px a character, so an open box whose name and age fit in 170 px keeps its age ("? Check focus order · 6m"). `lane-layout.js` takes the measurer as an optional `measure` argument (and `textW`/`fitText` an optional third/fourth one); without it the layout is the same as before (the recorded 0.29.1 golden hours are unchanged). The plugin keeps its 4.5 px-a-character estimate.
+- Team view and plugin: "Start of history" ("Start" in the plugin) is in the muted text colour, like "Loading…", not the dimmer one.
+- Orca plugin: the cover and light screenshot (`assets/cover.webp`, `assets/screenshot-light.webp`) and `docs/screenshots/plugin-60m-*` are re-shot: open requests are boxes now.
+
 ## [0.32.0] - 2026-12-08
 
 ### Changed
@@ -785,7 +797,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.32.0...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.0...HEAD
+[0.33.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.31.1...v0.32.0
 [0.31.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.31.0...v0.31.1
 [0.31.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.30.1...v0.31.0

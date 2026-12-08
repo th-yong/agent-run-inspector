@@ -1,7 +1,8 @@
 // What the panel shows, as data (pure: no DOM), so `orca plugin test` reads it in Node. src/panel.ts draws it.
 import type { Install, Lanes, Request, Team, TeamState, Work } from './protocol'
 import { commandsOf, MIN_ARI, STEP_MS } from './text'
-import { cleanTitle, textW } from './lane-layout.js'
+import { circled, cleanTitle, textW, type BarIn } from './lane-layout.js'
+import { openNow, rangeText, timeAt } from './team-strip.js'
 
 export const SPAN = 60 * 60_000 // the sidebar's window: an hour, as ARI's Team view
 export const OPEN_SHOWN = 5 // open-work rows before "Show all N"
@@ -18,26 +19,30 @@ const two = (n: number) => String(n).padStart(2, '0')
 /** 16:20 */
 export const hm = (t: number) => { const d = new Date(t); return `${two(d.getHours())}:${two(d.getMinutes())}` }
 
-/** The live hour ARI sent, cut to the last SPAN at `now`: what ended before it goes, the newest MAX_DOTS dots stay. */
-export function liveWindow(lanes: Lanes, now: number): Lanes {
-  const from = now - SPAN
+/** The live hour ARI sent, cut to `from` (the last SPAN at `now`, or the strip's seam): what ended before it goes, the
+ *  newest MAX_DOTS dots stay. */
+export function liveWindow(lanes: Lanes, now: number, from = now - SPAN): Lanes {
   return { ...lanes, window: { from, to: now, live: true }, requests: lanes.requests.filter((q) => q.end == null || q.end >= from),
     dots: lanes.dots.filter((d) => d.at >= from).slice(-MAX_DOTS) }
 }
 
-/** The window a page turn lands on: `d` windows earlier (1), later (-1) or now (0) from the one ending at `base`.
- *  Infinity is live: now, and any window that would still overlap the live one (ARI's team-view.js pageTo). */
-export function pageTo(base: number, d: number, now: number): number {
-  const to = base - d * SPAN
-  return d === 0 || to > now - SPAN ? Infinity : to
+/** The live part once an earlier hour is in (from the seam): the polls since then merged by id, the newest winning,
+ *  so a box sent after the seam stays when ARI's hour has slid past it. `prev`: the last one, or null. */
+export function liveSince(prev: Lanes | null, lanes: Lanes, now: number, from: number): Lanes {
+  const cur = liveWindow(lanes, now, from)
+  if (!prev) return cur
+  const ids = new Set(cur.requests.map((q) => q.id)); const dots = new Set(cur.dots.map((d) => d.id))
+  const keep = (q: Request) => !ids.has(q.id) && q.at >= from
+  return { ...cur, requests: [...prev.requests.filter(keep), ...cur.requests].sort((a, b) => a.at - b.at),
+    dots: [...prev.dots.filter((d) => !dots.has(d.id) && d.at >= from), ...cur.dots].sort((a, b) => a.at - b.at).slice(-2 * MAX_DOTS),
+    works: { ...prev.works, ...cur.works } }
 }
 
-/** "Last 60 min · live", "15:15–16:15 · past"; a past window that could not be read, "15:15–16:15 · couldn't load"
- *  (no-break spaces: beside Retry at 320 px "· couldn't load" goes to line 2 whole, no " ·" left dangling on line 1). */
-export const windowLabel = (w: Lanes['window'], failed = false) =>
-  (w.live ? `Last ${Math.round(SPAN / 60_000)} min · live` : failed ? `${hm(w.from)}–${hm(w.to)} ·\u00a0couldn't\u00a0load` : `${hm(w.from)}–${hm(w.to)} · past`)
-/** Retry is offered for a past window that could not be read (live data comes back by itself). */
-export const retryShown = (w: Lanes['window'] | null, failed: boolean) => Boolean(w && !w.live && failed)
+/** The header's visible range (ARI's team-strip.js rangeText): "13:52–now · live", "13:52–14:52 · past", the date
+ *  only on another day. */
+export const rangeLabel = (a: number, b: number, live: boolean, now: number) => rangeText(a, b, live, now)
+/** The loaded range's left end (the Team view's, short for 320 px): loading the hour before, it failed, ARI's first record. */
+export const EDGE = { loading: 'Loading…', failed: "Couldn't load ·", retry: 'Retry', start: 'Start' }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 /** The bars' sizes at panel width `W` px (the Designer's rule): a closed box at most 120 px at 320, up to the Team
@@ -60,10 +65,37 @@ export const listAfter = (key: string, ids: string[], mores: Map<string, string[
 export const BCW = 4.5 // px a character of the bars' 8 px words and "+N" (textW; the Team view's 13 px: 6.4)
 /** barLayout's options at panel width `W`, past x/left/right: the Team view's (web/team-view.js), only the sizes
  *  differ (8 px words, maxW, drift and minW from them). */
-export const laneArgs = (W: number) => ({ cw: BCW, ...laneSizes(W), minW: Math.ceil(18 + 4 * BCW), openW: OPEN_W, keep: true })
-/** px: an open bar at least this wide, ending at now: its sender's dot (r 2.6 at 6 px, 3.4–8.6) and a little, never
- *  past the edge (more would leave its words left of it no room beside a "+N" at 320). */
-export const OPEN_W = 10
+export const laneArgs = (W: number) => ({ cw: BCW, ...laneSizes(W), minW: Math.ceil(18 + 4 * BCW), keep: true })
+
+/** Where an open box `w` px wide starts on the axis `x`: its send time, or earlier when that would run past `right`
+ *  (now), so it keeps its width (ARI's team-view.js openStart). */
+export const openStart = (at: number, w: number, { x, from, to, right }: { x: (t: number) => number; from: number; to: number; right: number }) =>
+  (x(at) + w > right ? timeAt(x, from, to, right - w) : at)
+/** An open box's tail: its age, " · 4h"; `warn` from an hour (an ask that has waited long). */
+export const openAge = (q: Request, now: number) => ({ tail: ` · ${ago(Math.max(0, now - q.at))}`, warn: now - q.at >= LAST_HOUR })
+/** A bar's words: its work's name, cleaned here too (an ARI before 0.29 sent it with "[project]" and owner/repo). */
+export const labelText = (q: Request) => (q.workName ? `${q.kind === 'question' ? '? ' : ''}${cleanTitle(q.workName)}` : q.label)
+
+/**
+ * The requests as barLayout takes them (ARI's team-view.js layout), from `from` on: a closed one with " · 3m" when it
+ * took a minute or more; one open now is a box as wide as its words too (at most maxW, its age after them, cut first),
+ * from its send time, or earlier when that would run past now (`right`). The picked work's get their step number.
+ * @returns reqs for barLayout; open: id -> its age's tail and warn
+ */
+export function boxesOf(requests: Request[], { x, from, to, right, now, W, picked }: { x: (t: number) => number; from: number; to: number; right: number; now: number; W: number; picked: string | null }) {
+  const open = new Map<string, { tail: string; warn: boolean }>()
+  const { maxW } = laneSizes(W)
+  const reqs: BarIn[] = requests.filter((q) => q.at >= from).map((q) => {
+    const mine = picked != null && q.work === picked
+    const label = mine && q.step ? `${circled(q.step)} ${labelText(q)}` : labelText(q)
+    const mark = mine ? { mark: circled(q.step ?? 1) } : {} // in a "+N", its box makes room for the step's number
+    if (!openNow(q, now)) return { ...q, label, tail: q.end != null && q.end - q.at >= 60_000 ? ` · ${ago(q.end - q.at)}` : '', ...mark }
+    const age = openAge(q, now); open.set(q.id, age)
+    const at = openStart(q.at, Math.min(maxW, 18 + textW(label + age.tail, BCW)), { x, from, to, right })
+    return { ...q, label, at, end: at, tail: age.tail, ...mark }
+  })
+  return { reqs, open }
+}
 /** The name column: the longest row label (12 px, ~7 px a character, see textW) and its dot, 56–110 px. The time
  *  area gets the rest of the panel. */
 export const nameColW = (labels: string[]) => clamp(Math.ceil(Math.max(0, ...labels.map((l) => textW(l, 7)))) + 14, 56, 110)
@@ -135,9 +167,6 @@ export function cardOf(q: Request, { from, to, live }: Lanes['window'], now: num
   }
 }
 export const STATE_WORDS = { working: (a: string) => `Working · ${a}`, answer: (a: string) => `To answer · ${a}`, waiting: (a: string) => `Waiting · ${a}`, done: () => 'Done' }
-
-/** An open bar's tail while live: "· 14m"; a past window is frozen: "· open at 16:15". */
-export const openTail = (q: Request, w: Lanes['window']) => (w.live ? ago(w.to - q.at) : `open at ${hm(w.to)}`)
 
 /** The requests still open (live), the newest first: the list under the lanes. */
 export const openRequests = (team: Team): Request[] =>

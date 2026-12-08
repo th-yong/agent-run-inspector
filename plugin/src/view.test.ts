@@ -2,8 +2,10 @@
 // sheet's words, the open list, the state boxes, a bot's hour.
 import { assert, test } from 'orca/testing'
 import { fakeBusy, fakeLanes, fakeTeam } from './fake'
-import { ago, BAR, busyOf, cardOf, CONNECTED_MS, installCard, focusAfter, OPEN_W, lastHourOf, laneArgs, laneSizes, laneTop, listAfter, liveWindow, nameColW, nameIn, nameRows, openGroups, openRequests, openTail, pageTo, problemOf, retryShown, SPAN, storyOf, waitAt, windowLabel } from './view'
-import { barLayout, clearLabels, cleanTitle, foldX, homeOf } from './lane-layout.js'
+import type { Request } from './protocol'
+import { ago, BAR, boxesOf, busyOf, cardOf, CONNECTED_MS, installCard, focusAfter, lastHourOf, laneArgs, laneSizes, laneTop, listAfter, liveSince, liveWindow, nameColW, nameIn, nameRows, openAge, openGroups, openRequests, openStart, problemOf, rangeLabel, SPAN, storyOf, waitAt } from './view'
+import { barLayout, clearLabels, foldX, homeOf } from './lane-layout.js'
+import { mergeParts, stripAxis } from './team-strip.js'
 import { countsOf, statusBarText, summary } from './text'
 
 const NOW = 10_000_000_000
@@ -38,25 +40,27 @@ test("the shared layout's arguments: the Team view's, only the sizes differ (8 p
   const web = { cw: 6.4, maxW: 170, drift: 60, minW: Math.ceil(18 + 4 * 6.4), keep: true } // web/team-view.js
   for (const W of [320, 453, 790]) {
     const a = laneArgs(W)
-    assert.deepEqual(Object.keys(a).sort(), [...Object.keys(web), 'openW'].sort())
-    assert.deepEqual([a.cw, a.minW, a.openW, a.keep, a.maxW, a.drift], [4.5, 36, 10, true, laneSizes(W).maxW, laneSizes(W).drift])
+    assert.deepEqual(Object.keys(a).sort(), Object.keys(web).sort())
+    assert.deepEqual([a.cw, a.minW, a.keep, a.maxW, a.drift], [4.5, 36, true, laneSizes(W).maxW, laneSizes(W).drift])
   }
   // at 790 with the Team view's font the plugin lays out exactly what the Team view would
   const L = fakeBusy(NOW)
   const fx = foldX(L.requests.flatMap((q) => [q.at, q.end ?? q.at]), { from: NOW - SPAN, to: NOW, left: 2, right: 700 })
   const o = { x: fx.x, left: 2, right: 700 }
-  assert.deepEqual(barLayout(L.requests, { ...o, ...laneArgs(790), cw: 6.4, minW: web.minW, openW: 3 }), barLayout(L.requests, { ...o, ...web }))
+  assert.deepEqual(barLayout(L.requests, { ...o, ...laneArgs(790), cw: 6.4, minW: web.minW }), barLayout(L.requests, { ...o, ...web }))
 })
 
-test('bars from the shared layout at 320: open ones run to now, a closed one is as wide as its words (120 px at most); the text is the work\'s name', () => {
+test('boxes from the shared layout at 320: open or closed, as wide as their words (120 px at most); the text is the work\'s name', () => {
   const w = liveWindow(fakeLanes(NOW), NOW)
   const fx = foldX(w.requests.flatMap((q) => [q.at, q.end ?? q.at]), { from: NOW - SPAN, to: NOW, left: 2, right: 226 })
-  const { bars } = barLayout(w.requests, { x: fx.x, left: 2, right: 226, ...laneArgs(320) })
+  const { reqs, open } = boxesOf(w.requests, { x: fx.x, from: NOW - SPAN, to: NOW, right: 226, now: NOW, W: 320, picked: null })
+  const { bars } = barLayout(reqs, { x: fx.x, left: 2, right: 226, ...laneArgs(320) })
   const r1 = bars.find((b) => b.id === 'msg_r1')!; const r4 = bars.find((b) => b.id === 'msg_r4')!; const r2 = bars.find((b) => b.id === 'msg_r2')!
-  assert.deepEqual([r1.open, r1.x1, r1.row], [true, 226, 'demo Dev'])
+  assert.deepEqual([open.has('msg_r2'), r2.text, r2.tail], [true, '? Sidebar spec', ' · 8m'], 'open: its age after its name')
+  assert.deepEqual([open.has('msg_r1'), r1.row, r1.x1 - r1.x0, r1.tail], [true, 'demo Dev', 120, ''], 'a long name: 120 px, cut, its age dropped first')
+  assert.match(r1.text, /^Fix the empty .*…$/)
   assert.deepEqual([r4.open, r4.text], [false, 'Sidebar spec'])
   assert.ok(r4.x1 - r4.x0 <= 120)
-  assert.equal(r2.text.startsWith('? Sidebar spec') || r2.place !== 'in', true, 'a step of the same work reads the same')
 })
 
 test('a busy hour at 320 px: a broadcast is a box on each row, a crowd folds into "+N", idle stretches fold to 28 px', () => {
@@ -83,22 +87,38 @@ test('a picked work\'s story: its state, a line per step, how it ended; open one
   assert.ok(done.end!.startsWith('✓ Back to Reviewer, done '))
 })
 
-test('paging: an hour a turn; a turn that would still overlap the live window is live; Now is live', () => {
-  assert.equal(pageTo(NOW, 1, NOW), NOW - SPAN)
-  assert.equal(pageTo(NOW - SPAN, 1, NOW), NOW - 2 * SPAN)
-  assert.equal(pageTo(NOW - SPAN, -1, NOW), Infinity)
-  assert.equal(pageTo(NOW - 3 * SPAN, -1, NOW), NOW - 2 * SPAN)
-  assert.equal(pageTo(NOW - 3 * SPAN, 0, NOW), Infinity)
-  const d = new Date(2026, 11, 7, 16, 15).getTime()
-  assert.equal(windowLabel({ from: d - SPAN, to: d, live: false }), '15:15–16:15 · past')
-  assert.equal(windowLabel({ from: d - SPAN, to: d, live: true }), 'Last 60 min · live')
+test('the header says the visible range: "13:52–now · live", "13:52–14:52 · past", the date only on another day', () => {
+  const d = new Date(2026, 11, 7, 14, 52).getTime()
+  assert.equal(rangeLabel(d - 60 * M, d, true, d), '13:52–now · live')
+  assert.equal(rangeLabel(d - 60 * M, d, false, d + 5 * M), '13:52–14:52 · past')
+  assert.equal(rangeLabel(d - 60 * M, d, false, d + 24 * 60 * M), 'Dec 7 13:52–14:52 · past')
 })
 
-test("a past window that couldn't load says so and offers Retry; a read one, or live, doesn't", () => {
-  const d = new Date(2026, 11, 7, 16, 15).getTime()
-  const w = { from: d - SPAN, to: d, live: false }
-  assert.equal(windowLabel(w, true), "15:15–16:15 ·\u00a0couldn't\u00a0load", 'wrapped, "· couldn\'t load" goes to line 2 whole')
-  assert.deepEqual([retryShown(w, true), retryShown(w, false), retryShown({ ...w, live: true }, true), retryShown(null, true)], [true, false, false, false])
+test('an open request is a box as wide as its words: its age after them (warn from an hour), never stretched to now; too near now, it starts earlier', () => {
+  const q = fakeLanes(NOW).requests.find((r) => r.id === 'msg_r1')!
+  assert.deepEqual(openAge(q, NOW), { tail: ' · 12m', warn: false })
+  assert.deepEqual(openAge({ ...q, at: NOW - 4 * 60 * M }, NOW), { tail: ' · 4h', warn: true }, 'the 4.png case: "· 4h" in warn')
+  const x = (t: number) => (t - (NOW - SPAN)) / SPAN * 200 // 200 px an hour, now at 200
+  assert.equal(openStart(NOW - 30 * M, 50, { x, from: NOW - SPAN, to: NOW, right: 200 }), NOW - 30 * M, 'room: at its send time')
+  const s = openStart(NOW - 3 * M, 50, { x, from: NOW - SPAN, to: NOW, right: 200 })
+  assert.ok(Math.abs(x(s) + 50 - 200) < 0.01, 'at now: it starts earlier and keeps its 50 px, ending at now')
+  // a 4-hour ask in the live hour's model (sent before it) has no box here; its hour brings it
+  const { reqs, open } = boxesOf([{ ...q, at: NOW - 4 * 60 * M }], { x, from: NOW - SPAN, to: NOW, right: 200, now: NOW, W: 320, picked: null })
+  assert.deepEqual([reqs.length, open.size], [0, 0])
+})
+
+test('the live part from the seam: a box answered after the seam stays once ARI\'s hour slid past it (polls merged)', () => {
+  const seam = NOW - SPAN
+  const sent: Request = { ...fakeLanes(NOW).requests[0], id: 'msg_s1', at: seam + 2 * M, end: seam + 4 * M, reply: { from: 'demo Dev', at: seam + 4 * M } }
+  const poll = (t: number, reqs: Request[]) => ({ ...fakeLanes(t), requests: reqs, dots: [] })
+  let live = liveSince(null, poll(NOW, [sent]), NOW, seam)
+  live = liveSince(live, poll(NOW + 30 * M, []), NOW + 30 * M, seam) // ARI's hour now starts after it was answered
+  assert.deepEqual(live.requests.map((q) => q.id), ['msg_s1'], 'still drawn 30 min on')
+  const m = mergeParts([live], { from: seam, to: NOW + 30 * M, live: true }, NOW + 30 * M)
+  assert.deepEqual(m.requests.map((q) => [q.id, q.end]), [['msg_s1', seam + 4 * M]])
+  const open = { ...sent, id: 'msg_s2', end: null, reply: undefined }
+  live = liveSince(liveSince(null, poll(NOW, [open]), NOW, seam), poll(NOW + M, [{ ...open, end: NOW + M }]), NOW + M, seam)
+  assert.deepEqual(live.requests.map((q) => q.end), [NOW + M], 'the newest poll wins: answered since')
 })
 
 test('name column: with two teams every team has its name above it and its rows drop it ("demo Lead" under DEMO reads "Lead")', () => {
@@ -141,8 +161,6 @@ test('sheet: Working only while the bot is at it, else "To answer"; Waiting for 
   const p = cardOf(q('msg_r4'), past, NOW, true)
   assert.deepEqual([p.sent.edge, p.back?.edge, p.pulse], [null, 'after', false], 'answered after that window; nothing pulses in the past')
   assert.equal(cardOf(q('msg_r1'), past, NOW, true).pulse, false)
-  assert.equal(openTail(q('msg_r1'), w), '12m')
-  assert.match(openTail(q('msg_r1'), past), /^open at \d\d:\d\d$/)
   const old = { ...q('msg_r1'), at: NOW - 25 * 60 * M }
   assert.deepEqual([cardOf(old, w, NOW, true).state, cardOf(old, w, NOW, true).expired, cardOf(old, w, NOW, true).sent.edge], ['done', true, 'before'])
 })
@@ -192,13 +210,13 @@ function busyAt(W: number, qa?: string, names: Record<string, string> = {}) {
     for (const r of L.rows) if (r.name === 'demo QA') { r.name = qa; r.label = qa }
     for (const q of L.requests) { if (q.to === 'demo QA') q.to = qa; if (q.from === 'demo QA') q.from = qa }
   }
-  const nw = nameColW(nameRows(L.rows).map((r) => r.label)); const R = W - 24 - nw - 4
-  const fx = foldX(L.requests.flatMap((q) => [q.at, q.end ?? q.at]), { from: NOW - SPAN, to: NOW, left: 2, right: R })
-  const reqs = L.requests.map((q) => {
-    const n = q.workName ? `${q.kind === 'question' ? '? ' : ''}${cleanTitle(q.workName)}` : q.label
-    return { ...q, label: q.end == null ? `${n} · ${ago(NOW - q.at)}` : n, tail: q.end != null && q.end - q.at >= M ? ` · ${ago(q.end - q.at)}` : '' }
-  })
-  return { L, R, ...barLayout(reqs, { x: fx.x, left: 2, right: R, ...laneArgs(W) }) }
+  // the panel's strip (panel.ts layout): px a ms from the view's width, now at its right end
+  const nw = nameColW(nameRows(L.rows).map((r) => r.label)); const vw = W - 24 - nw; const k = (vw - 6) / SPAN
+  const from = NOW - SPAN; const to = NOW; const times = L.requests.flatMap((q) => [q.at, q.end ?? q.at])
+  const left = Math.max(2, vw - 4 - stripAxis(times, { from, to, k }).width)
+  const fx = stripAxis(times, { from, to, k, left }); const R = left + fx.width
+  const { reqs, open } = boxesOf(L.requests, { x: fx.x, from, to, right: R, now: NOW, W, picked: null })
+  return { L, R, left, open, ...barLayout(reqs, { x: fx.x, left, right: R, ...laneArgs(W) }) }
 }
 
 test('Esc, ×, Enter or a click after a "+N" pick: focus goes to the "+N" the step folded back into, never the page', () => {
@@ -226,9 +244,9 @@ test('every closed box wide enough for words shows them, at 320, 453 and 790 (no
 })
 
 test('a long bot name at 320: the name column is wider, and open work still says its name (cut with …)', () => {
-  const { bars } = busyAt(320, 'Release-Coordinator')
-  for (const b of bars.filter((x) => x.open)) assert.ok(b.text.length >= 2 && b.place !== 'dot', `${b.id}: ${JSON.stringify(b.text)}`)
-  for (const W of [320, 453, 790]) for (const b of busyAt(W).bars.filter((x) => x.open)) assert.ok(b.text, `${W}: ${b.id}`)
+  const { bars, open } = busyAt(320, 'Release-Coordinator')
+  for (const b of bars.filter((x) => open.has(x.id))) assert.ok(b.text.length >= 2 && b.place !== 'dot', `${b.id}: ${JSON.stringify(b.text)}`)
+  for (const W of [320, 453, 790]) { const a = busyAt(W); for (const b of a.bars.filter((x) => a.open.has(x.id))) assert.ok(b.text, `${W}: ${b.id}`) }
 })
 
 test('a "+N" list stays open when the lanes are drawn at another size: it follows its requests to the "+N" holding them', () => {
@@ -241,27 +259,30 @@ test('a "+N" list stays open when the lanes are drawn at another size: it follow
   assert.equal(listAfter('m:x:gone', ['gone'], new Map([['m:y:a', ['a']]])), null, 'none holds them: the list closes')
 })
 
-test('an open bar at now stays inside the panel: at least its dot and 4 px wide, ending at the edge (its dot too)', () => {
+test('an open box near now stays inside the panel at its full width (it starts earlier), never squeezed to a sliver', () => {
   for (const [W, qa] of [[320], [453], [790], [320, 'Release-Coordinator']] as [number, string?][]) {
-    const { bars, R } = busyAt(W, qa)
-    for (const b of bars.filter((x) => x.open)) {
-      assert.ok(b.x1 <= R + 0.01 && b.x1 - b.x0 >= OPEN_W - 0.01, `${W}: ${b.id} ${b.x0}–${b.x1} (edge ${R})`)
-      assert.ok(b.x0 + 6 + 2.6 <= R, `${W}: ${b.id}'s dot`)
-    }
+    const { bars, R, open } = busyAt(W, qa)
+    const mine = bars.filter((x) => open.has(x.id))
+    assert.ok(mine.length >= 1, `${W}: open work is a box (or in a "+N", like any box)`)
+    for (const b of mine) assert.ok(b.x1 <= R + 0.01 && b.x1 - b.x0 >= 36, `${W}: ${b.id} ${b.x0}–${b.x1} (edge ${R})`)
   }
 })
 
-test('a closed box cut short keeps its words cut with "…" ("? Si…", "#15…"), never only its dot', () => {
-  const { bars } = busyAt(320, undefined, { msg_e1: 'Sidebar 60 min spec', msg_l3: '#157 new head 6ce00d9' }) // longer than the cover's names
+test('a box cut short keeps its words cut with "…", never only its dot', () => {
+  const { bars } = busyAt(320, undefined, { msg_e1: 'Sidebar 60 min spec', msg_e5: 'Axis labels on the strip', msg_l1: 'Version label in the update window' }) // longer than the cover's names
   const text = (id: string) => bars.find((b) => b.id === id)?.text
-  assert.equal(text('msg_e2'), '? Si…', "Planner's question to Designer, cut before its first word ends")
-  assert.match(text('msg_l3') ?? '', /^#15.*…$/, "Dev's #157 to Reviewer at now")
+  assert.match(text('msg_e2') ?? '', /^\? Sidebar.*…$/, "Planner's question to Designer, cut, its age dropped")
+  assert.match(text('msg_e5') ?? '', /^Axis .*…$/, "Reviewer's Axis labels to Dev")
+  assert.match(text('msg_l1') ?? '', /^\? Version .*…$/, 'an open box too: the age goes before the name')
+  for (const b of bars) assert.ok(!b.text.includes('…') || b.text.length >= 3, `${b.id}: ${JSON.stringify(b.text)}`)
   for (const W of [320, 453, 790]) for (const b of busyAt(W).bars.filter((x) => !x.open)) assert.ok(b.text, `${W}: ${b.id} has words`)
 })
 
-test('the cover (fakeBusy at 320): every box reads whole but "Axis labe…" (one letter, beside "UI · 3m")', () => {
-  for (const b of busyAt(320).bars) assert.ok(b.text && (!b.text.includes('…') || b.text === 'Axis labe…'), `${b.id}: ${JSON.stringify(b.text)}`)
-  assert.equal(busyAt(320).bars.find((b) => b.id === 'msg_l2')?.text, 'UI · 3m')
+test('the cover (fakeBusy at 320): every box reads whole, the open question with its age', () => {
+  const { bars } = busyAt(320)
+  for (const b of bars) assert.ok(b.text && !b.text.includes('…'), `${b.id}: ${JSON.stringify(b.text)}`)
+  const l1 = bars.find((b) => b.id === 'msg_l1')!
+  assert.equal(l1.text + l1.tail, '? Version label · 4m')
 })
 
 // ---- the "Install ARI" card: the Designer's five states ----

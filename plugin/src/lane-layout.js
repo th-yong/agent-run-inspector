@@ -13,16 +13,18 @@ export function laneRows(rows, { row, head, divider }) {
 /** Time to x: `end` (the window's end, now when live) at `right`, `span` ms earlier at `left`. */
 export const timeX = (end, left, right, span) => (t) => right - ((end - t) / span) * (right - left);
 
-/** `s`'s width at `cw` px a character, a wide (Hangul, CJK) one counting WIDE of them. */
+/** `s`'s width at `cw` px a character, a wide (Hangul, CJK) one counting WIDE of them; `m` (the Team view's canvas
+ *  measureText) measures it instead when given. */
 export const WIDE = 1.6; // measured: Hangul ~1.55 of a Latin character at the bars' size
 const wide = (c) => /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]/.test(c);
-export const textW = (s, cw) => { let w = 0; for (const c of s) w += wide(c) ? WIDE * cw : cw; return w; };
+export const textW = (s, cw, m) => { if (m) return m(s); let w = 0; for (const c of s) w += wide(c) ? WIDE * cw : cw; return w; };
 
-/** `s` cut with "…" to fit `px` at `cw` px a character (see textW); '' when under 4 characters' room. */
-export function fitText(s, px, cw) {
-  if (textW(s, cw) <= px + 0.01) return s; // 0.01: sums of fractions (a box sized to its words must fit them)
+/** `s` cut with "…" to fit `px` at `cw` px a character (see textW; `m` measures instead); '' when under 4 characters' room. */
+export function fitText(s, px, cw, m) {
+  if (textW(s, cw, m) <= px + 0.01) return s; // 0.01: sums of fractions (a box sized to its words must fit them)
   if (px < 4 * cw) return '';
   let out = ''; let w = cw; // the "…"
+  if (m) { for (const c of s) { if (m(`${out}${c}…`) > px) break; out += c; } return `${out}…`; }
   for (const c of s) { const d = wide(c) ? WIDE * cw : cw; if (w + d > px) break; out += c; w += d; }
   return `${out}…`;
 }
@@ -97,14 +99,16 @@ export function foldX(times, { from, to, left, right, idle = IDLE, fold = FOLD }
  * its words; a picked open bar's words cut them too); in a "+N" its mark widens the box ("+4 ③").
  * @param {{ id, from, to, kind, at, end: number|null, label: string, tail?: string, mark?: string }[]} requests `end`: closed at
  * @param {{ x: (t: number) => number, left: number, right: number, cw: number, pad?: number, leftMax?: number,
- *   maxW?: number, drift?: number, minW?: number, openW?: number, keep?: boolean }} o openW: an open bar at least this wide, ending at
+ *   maxW?: number, drift?: number, minW?: number, openW?: number, keep?: boolean, measure?: (s: string, q: object) => number }} o openW: an open bar at least this wide, ending at
  *   `right` (the plugin: its sender's dot and some room); cw: px per label character (textW); pad: px a box needs besides
- *   its text (the dot); leftMax: widest label left of a bar
+ *   its text (the dot); leftMax: widest label left of a bar; measure: a box's words (label and tail) measured in its
+ *   request's font instead of `cw` a character (the Team view: canvas); spacing rules (a few characters, "+N") keep `cw`
  * @returns {{ bars: { id, row, lane, x0, x1, open: boolean, place: 'in'|'left'|'dot', text: string, tail: string, dot: boolean }[],
  *   more: { row, lane, x0, x1, ids: string[] }[] }}
  */
 export const DOT_GAP = 6; const GAP = 3; const MORE_W = 30; // px: between two boxes on a lane; room for "+N"
-export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 230, maxW = 170, drift = 60, minW = 40, openW = 3, keep = false }) {
+export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 230, maxW = 170, drift = 60, minW = 40, openW = 3, keep = false, measure }) {
+  const mq = (q) => measure && ((s) => measure(s, q)); // a box's words in its request's font
   const ends = new Map(); // row -> where lane 1 and lane 2 are free from
   const more = []; const last = new Map(); // row -> its newest "+N"
   const crowdEnd = (row, lane, x) => Math.max(-Infinity, ...more.filter((m) => m.row === row && m.lane === lane && m.x0 < x).map((m) => m.x1 + GAP)); // never back over a "+N"
@@ -120,7 +124,8 @@ export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 23
   const byId = new Map(requests.map((q) => [q.id, q]));
   const cut = (b, x1) => { // a closed box ends at x1: its words cut with …, or only its dot
     b.x1 = x1; const room = b.x1 - b.x0 - pad;
-    if (textW(b.text + b.tail, cw) > room + 0.01) { b.tail = ''; b.text = fitText(byId.get(b.id).label, room, cw); }
+    const q = byId.get(b.id);
+    if (textW(b.text + b.tail, cw, mq(q)) > room + 0.01) { b.tail = ''; b.text = fitText(q.label, room, cw, mq(q)); }
     if (!b.text) b.place = 'dot';
   };
   const fold = (q, t0, lane) => { // into the row's newest "+N" when close by, else a new one on `lane`
@@ -156,7 +161,7 @@ export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 23
     let lane = free < 0 ? soon : free;
     let x0 = free < 0 && pushed - t0 <= drift ? Math.max(t0, pushed) : t0;
     if (open) x0 = Math.min(x0, right - openW); // never past now
-    const w = open ? openW : Math.min(maxW, pad + textW(q.label + tail, cw));
+    const w = open ? openW : Math.min(maxW, pad + textW(q.label + tail, cw, mq(q)));
     if (keep && (open || pick) && (free < 0 || pick)) x0 = Math.min(Math.max(x0, crowdEnd(q.to, lane, x0 + (pick ? w : 1)), keepEnd(q.to, lane, x0 + (pick ? w : 1))), right - (open ? openW : minW)); // a pick: after a box or "+N" it would cross
     if (pick) { wins.add(q.id); picks.add(q.id); }
     let x1;
@@ -175,7 +180,7 @@ export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 23
     const stop = Math.max(left, crowdEnd(q.to, lane, x0), keepEnd(q.to, lane, x0, keep && open && q.mark ? 'picks' : ''));
     lanes[lane] = Math.max(lanes[lane], x1 + GAP);
     let place = 'in'; let text; let t = '';
-    if (!open && textW(q.label + tail, cw) <= x1 - x0 - pad + 0.01) { text = q.label; t = tail; } else text = fitText(q.label, x1 - x0 - pad, cw);
+    if (!open && textW(q.label + tail, cw, mq(q)) <= x1 - x0 - pad + 0.01) { text = q.label; t = tail; } else text = fitText(q.label, x1 - x0 - pad, cw, open ? undefined : mq(q));
     if (open && text !== q.label) {
       const room = Math.min(x0 - stop - 8, leftMax);
       const outside = fitText(q.label, room, cw);
