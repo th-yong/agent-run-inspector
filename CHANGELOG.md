@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Orca plugin (0.7.2): the loaded range's left-end words ("Start", "Loading…", "Couldn't load · Retry") show only while they are whole in view. Scrolled so they would start left of it (the cover at 320 px read "art"), only the line stays; a focused Retry stays. The same goes for a time or a fold's "⋯41m" cut by the view's left edge (it read "m"). `axisKeep`'s 40 px rule is unchanged.
+- Orca plugin (0.7.2): the loaded range's left-end words ("Start", "Loading…", "Couldn't load · Retry") show only while they are whole in view. Scrolled so they would start left of it (the cover at 320 px read "art"), only the line stays. A focused Retry stays alone and whole, pinned at the view's left edge (Enter still works), never with a cut "'t load ·" before it. The same goes for a time or a fold's "⋯41m" cut by the view's left edge (it read "m"). `axisKeep`'s 40 px rule is unchanged.
 - Orca plugin: the row lines run from the strip's left edge, through the blank left of "Start" too (790 px left them out there).
 - Orca plugin: the cover and light screenshot (`assets/cover.webp`, `assets/screenshot-light.webp`) and `docs/screenshots/plugin-60m-*` are re-shot.
 

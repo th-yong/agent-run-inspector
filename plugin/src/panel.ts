@@ -23,7 +23,7 @@ import type { Lanes, Request, Team, TeamState, TeamWindow } from './protocol'
 import { countsOf, summary } from './text'
 import { axisKeep, barLayout, chainPaths, circled, cleanTitle, clearLabels, fitText, homeOf, keepFocus, laneRows, laneTaken, textW, waitLayout, type Bar, type More } from './lane-layout.js'
 import { addLive, addSlot, atStart, clock, day, liveFrom, liveOnly, mergeParts, openNow, range, roundTimes, stripAxis, tickStep, timeAt, trim, trimLive, wantEarlier, wantLater, type Strip } from './team-strip.js'
-import { ago, BAR, boxesOf, CONNECTED_MS, EDGE, installCard, type Card, BCW, type Measure, busyOf, cardOf, focusAfter, hm, ITEM_STATUS, labelText, LANE_GAP, laneArgs, laneTop, lastHourOf, listAfter, liveSince, liveWindow, nameColW, nameIn, nameRows, OPEN_SHOWN, openGroups, openRequests, problemOf, rangeLabel, ROW, SPAN, STATE_WORDS, storyOf, waitAt } from './view'
+import { ago, BAR, boxesOf, CONNECTED_MS, EDGE, edgeAt, installCard, type Card, BCW, type Measure, busyOf, cardOf, focusAfter, hm, ITEM_STATUS, labelText, LANE_GAP, laneArgs, laneTop, lastHourOf, listAfter, liveSince, liveWindow, nameColW, nameIn, nameRows, OPEN_SHOWN, openGroups, openRequests, problemOf, rangeLabel, ROW, SPAN, STATE_WORDS, storyOf, waitAt } from './view'
 
 const SVG = 'http://www.w3.org/2000/svg'
 const HEAD = 18; const DIVIDER = 14 // px (the Designer's rules; a row, its bars and lanes: view.ts ROW, BAR, LANE_GAP)
@@ -387,12 +387,13 @@ function draw(): void {
     const text = edge === 'load' ? EDGE.loading : edge === 'fail' ? EDGE.failed : EDGE.start
     at(gEdge, 'e:l', 'line', { x1: L, x2: L, y1: 2, y2: height - 2, class: `ledge ${edge}` })
     const tw = textW(text, CW); const retryShown = edge === 'fail' || (edge === 'load' && retrying) // pressed, Retry stays (busy) while the hour loads: focus stays on it
-    // its words only when whole in view ("art" read as a word): scrolled so they start left of it, the line alone (focused Retry stays)
-    const whole = L + 4 >= sl - 0.5 || (retryShown && document.activeElement === kept.get('e:r'))
-    if (whole) tk.push({ kind: 'end', x0: L, x1: L + 6 + tw + (retryShown ? textW(EDGE.retry, CW) + 6 : 0), key: 'e:t', skip: true })
-    if (whole) at(gEdge, 'e:t', 'text', { x: L + 4, y: HEAD - 7, class: `ledge-t ${edge}` }, text)
-    if (whole && retryShown) {
-      const rx = L + 4 + tw + 4
+    // its words only when whole in view ("art" read as a word); a focused Retry stays whole, pinned at the view's left edge
+    const e = edgeAt(L, sl, tw, retryShown, retryShown && document.activeElement === kept.get('e:r'))
+    const rw = textW(EDGE.retry, CW)
+    if (e.text != null || e.retry != null) tk.push({ kind: 'end', x0: e.text != null ? L : e.retry! - 2, x1: (e.retry != null ? e.retry + rw : L + 4 + tw) + 2, key: 'e:t', skip: true })
+    if (e.text != null) at(gEdge, 'e:t', 'text', { x: e.text, y: HEAD - 7, class: `ledge-t ${edge}` }, text)
+    if (e.retry != null) {
+      const rx = e.retry
       at(gEdge, 'e:r', 'text', { x: rx, y: HEAD - 7, class: `ledge-r${loading ? ' busy' : ''}`, role: 'button', tabindex: 0, 'aria-disabled': String(Boolean(loading)), 'aria-label': 'Retry the hour before' }, EDGE.retry)
       at(gEdge, 'e:rr', 'rect', { x: rx - 2, y: HEAD - 16, width: textW(EDGE.retry, CW) + 4, height: 12, rx: 2, class: 'ledge-ring' }) // after Retry: its focus ring (CSS +)
     }
