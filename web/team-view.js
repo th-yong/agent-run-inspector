@@ -10,7 +10,7 @@
 // Earlier time: scroll sideways (wheel, trackpad, a drag, ‹ ›, ← →); End or "Back to now →" goes back. Only at the
 // right end is it live (it follows now); scrolled back, nothing moves under the pointer and no timer runs. Hours come
 // an hour at a time (team-strip.js): the one before is asked for once the scroll nears the loaded range's left end,
-// at most 3 are kept, and only boxes near the visible range are drawn.
+// at most 3 are kept, and only boxes near the visible range are drawn (a quarter view each side).
 // A box's detail card: pointing at a box (150 ms) or focusing it opens one card with the request's whole life, from
 // what the loaded hours brought (no request of its own); a click or Enter pins it and picks its work (Tab then goes
 // into the card), Esc closes both. Only one at a time.
@@ -278,16 +278,17 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     lay = { from, to, k, L, R, W, X, fx, y, byId, bars, more: laid.more, geo, drop, open, waits, topOf, none: Boolean(!model.requests.length && !model.dots.length) };
     svg.setAttribute('width', W); svg.setAttribute('height', height); svg.setAttribute('viewBox', `0 0 ${W} ${height}`);
     stage.style.width = `${W}px`; stage.style.height = `${height}px`;
-    time.scrollLeft = follow ? W - vw : anchor != null ? X(anchor) - vw / 2 : time.scrollLeft;
+    const want = follow ? W - vw : anchor != null ? X(anchor) - vw / 2 : time.scrollLeft;
+    if (Math.abs(want - time.scrollLeft) > 0.5) { time.scrollLeft = want; if (aim != null) glide(aim); } // a smooth scroll under way goes on to its time
   }
 
-  // Draw what is near the visible range (half a view each side) from `lay`: a scroll moves no box, it only adds the
+  // Draw what is near the visible range (a quarter view each side) from `lay`: a scroll moves no box, it only adds the
   // ones coming into view and drops the ones gone far out of it.
   function draw() {
     if (!lay) return;
     const { L, R, X, fx, y, byId, bars, geo, drop, open, from, to } = lay;
     const sl = time.scrollLeft; const vw = time.clientWidth;
-    const near = (x0, x1) => x1 >= sl - vw / 2 && x0 <= sl + 1.5 * vw;
+    const near = (x0, x1) => x1 >= sl - vw / 4 && x0 <= sl + 1.25 * vw;
     const seen = (x0, x1) => x1 >= sl && x0 <= sl + vw;
     const live = strip.live; const now = Date.now();
     const inWork = (q) => picked != null && q.work === picked;
@@ -304,7 +305,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     if (edge) {
       const cls = loading ? 'tl-edge load' : failed ? 'tl-edge fail' : 'tl-edge start';
       at(gEdge, 'e:l', 'line', { x1: L, x2: L, y1: HEAD - 16, y2: height, class: cls });
-      const tw = textW(edge, CW * 0.9); tk.push({ kind: 'end', x0: L, x1: L + 6 + tw + (failed && !loading ? textW(S.team.retry, CW) + 6 : 0), key: 'e:t', skip: true });
+      const tw = textW(edge, CW); tk.push({ kind: 'end', x0: L, x1: L + 6 + tw + (failed && !loading ? textW(S.team.retry, CW) + 6 : 0), key: 'e:t', skip: true }); // 10 px mono: CW over-measures it a little, a gap before Retry
       at(gEdge, 'e:t', 'text', { x: L + 5, y: HEAD - 10, class: `${cls} tl-edge-t` }, edge);
       if (failed && !loading) {
         at(gEdge, 'e:r', 'text', { x: L + 5 + tw + 6, y: HEAD - 10, class: 'tl-edge-retry', role: 'button', tabindex: 0 }, S.team.retry);
@@ -428,7 +429,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     const g = anchorOf(cardId);
     if (!q || !g) { closeCard(); return; }
     // the card tells how the request stands now: working only while its bot's agent runs (the newest live rows)
-    const c = cardOf(q, model.window, Date.now(), (live ?? model).rows.find((r) => r.name === q.to)?.line?.kind === 'running');
+    const c = cardOf(q, model.window, Date.now(), (liveM ?? model).rows.find((r) => r.name === q.to)?.line?.kind === 'running');
     const key = JSON.stringify([q, c]);
     if (key !== cardKey) { // the age ticks once a minute: the card is built again only when what it says changed
       cardKey = key;
@@ -565,7 +566,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     openCard(id, true); if (was !== picked) repaint();
   }
   gBars.addEventListener('click', (e) => { const id = barAt(e.target); const m = moreAt(e.target); if (moved) return; if (id) pickBar(id); else if (m) openList(m); });
-  time.addEventListener('click', (e) => { if (!barAt(e.target) && !moreAt(e.target) && !moved) { if (pinned) closeCard(); pick(null); } }); // empty lane space: the pick and its card
+  time.addEventListener('click', (e) => { if (!barAt(e.target) && !moreAt(e.target) && !e.target.closest?.('[data-w], .tl-edge-retry') && !moved) { if (pinned) closeCard(); pick(null); } }); // empty lane space: the pick and its card
 
   const dur = (ms) => (ms < 60e3 ? '<1m' : ago(ms));
   let storyKey = '';
@@ -573,8 +574,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     const w = picked != null ? model.works?.[picked] : null;
     story.hidden = !w;
     if (!w) { if (storyKey) { storyKey = ''; sMain.replaceChildren(); } return; }
-    const { to, live } = model.window;
-    const key = JSON.stringify([w, live ? Math.floor(to / 60e3) : to, cardId]);
+    const now = Date.now(); const key = JSON.stringify([w, Math.floor(now / 60e3), cardId]); // an open step's age is to now, whatever hours are loaded
     if (key === storyKey) return;
     storyKey = key;
     const T = S.team.story;
@@ -587,7 +587,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
       const row = st.bar ? el('button', `tl-s-step${st.on ? ' on' : ''}`) : li;
       if (st.bar) { row.type = 'button'; row.dataset.f = st.id; if (st.on) row.setAttribute('aria-current', 'step'); row.addEventListener('click', () => openCard(st.id, true)); li.append(row); }
       row.append(el('span', 'tl-s-n', circled(st.step)), el('span', 'num', clock(st.at)), ' · ', botDot(st.from), name(st.from), ' → ', ...st.tos.flatMap((t, i) => [i ? ', ' : '', botDot(t), name(t)]),
-        `: ${st.subject} · `, el('span', 'num', st.end == null ? dur(to - st.at) : dur(st.end - st.at)));
+        `: ${st.subject} · `, el('span', 'num', st.end == null ? dur(now - st.at) : dur(st.end - st.at)));
       return li;
     }));
     const kids = [head, steps];
@@ -674,7 +674,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     const parts = [...strip.past.map((p) => p.model), ...(strip.live ? [liveM] : [])];
     const m = mergeParts(parts, { from, to, live: strip.live }, now);
     show({ ...m, rows: liveM.rows });
-    check();
+    check(); seek();
   }
 
   // ---- the hours: the one before is fetched once the scroll nears the loaded range's left end (half a view), the
@@ -686,7 +686,10 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
   function check() {
     if (!fetchWindow || busy || !lay || document.hidden) return;
     const sl = time.scrollLeft; const vw = time.clientWidth; const now = Date.now();
-    if (lay.L > sl - vw / 2) { const s = wantEarlier(strip, now); if (s && !again(s)) { void load(s); return; } }
+    if (lay.L > sl - vw / 2 && !atStart(strip, now)) {
+      if (strip.seam == null) { strip = { ...strip, seam: liveFrom(strip, now) }; liveModel(now); } // the live hour stops sliding: the hour before is one fixed hour
+      const s = wantEarlier(strip, now); if (s && !again(s)) { void load(s); return; }
+    }
     if (!strip.live && lay.R < sl + 1.5 * vw) {
       const s = wantLater(strip, now);
       if (s === 'live') { strip = addLive(strip); liveModel(now); paint(now); return; } else if (s && !again(s)) void load(s);
@@ -699,21 +702,34 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     try { got = await fetchWindow(slot); } catch { /* the left end says it failed, with Retry */ }
     busy = false; loading = null;
     if (!shown) return;
-    if (!got?.lanes) { failed = slot; draw(); paintHead(); return; }
+    if (!got?.lanes) { failed = slot; goTo = null; draw(); paintHead(); return; }
     const now = Date.now();
     const n = addSlot({ ...strip, first: got.first ?? strip.first }, { ...slot, model: withSid(got.lanes) }, now);
     strip = n ?? { ...strip, first: got.first ?? strip.first }; // not next to the range any more (back to now meanwhile): dropped
     if (n) liveModel(now); // the seam may be new
     paint(now);
   }
-  gEdge.addEventListener('click', (e) => { if (e.target.closest?.('.tl-edge-retry')) { failed = null; check(); } });
-  gEdge.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('.tl-edge-retry')) { e.preventDefault(); failed = null; check(); } });
+  const retryNow = () => { failed = null; lastLoad = { slot: null, at: 0 }; check(); };
+  gEdge.addEventListener('click', (e) => { if (e.target.closest?.('.tl-edge-retry')) retryNow(); });
+  gEdge.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('.tl-edge-retry')) { e.preventDefault(); retryNow(); } });
 
-  /** Scroll to a request's box (a chip, "waiting on …"): its middle in the middle of the view. */
+  /** Scroll to a request's box (a chip, "waiting on …"): its middle in the middle of the view. Sent before the loaded
+   *  range (an ask open for hours): to the left end, so the hours before load one by one until its box is in. */
+  let goTo = null;
+  let aim = null; // where a smooth scroll is going, as a time: an hour joined or dropped meanwhile moves it, not the scroll's end
+  function glide(t) {
+    aim = t; const left = lay.X(t) - time.clientWidth / 2;
+    time.scrollTo({ left, behavior: reduced() ? 'auto' : 'smooth' });
+  }
   function scrollToReq(id) {
-    const b = lay?.bars.find((x) => x.id === id) ?? lay?.more.find((m) => m.ids.includes(id));
-    if (!b) return;
-    time.scrollTo({ left: (b.x0 + b.x1) / 2 - time.clientWidth / 2, behavior: reduced() ? 'auto' : 'smooth' });
+    goTo = id; seek();
+  }
+  function seek() {
+    if (!goTo || !lay) return;
+    const b = lay.bars.find((x) => x.id === goTo) ?? lay.more.find((m) => m.ids.includes(goTo));
+    if (b) { goTo = null; glide(timeAt(lay.X, lay.from, lay.to, (b.x0 + b.x1) / 2)); return; }
+    if (!fetchWindow || atStart(strip, Date.now()) || !model.requests.some((q) => q.id === goTo)) { goTo = null; return; }
+    follow = false; stop(); time.scrollLeft = 0; check();
   }
   /** "waiting on …": picks the newest open request's work and scrolls to its box. */
   function waitPick(id) {
@@ -724,11 +740,12 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
   gWaitText.addEventListener('keydown', (e) => { const id = e.target.closest?.('[data-w]')?.dataset.w; if (id && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); waitPick(id); } });
 
   function backToNow() {
+    aim = null; goTo = null;
     if (strip.live) { follow = true; time.scrollTo({ left: time.scrollWidth, behavior: reduced() ? 'auto' : 'smooth' }); run(); paintHead(); return; }
-    dropTime(); strip = { ...liveOnly(), first: strip.first }; failed = null; follow = true;
+    dropTime(); strip = { ...liveOnly(), first: strip.first }; failed = null; follow = true; goTo = null;
     liveModel(Date.now()); paint(); run();
   }
-  const page = (d) => time.scrollBy({ left: d * time.clientWidth, behavior: reduced() ? 'auto' : 'smooth' });
+  const page = (d) => { if (lay) glide(timeAt(lay.X, lay.from, lay.to, Math.min(lay.R, Math.max(lay.L, (aim != null ? lay.X(aim) : time.scrollLeft + time.clientWidth / 2) + d * time.clientWidth)))); };
   earlier.addEventListener('click', () => page(-1));
   later.addEventListener('click', () => page(1));
   toNow.addEventListener('click', backToNow);
@@ -743,17 +760,21 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     frame = requestAnimationFrame(() => {
       frame = 0;
       if (!lay) return;
+      const vw = time.clientWidth; const max = time.scrollWidth - vw;
+      if (aim != null) { const x = lay.X(aim) - vw / 2; if (Math.abs(time.scrollLeft - x) < 2 || (x <= 0 && time.scrollLeft <= 1) || (x >= max && time.scrollLeft >= max - 1)) aim = null; } // got there
       const f = strip.live && time.scrollLeft >= time.scrollWidth - time.clientWidth - 2;
       if (f !== follow) { follow = f; if (f) { run(); paint(); return; } stop(); }
       draw(); paintHead(); paintChips(); check();
     });
   }, { passive: true });
+  time.addEventListener('wheel', () => { aim = null; goTo = null; }, { passive: true }); // the user's own scroll wins
   // a mouse drags the lanes (touch and trackpads scroll them natively); a drag picks nothing
   let drag = null; let moved = false;
   time.addEventListener('pointerdown', (e) => {
     moved = false;
     if (e.button !== 0) return;
     if (!barAt(e.target) && !moreAt(e.target)) closeCard(); // a press beside the bars closes even a pinned card
+    aim = null; goTo = null;
     if (e.pointerType === 'mouse') drag = { x: e.clientX, sl: time.scrollLeft, dx: 0 }; // captured only once it moves: a plain click must still land on its bar
   });
   time.addEventListener('pointermove', (e) => {
