@@ -126,6 +126,7 @@ export function laneModel(sessions, now = Date.now(), { from: f, to: t } = {}) {
 
 const ask = (m) => m.type === 'handoff' || m.type === 'question';
 const SAME_MS = 60e3; // one sender's requests this close to different bots are one step (sent at once)
+const RE = /^(re:\s*)+/i; const bare = (s = '') => s.replace(RE, '').trim(); // a subject without its "Re:"
 const CAST_MS = 2 * 60e3; // one sender's same subject to several bots this close (from the first) is one work, one step
 /** A work's name: its first request's subject cleaned (lane-layout.js cleanTitle: no "Re:", "[project]", owner/repo). */
 export const workName = cleanTitle;
@@ -134,7 +135,8 @@ export const projectOf = (subject = '') => /^(?:re:\s*)*\[([^\]]+)\]/i.exec(subj
 /**
  * Requests grouped into works (pure). A request joins: the work of the request it was sent while handling (`via`,
  * from the sender's own log; a reply joins its request by pairing already), unless the two already carry different
- * "[project] #N"; any request with the same "[project] #N" after "Re:"; then a broadcast: one sender's request with
+ * "[project] #N"; any request with the same "[project] #N" after "Re:"; a "Re: <subject>" request with no such turn:
+ * the newest earlier request its sender got with that subject (from its receiver first); then a broadcast: one sender's request with
  * the same cleaned subject to another bot within 2 minutes of the first; else it is a work of its own. Never by a
  * similar subject.
  * @returns {Map<object, { step: number, work: { id, name, steps: { m, step }[] } }>} per request message; id: the
@@ -153,7 +155,7 @@ export function worksOf(mail) {
   };
   const tags = new Map();
   for (const m of reqs) {
-    const t = topic({ subject: (m.subject ?? '').replace(/^(re:\s*)+/i, '') });
+    const t = topic({ subject: bare(m.subject) });
     if (!t) continue;
     tagsOf.set(m, new Set([t]));
     if (tags.has(t)) join(m, tags.get(t)); else tags.set(t, m);
@@ -162,6 +164,14 @@ export function worksOf(mail) {
   // the same turn, starting #150 starts a second work)
   const clash = (a, b) => { const x = tagsOf.get(root(a)); const y = tagsOf.get(root(b)); return x?.size && y?.size && ![...x].some((t) => y.has(t)); };
   for (const m of reqs) { const p = m.via && byId.get(m.via); if (p && !clash(m, p)) join(m, p); }
+  // then a "Re:" request with no turn to go by: it answers what its sender got, so it joins the newest earlier request
+  // to its sender whose subject is the same once "Re:" goes (exact, never similar), the one from its receiver first
+  for (const m of reqs) {
+    if (!RE.test(m.subject ?? '') || (m.via && byId.has(m.via))) continue;
+    const s = bare(m.subject); const got = reqs.filter((q) => q.at < m.at && q.to === m.from && bare(q.subject) === s);
+    const p = got.findLast((q) => q.from === m.to) ?? got.at(-1);
+    if (p && !clash(m, p)) join(m, p);
+  }
   // then a broadcast: one sender's same cleaned subject to other bots within CAST_MS of the first is that one's work
   const casts = new Map(); // sender + name -> { m: the first, to: its receivers }
   for (const m of reqs) {

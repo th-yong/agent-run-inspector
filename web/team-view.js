@@ -28,6 +28,7 @@ const reduced = () => Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: 
 const ROW = 60; const HEAD = 26; const DIVIDER = 22; // px: a bot's row, the axis labels, a gap above another team
 const BAR = 15; const LANE_GAP = 4; const CW = 6.4; // px: a bar's height, between its two lanes, a label character
 const BAR_MAX = 170; const DRIFT = 60; const CHIP_MAX = 230; // px: a closed box at most, how far a box is pushed before "+N", a chip at most
+const MIN_W = Math.ceil(18 + 4 * CW); // px: a box shrunk near now keeps 3 characters and "…" (fitText's least)
 const NARROW = 560; // px: a Team panel narrower takes the plugin's measures (a 96 px name column, boxes 96 px, 30 px drift)
 const WHEEL = 120; // sideways scroll that turns a page
 const CARD_W = 320; const CARD_GAP = 8; const OPEN_MS = 150; const CLOSE_MS = 120; // the detail card
@@ -84,6 +85,17 @@ export function storyRows(w, requests, cardId) {
 }
 /** Where the card goes: a click or Enter picked its work, so it docks in the story; hover or focus floats it by its bar. */
 export const cardHome = (pinned, picked) => (pinned && picked ? 'story' : 'float');
+
+/** Rebuild the lanes; a focused bar that went (a step folded back into "+N" once the pick cleared) gives focus to its
+ *  home, `home(id)`: the "+N" box now holding it. Esc, Enter or a click on the bar: focus never falls to the page. */
+export function refocus(doc, rebuild, home) {
+  const a = doc.activeElement; const id = a?.closest?.('.tl-bar')?.dataset.l;
+  rebuild();
+  if (id && !a.isConnected) home(id)?.focus();
+}
+
+/** A "+N" box's words: its count, then each picked step in it once, in order ("+4 ③④"). */
+export const crowdText = (n, steps) => { const k = [...new Set(steps.map((q) => q.step))].sort((a, b) => a - b).map(circled).join(''); return k ? `${S.team.more(n)} ${k}` : S.team.more(n); };
 
 export function openBar(q, rows, live, tail) {
   if (!live) return { state: tail, tip: false };
@@ -265,9 +277,10 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     const inWork = (q) => picked != null && q.work === picked;
     const shownReqs = model.requests.filter((q) => (q.end == null || q.end >= from) && y.has(q.to) && y.has(q.from)).map((q) => {
       const label = inWork(q) ? `${circled(q.step)} ${q.label}` : q.label;
-      return { ...q, label: q.end == null ? `${label} · ${openTail(q)}` : label, tail: q.end != null && q.end - q.at >= 60e3 ? ` · ${dur(q.end - q.at)}` : '' };
+      return { ...q, label: q.end == null ? `${label} · ${openTail(q)}` : label, tail: q.end != null && q.end - q.at >= 60e3 ? ` · ${dur(q.end - q.at)}` : '',
+        ...(inWork(q) ? { mark: circled(q.step) } : {}) }; // in a "+N", its box makes room for the step's number
     });
-    const laid = barLayout(shownReqs, { x: X, left: L, right: R, cw: CW, maxW: narrow ? 96 : BAR_MAX, drift: narrow ? 30 : DRIFT, minW: narrow ? 30 : 40 });
+    const laid = barLayout(shownReqs, { x: X, left: L, right: R, cw: CW, maxW: narrow ? 96 : BAR_MAX, drift: narrow ? 30 : DRIFT, minW: MIN_W, keep: true });
     const bars = laid.bars.map((b) => (b.text || !inWork(byId.get(b.id)) ? b : { ...b, text: circled(byId.get(b.id).step), place: 'left' })); // a picked step keeps its number
     folded = new Map(laid.more.flatMap((m) => m.ids.map((id) => [id, `m:${m.row}:${m.ids[0]}`])));
     // Every label's box first: open work and "waiting on …" always win; a closed bar's text that would cross one (or
@@ -337,17 +350,17 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
       }
     });
     // a row's crowd: one "+N" box, a press lists them in the card
-    const crowdSteps = []; // the picked work's step in a "+N": its connector ends at that box
+    const crowdSteps = []; // the picked work's steps in a "+N": their connectors end at that box
     for (const m of laid.more) {
       const k = `m:${m.row}:${m.ids[0]}`; const top = topOf(m.row, m.lane);
-      const step = m.ids.map((id) => byId.get(id)).find(inWork); // a picked step in it: full strength, "+4 ③"
-      const text = step ? `${S.team.more(m.ids.length)} ${circled(step.step)}` : S.team.more(m.ids.length);
+      const steps = m.ids.map((id) => byId.get(id)).filter(inWork); // the picked steps in it: full strength, "+4 ③④"
+      const text = crowdText(m.ids.length, steps);
       const mw = Math.max(m.x1 - m.x0, textW(text, CW) + 12);
-      const g = at(gBars, k, 'g', { class: `tl-crowd${k === listing ? ' hot' : ''}${step ? ' in' : ''}`, 'data-m': k, role: 'button', tabindex: 0, transform: `translate(${m.x0} ${top})`,
+      const g = at(gBars, k, 'g', { class: `tl-crowd${k === listing ? ' hot' : ''}${steps.length ? ' in' : ''}`, 'data-m': k, role: 'button', tabindex: 0, transform: `translate(${m.x0} ${top})`,
         'aria-label': S.team.moreReqs(m.ids.length), 'aria-haspopup': 'dialog' });
       at(g, `${k}:r`, 'rect', { width: mw, height: BAR, rx: 4 });
       at(g, `${k}:l`, 'text', { x: mw / 2, y: BAR / 2 + 4, 'text-anchor': 'middle', class: 'tl-bt' }, text);
-      if (step) crowdSteps.push({ id: step.id, step: step.step, from: step.from, to: step.to, x0: m.x0, x1: m.x0 + mw, y: top + BAR / 2, y0: top, y1: top + BAR });
+      for (const st of steps) crowdSteps.push({ id: st.id, step: st.step, from: st.from, to: st.to, x0: m.x0, x1: m.x0 + mw, y: top + BAR / 2, y0: top, y1: top + BAR });
       at(g, `${k}:t`, 'title', {}, m.ids.map((id) => { const q = byId.get(id); return `${clock(q.at)} ${q.from} → ${q.to} · ${cleanTitle(q.subject)}`; }).join('\n'));
       mores.set(k, m.ids);
     }
@@ -495,7 +508,11 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
   });
   // ---- picking a work: no request, only the window's model drawn again ----
   function repaint() { if (model?.rows.length && !document.hidden) { paintTime(); paintStory(); paintChips(); } }
-  function pick(id) { if (picked === id) return; picked = id; repaint(); }
+  function pick(id) {
+    if (picked === id) return;
+    picked = id;
+    refocus(document, repaint, (q) => homeOf(q, mores, kept)); // the bar is gone: its "+N", not a bar (no card opens)
+  }
   /** A click or Enter on a bar: pins its card and picks its work; on the pinned bar of the picked work, clears both. */
   function pickBar(id) {
     const q = model?.requests.find((r) => r.id === id);

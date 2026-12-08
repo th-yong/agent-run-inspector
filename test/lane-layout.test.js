@@ -317,3 +317,78 @@ test('focus after a pick from "+N": its bar, else the "+N" box it is in', () => 
   const kept = new Map([['b:a', 'bar a'], ['m:Dev:x', 'crowd']]); const mores = new Map([['m:Dev:x', ['x', 'y']]]);
   assert.deepEqual([homeOf('a', mores, kept), homeOf('y', mores, kept), homeOf('z', mores, kept)], ['bar a', 'crowd', undefined]);
 });
+
+// ---- keep (the web's Team view): no closed box left a dot, open work keeps its words, the picked box wins room ----
+// The Designer and Dev rows of the Team view's 420 px fixture (?real=1), as x already: a 171 px time area
+const at = (xs) => (t) => xs.get(t);
+const narrow = { left: 4, right: 161, cw: 6.4, maxW: 96, drift: 30, minW: 44, keep: true };
+const k = (id, to, px, open, label, tail = '') => ({ id, from: 'Lead', to, kind: 'handoff', at: px, end: open ? null : px, label, tail });
+const row420 = [k('a', 'Designer', 11, false, '리뷰 #156'), k('b', 'Designer', 12.2, false, '부하 기준 변경: 10 → 12'), k('c', 'Designer', 14.4, false, '부하 기준 다시 변경: 20'),
+  k('d', 'Designer', 54.8, false, '? 업데이트 창 버전 표시', ' · 1m'), k('e', 'Designer', 89, false, '#157 B안 구현', ' · 6m'), k('f', 'Designer', 135.8, false, '#157 B안 구현', ' · 3m'),
+  k('o', 'Designer', 147.7, true, 'B안 실데이터 개선 · 7m'),
+  k('g', 'Dev', 6.2, false, '#156 후속 2건'), k('h', 'Dev', 12.3, false, '부하 기준 변경: 10 → 12'), k('i', 'Dev', 14.5, false, '부하 기준 다시 변경: 20'),
+  ...[15.7, 15.9, 16.1, 16.3].map((px, n) => k(`j${n}`, 'Dev', px, false, '#156 후속 2건')), k('l', 'Dev', 101.2, false, '#157 B안 구현'), k('p', 'Dev', 150.1, true, 'Team view B 후속 · 5m')];
+const x420 = at(new Map(row420.map((q) => [q.at, q.at])));
+const hits = (all) => all.filter((a) => all.some((b) => b !== a && a.row === b.row && a.lane === b.lane && a.x0 < b.x1 - 0.01 && b.x0 < a.x1 - 0.01));
+
+test('keep, 420 px: every closed box keeps a few characters or goes into "+N"; an open bar after a "+N" keeps words', () => {
+  const before = barLayout(row420, { ...narrow, x: x420, minW: 30, keep: false });
+  assert.ok(before.bars.some((b) => !b.open && !b.text), 'without keep: a closed box with only its dot');
+  assert.ok(before.bars.some((b) => b.open && !b.text), 'without keep: an open bar with no words');
+  const { bars, more } = barLayout(row420, { ...narrow, x: x420 });
+  for (const b of bars) assert.ok(b.text.length >= 3, `${b.id} says something: "${b.text}"`);
+  assert.deepEqual(hits([...bars, ...more]), [], 'no box over a box');
+  const all = new Set([...bars.map((b) => b.id), ...more.flatMap((m) => m.ids)]);
+  assert.equal(all.size, row420.length, 'every request is a box or in a "+N"');
+  const p = bars.find((b) => b.id === 'p');
+  assert.equal(p.place, 'left'); assert.match(p.text, /^Team/);
+  const stop = Math.max(...more.filter((m) => m.row === 'Dev' && m.lane === p.lane).map((m) => m.x1));
+  assert.ok(p.x0 - 5 - textW(p.text, 6.4) >= stop, 'its words start after the "+N", which moved left for them');
+  const g = bars.find((b) => b.id === 'g');
+  assert.ok(g.text.endsWith('…') && g.text.length >= 3, 'the box before that "+N" is cut, a few characters kept');
+});
+
+test('keep: a box near now with both lanes full goes into "+N" instead of covering the older box', () => {
+  const xs = timeX(END, 0, 200, 60 * M);
+  const reqs = [q('a', 'Dev', 40, 39, { label: 'Older one' }), q('b', 'Dev', 30, 29, { label: 'x'.repeat(20) }), q('c', 'Dev', 3, 2, { label: 'Newest' }), q('d', 'Dev', 2, 1, { label: 'Fresh' })];
+  const off = barLayout(reqs, { x: xs, left: 0, right: 200, cw: 6, keep: false });
+  assert.ok(off.bars.some((b) => !b.text), 'without keep: a box under the newest is a dot');
+  const on = barLayout(reqs, { x: xs, left: 0, right: 200, cw: 6, minW: 42, keep: true });
+  assert.ok(on.bars.every((b) => b.text), 'every box shows words');
+  assert.deepEqual(hits([...on.bars, ...on.more]), []);
+  assert.equal(on.bars.length + on.more.reduce((n, m) => n + m.ids.length, 0), 4);
+});
+
+test('keep: the picked box (mark) is never folded or shrunk and wins over the closed boxes beside it; its "+N" mark widens the box', () => {
+  const xs = timeX(END, 0, 600, 60 * M);
+  const reqs = [q('a', 'Dev', 30, 29, { label: 'A'.repeat(20) }), q('b', 'Dev', 29.5, 29, { label: 'B'.repeat(20) }), q('c', 'Dev', 29, 28, { label: 'Picked one', mark: '③' })];
+  const off = barLayout(reqs, { ...o, x: xs, keep: false });
+  assert.equal(off.bars.find((b) => b.id === 'c'), undefined, 'without keep it folds into "+N"');
+  const on = barLayout(reqs, { ...o, x: xs, keep: true });
+  const c = on.bars.find((b) => b.id === 'c');
+  assert.equal(c.text, 'Picked one', 'its words whole');
+  assert.ok(on.bars.filter((b) => b.id !== 'c' && b.lane === c.lane).every((b) => b.x1 <= c.x0), 'the box beside it ends before it');
+  assert.ok(on.bars.every((b) => b.text), 'and keeps a few characters');
+  const crowd = [q('a', 'Dev', 30, 29), q('b', 'Dev', 29.9, 29), q('c', 'Dev', 29.8, 29, { mark: '③' }), q('d', 'Dev', 29.7, 29, { mark: '④' }), q('e', 'Dev', 29.6, 29, { mark: '③' })];
+  const [m] = barLayout(crowd, { ...o, x: xs }).more;
+  const [m0] = barLayout(crowd.map(({ mark, ...r }) => r), { ...o, x: xs }).more;
+  assert.equal(m.ids.length, 3); assert.ok(m.x1 - m.x0 >= textW('+3 ③④', 6) + 12, '"+3 ③④" fits'); assert.equal(m0.x1 - m0.x0, textW('+3', 6) + 12, 'no marks: as before');
+});
+
+test('keep, 420 px with a work picked: no box over a box, the pick keeps words, no box pushed back over a "+N"', () => {
+  const picked = row420.map((r) => (r.id === 'c' ? { ...r, label: `① ${r.label}`, mark: '①' } : r));
+  const { bars, more } = barLayout(picked, { ...narrow, x: x420 });
+  assert.deepEqual(hits([...bars, ...more]), []);
+  assert.ok(bars.find((b) => b.id === 'c').text.startsWith('① 부하'));
+  for (const b of bars) assert.ok(b.text.length >= 3, `${b.id}: "${b.text}"`);
+});
+
+test('keep, 420 px with another work picked: an open bar after a "+N" keeps its label, cut with …, the picked box before it keeping a few characters', () => {
+  for (const id of ['a', 'g']) { // Designer's 리뷰 #156 (open bar o after its "+N"), Dev's #156 후속 2건 (open bar p)
+    const picked = row420.map((r) => (r.id === id ? { ...r, label: `① ${r.label}`, mark: '①' } : r));
+    const { bars, more } = barLayout(picked, { ...narrow, x: x420 });
+    for (const o of bars.filter((b) => b.open)) assert.ok(o.text.length >= 3 && o.place === 'left', `${o.id}: "${o.text}" with ${id} picked`);
+    assert.ok(bars.find((b) => b.id === id).text.startsWith('① '), 'the pick keeps its number and a few characters');
+    assert.deepEqual(hits([...bars, ...more]), []);
+  }
+});

@@ -104,7 +104,7 @@ const asks = (m) => m.type === 'handoff' || m.type === 'question';
  * Which request each received request was sent while handling (the Team view's work grouping, rule 2), from the
  * senders' own logs (orca.js BotMail `sent`). Pure.
  * - A messageId the send printed is the received message's id: exact.
- * - Else the send's literal receiver, sender and subject, within SEND_SLACK_MS of when the receiver logged it, one to
+ * - Else the send's literal receiver, sender and subject ("Re:" aside), within SEND_SLACK_MS of when the receiver logged it, one to
  *   one: a send that could be two messages (the same subject sent twice) or a message two sends could be is left out.
  * @param {{ name: string, mail?: object[], sent?: { at, in, ids?: string[], sends: { to, subject }[] }[] }[]} runs
  * @returns {Map<string, string>} received message id -> the request id of the turn it was sent in
@@ -119,9 +119,9 @@ export function sentVia(runs, slack = SEND_SLACK_MS) {
     // ponytail: printed ids are a set, never matched to sends by order (a call that pipes one send through tail mixes them)
     if (!c.ids?.length) for (const s of c.sends ?? []) loose.push({ ...s, from: r.name, at: c.at, in: c.in });
   }
-  const lc = (s) => s.toLowerCase();
+  const lc = (s) => s.toLowerCase(); const bare = (s = '') => s.replace(/^(re:\s*)+/i, '').trim(); // "Re:" aside
   const left = [...got.values()].filter((m) => !via.has(m.id));
-  const hits = loose.map((s) => left.filter((m) => m.from === s.from && lc(m.to) === lc(s.to) && m.subject === s.subject && Math.abs(m.at - s.at) <= slack));
+  const hits = loose.map((s) => left.filter((m) => m.from === s.from && lc(m.to) === lc(s.to) && bare(m.subject) === bare(s.subject) && Math.abs(m.at - s.at) <= slack));
   const times = new Map();
   for (const h of hits) for (const m of h) times.set(m.id, (times.get(m.id) ?? 0) + 1);
   hits.forEach((h, i) => { if (h.length === 1 && times.get(h[0].id) === 1) via.set(h[0].id, loose[i].in); });
