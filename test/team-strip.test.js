@@ -139,3 +139,19 @@ test('clock labels on round times, the step from the scale; midnight marked; the
   assert.equal(rangeText(now - 25 * H, now - 24 * H, false, now), 'Dec 7 13:52–14:52 · past');
   assert.equal(rangeText(new Date(2026, 11, 7, 23, 30).getTime(), new Date(2026, 11, 8, 0, 30).getTime(), false, now), 'Dec 7 23:30 – Dec 8 00:30 · past');
 });
+
+test('an open box too near now starts earlier at its full width, on the next lane rather than over the box before it (Designer)', async () => {
+  const { openStart } = await import('../web/team-view.js');
+  const k = 1100 / H; const times = Array.from({ length: 60 }, (_, i) => T - 60 * M + i * M);
+  const ax = stripAxis(times, { from: T - H, to: T, k }); const R = ax.width;
+  const before = { id: 'c', from: 'Lead', to: 'Dev', kind: 'handoff', at: T - 9 * M, end: T - 8 * M, label: 'Build the export', tail: '' };
+  const label = '? Check focus order'; const tail = ' · 6m'; const w = Math.min(170, 18 + textW(label + tail, 6.4));
+  const sent = T - 2 * M; const at = openStart(sent, w, { x: ax.x, from: T - H, to: T, right: R });
+  assert.ok(at < sent, 'it starts earlier'); assert.ok(Math.abs(ax.x(at) + w - R) < 0.5, 'and ends at now');
+  const { bars } = barLayout([before, { id: 'o', from: 'Reviewer', to: 'Dev', kind: 'question', at, end: at, label, tail }], { x: ax.x, left: 0, right: R, ...WEB });
+  const [c, o] = ['c', 'o'].map((id) => bars.find((b) => b.id === id));
+  assert.ok(Math.abs(o.x1 - o.x0 - w) < 1e-6, 'its full width, not squeezed');
+  assert.ok(c.x1 > o.x0, 'the box before reaches where it now starts');
+  assert.notEqual(o.lane, c.lane, 'so it takes the next lane, never overlapping');
+  assert.equal(openStart(T - 40 * M, w, { x: ax.x, from: T - H, to: T, right: R }), T - 40 * M, 'room before now: its send time');
+});

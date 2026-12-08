@@ -57,7 +57,7 @@ ask(7.2,'Lead','Designer','[demo] B안 실데이터 개선');ask(5.9,'Lead','Dev
 }
 window.fixture={fail:new URLSearchParams(location.search).get('fail')==='1',sessions,empty:false,calls:[],opened:[],windows:[],reply(){S[3].mail.push(mail('Dev','reply','Re: Check focus order',0,{requestId:S[4].mail[1].id}));}};
 // earlier hours: the same made-up team, every message moved back by whole hours (an hour ago and before is "past")
-const pastWindow=async({from,to})=>{window.fixture.windows.push({from,to});if(window.fixture.fail)throw new Error('made-up failure');const back=Math.round((now-to)/3600000)*3600000;
+const pastWindow=async({from,to})=>{window.fixture.windows.push({from,to});if(window.fixture.delay)await new Promise((r)=>setTimeout(r,window.fixture.delay));if(window.fixture.fail)throw new Error('made-up failure');const back=Math.round((now-to)/3600000)*3600000;
  const h=back/3600000;const re=(id)=>id&&`${id}-${h}h`; // each earlier hour its own messages (ids), as real hours have
  // plus the made-up messages that really fall in that hour (an ask open over an hour: its box is in the hour before)
  const shifted=sessions.map(s=>({...s,mail:[...s.mail.map(x=>({...x,at:x.at-back,id:re(x.id),...(x.requestId?{requestId:re(x.requestId)}:{}),...(x.via?{via:re(x.via)}:{})})),...(h>0?s.mail.filter(x=>x.at>=from&&x.at<=to):[])]}));

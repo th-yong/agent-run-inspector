@@ -39,6 +39,10 @@ const CARD_W = 320; const CARD_GAP = 8; const OPEN_MS = 150; const CLOSE_MS = 12
 /** Row centres: the axis first, then the rows, a gap above another team's first row. */
 export const laneRows = (rows) => rowsOf(rows, { row: ROW, head: HEAD, divider: DIVIDER });
 
+/** Where an open box `w` px wide starts on the axis `x`: its send time, or earlier when that would run past `right`
+ *  (now), so it keeps its width. barLayout then lanes it like any box: the next lane over a box it would cross. */
+export const openStart = (at, w, { x, from, to, right }) => (x(at) + w > right ? timeAt(x, from, to, right - w) : at);
+
 /** An open box's tail: its age, " · 4h"; `warn` from an hour (an ask that has waited long). */
 export const openAge = (q, now) => ({ tail: ` · ${ago(Math.max(0, now - q.at))}`, warn: now - q.at >= W_MS });
 
@@ -249,8 +253,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
       const age = openAge(q, now); open.set(q.id, age);
       // as wide as its words, like a closed box (the age goes first when cut); too near now for that, it starts earlier
       // (its send time is in its card), never squeezed against now
-      const w = Math.min(narrow ? 96 : BAR_MAX, 18 + textW(label + age.tail, CW));
-      const at = X(q.at) + w > R ? timeAt(X, from, to, R - w) : q.at;
+      const at = openStart(q.at, Math.min(narrow ? 96 : BAR_MAX, 18 + textW(label + age.tail, CW)), { x: X, from, to, right: R });
       return { ...q, label, at, end: at, tail: age.tail, ...mark };
     });
     const laid = barLayout(shownReqs, { x: X, left: L, right: R, cw: CW, maxW: narrow ? 96 : BAR_MAX, drift: narrow ? 30 : DRIFT, minW: MIN_W, keep: true });
