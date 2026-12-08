@@ -30,6 +30,9 @@ const notice = (() => {
 })();
 
 let state = parseState(location.search);
+// ?bot= focuses a Work card once per page load: a Home rebuilt later (Back from a run) leaves focus alone
+let botPending = state.bot;
+const focusBotOnce = () => { const b = botPending; botPending = null; return b; };
 let sessions = null; // null = not loaded yet
 let listError = false;
 let rootsTried = false;
@@ -145,7 +148,7 @@ function renderMain() {
       return void main.replaceChildren(emptyBlock(roots));
     }
     // nothing chosen: Home (this machine and everything running)
-    home ??= createHome({ onOpen: openFromHome, fetchLive, fetchSystem, fetchTeamWindow, getHosts, onHosts });
+    home ??= createHome({ onOpen: openFromHome, focusBot: focusBotOnce(), fetchLive, fetchSystem, fetchTeamWindow, getHosts, onHosts });
     if (main.firstChild !== home.el) main.replaceChildren(home.el);
     return void home.start();
   }
@@ -201,7 +204,7 @@ function renderMain() {
 }
 
 function openFromHome(id, agentId, tab = 'graph') {
-  state = { ...state, s: id, tab, sel: null, open: null, gsel: agentId, gopen: null };
+  state = { ...state, s: id, tab, sel: null, open: null, gsel: agentId, gopen: null, bot: null };
   writeUrl(true);
   render();
   // a click on Home's card that went away leaves focus nowhere: the opened run takes it
