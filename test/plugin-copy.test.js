@@ -23,3 +23,11 @@ test('the plugin panel draws a closed box with the words the layout gave it: nev
   assert.doesNotMatch(panel, /for \(const b of laid\.bars\)[^\n]*b\.text =/);
   assert.doesNotMatch(panel, /wordCut/);
 });
+
+test("the plugin's Install ARI pins this release: plugin/src/text.ts ARI_VERSION is package.json's (bump both)", () => {
+  const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const text = readFileSync(new URL('../plugin/src/text.ts', import.meta.url), 'utf8');
+  assert.equal(text.match(/export const ARI_VERSION = '([^']+)'/)?.[1], version);
+  const readme = readFileSync(new URL('../plugin/README.md', import.meta.url), 'utf8');
+  assert.deepEqual([...new Set(readme.match(/agent-run-inspector@[\d.]+/g))], [`agent-run-inspector@${version}`]);
+});

@@ -3,8 +3,14 @@ import type { Team, TeamState } from './protocol'
 
 /** "Install ARI"'s two steps' time limits. */
 export const STEP_MS = { npm: 180_000, service: 60_000 }
-/** The commands it runs, as the card shows and Copy copies them (install.ts runs them as argument arrays). */
-export const COMMANDS = { npm: 'npm i -g agent-run-inspector', service: 'ari service install --no-open' }
+/** The exact Agent Run Inspector "Install ARI" installs: the repo's own version, released with this plugin (a test at
+ *  the repo root fails when it isn't package.json's). Never a floating tag. */
+export const ARI_VERSION = '0.33.3'
+/** The commands it runs, as the card shows and Copy copies them (install.ts runs them as argument arrays). ARI has no
+ *  install scripts, so --ignore-scripts takes nothing from it; --no-dock: the service install leaves the Dock alone. */
+export const COMMANDS = { npm: `npm i -g --ignore-scripts agent-run-inspector@${ARI_VERSION}`, service: 'ari service install --no-open --no-dock' }
+/** What the service install leaves outside Orca, kept when this plugin is removed; the card and README say it. */
+export const LEAVES = 'Kept outside Orca, even if you remove this plugin: two LaunchAgents, ~/Library/LaunchAgents/io.github.th-yong.agent-run-inspector.plist and .login.plist; ~/Applications/Agent Run Inspector.app; ~/.config/agent-run-inspector/service.json; ~/Library/Logs/agent-run-inspector.log and ari-reports/. To remove: ari service uninstall, then npm uninstall -g agent-run-inspector.'
 export const commandsOf = (ari: boolean) => (ari ? [COMMANDS.service] : [COMMANDS.npm, COMMANDS.service])
 
 export const MIN_ARI = '0.27.0' // the first Agent Run Inspector whose GET /api/team has the bars and each bot's run and items

@@ -7,10 +7,10 @@ import { accessSync, constants, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, dirname, isAbsolute, join } from 'node:path'
 import type { Install, InstallCause } from './protocol'
-import { STEP_MS } from './text'
+import { ARI_VERSION, STEP_MS } from './text'
 
-export const NPM_ARGS = ['i', '-g', 'agent-run-inspector'] as const
-export const SERVICE_ARGS = ['service', 'install', '--no-open'] as const
+export const NPM_ARGS = ['i', '-g', '--ignore-scripts', `agent-run-inspector@${ARI_VERSION}`] as const
+export const SERVICE_ARGS = ['service', 'install', '--no-open', '--no-dock'] as const
 const TAIL = 4
 const LINE_MAX = 300
 const LOOKUP = 'printf "npm=%s\\nari=%s\\n" "$(command -v npm)" "$(command -v ari)"' // fixed: no input in it
@@ -106,8 +106,8 @@ export function causeOf(step: 'npm' | 'service', r: Run): InstallCause {
 }
 
 /**
- * The install, after a press: find npm and ari (PATH, then the login shell), `npm i -g agent-run-inspector` unless
- * ari is there, `ari service install --no-open`, then `connected()` until ARI answers. `set` gets every change.
+ * The install, after a press: find npm and ari (PATH, then the login shell), COMMANDS.npm (ARI_VERSION exactly) unless
+ * ari is there, `ari service install --no-open --no-dock`, then `connected()` until ARI answers. `set` gets every change.
  */
 export async function install(set: (i: Install) => void, connected: () => Promise<boolean>, secrets: () => string[]): Promise<void> {
   let npm = onPath('npm'); let ari = onPath('ari')

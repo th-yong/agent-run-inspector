@@ -1,6 +1,6 @@
 // What the panel shows, as data (pure: no DOM), so `orca plugin test` reads it in Node. src/panel.ts draws it.
 import type { Install, Lanes, Request, Team, TeamState, Work } from './protocol'
-import { commandsOf, MIN_ARI, STEP_MS } from './text'
+import { COMMANDS, commandsOf, LEAVES, MIN_ARI, STEP_MS } from './text'
 import { circled, cleanTitle, textW, type BarIn } from './lane-layout.js'
 import { openNow, rangeText, timeAt } from './team-strip.js'
 
@@ -198,11 +198,12 @@ export function problemOf(s: TeamState): Problem | null {
 export const CONNECTED_MS = 1_500 // "✓ Connected" shows this long, then the card fades and the team draws
 const lastData = (s: TeamState, now: number) => (s.team ? `Last data ${ago(now - s.team.at) === 'now' ? 'just now' : `${ago(now - s.team.at)} ago`}` : '')
 /** The "Install ARI" card (the Designer's five states, one card where the "isn't running" box was). `button`: its
- *  solid or quiet (outline) action; `commands`: the block with Copy; `tail`: output, 4 lines; `check`: "Check again". */
+ *  solid or quiet (outline) action; `commands`: the block with Copy; `tail`: output, 4 lines; `check`: "Check again";
+ *  `note`: what the install leaves outside Orca and how to remove it, under the commands. */
 export type Card = {
   kind: 'idle' | 'running' | 'failed' | 'nonode' | 'done'; tone: 'neutral' | 'warning'; title: string; stepOf?: string
   body?: string; faint?: string; label?: string; progress?: { from: number; to: number }; tail?: string[]
-  button?: { text: string; act: 'start' | null; quiet: boolean }; commands?: string[]; copyFirst?: boolean; check?: boolean
+  button?: { text: string; act: 'start' | null; quiet: boolean }; commands?: string[]; copyFirst?: boolean; check?: boolean; note?: string
 }
 /** The card for this state, or null (ARI answers: the team, or problemOf's box for sign-in and update). */
 export function installCard(s: TeamState, now = Date.now()): Card | null {
@@ -212,7 +213,7 @@ export function installCard(s: TeamState, now = Date.now()): Card | null {
   if (i.phase === 'running') {
     const two = i.steps === 2
     return { kind: 'running', tone: 'neutral', title: 'Installing Agent Run Inspector', stepOf: of,
-      label: i.step === 1 && two ? 'npm i -g agent-run-inspector' : 'ari service install',
+      label: i.step === 1 && two ? COMMANDS.npm : COMMANDS.service, // the exact command, as it runs
       progress: two ? (i.step === 1 ? { from: 0, to: 50 } : { from: 50, to: 100 }) : { from: 0, to: 100 }, tail: i.tail ?? [],
       button: { text: 'Installing…', act: null, quiet: false } }
   }
@@ -224,16 +225,16 @@ export function installCard(s: TeamState, now = Date.now()): Card | null {
       permission: 'No permission for global npm installs. Run the commands in your terminal.',
       network: "Couldn't reach the npm registry.",
       timeout: `Step ${of.split('/')[0]} took more than ${Math.round((i.step === 1 && i.steps === 2 ? STEP_MS.npm : STEP_MS.service) / 60_000)} min.`,
-      npm: 'npm i -g agent-run-inspector failed.',
+      npm: `${COMMANDS.npm} failed.`,
       service: 'ari service install failed.',
       noanswer: "Installed, but Agent Run Inspector didn't answer within 30 s."
     }
     return { kind: 'failed', tone: 'warning', title: `⚠ Install failed at step ${of}`, body: words[i.cause ?? 'npm'], tail: i.tail ?? [],
-      button: { text: 'Try again', act: 'start', quiet: perm }, commands, copyFirst: perm }
+      button: { text: 'Try again', act: 'start', quiet: perm }, commands, copyFirst: perm, note: LEAVES }
   }
-  if (i.phase === 'nonode') return { kind: 'nonode', tone: 'neutral', title: "Node.js and npm weren't found", body: 'Install Node.js 18+ (nodejs.org, nvm or Homebrew), then run:', commands, check: true }
+  if (i.phase === 'nonode') return { kind: 'nonode', tone: 'neutral', title: "Node.js and npm weren't found", body: 'Install Node.js 18+ (nodejs.org, nvm or Homebrew), then run:', commands, check: true, note: LEAVES }
   return { kind: 'idle', tone: 'neutral', title: s.status === 'missing' ? "Agent Run Inspector isn't installed" : "Agent Run Inspector isn't running",
-    body: 'Install it here, or run these yourself.', faint: lastData(s, now) || undefined, button: { text: 'Install ARI', act: 'start', quiet: false }, commands }
+    body: 'Install it here, or run these yourself.', faint: lastData(s, now) || undefined, button: { text: 'Install ARI', act: 'start', quiet: false }, commands, note: LEAVES }
 }
 
 /** A bot's last hour, for its detail: what it sent and got, the newest first. `request`: a bar's id its sheet opens. */

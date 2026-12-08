@@ -100,6 +100,7 @@ const cardBtn = el('button', 'btn'); cardBtn.type = 'button'
 const cmds = el('div', 'cmd'); const copy = el('button', 'cp', 'Copy'); copy.type = 'button'; const cmdLines = el('div')
 cmds.append(copy, cmdLines)
 const check = el('button', 'link lk', 'Check again'); check.type = 'button'
+const cardNote = el('div', 'nt')
 const say = el('div', 'sr'); say.setAttribute('role', 'status'); say.setAttribute('aria-live', 'polite') // the step and the result only
 let shown: Card | null = null
 let fading: ReturnType<typeof setTimeout> | undefined
@@ -118,6 +119,9 @@ copy.addEventListener('click', async () => {
   copied = setTimeout(() => { copy.textContent = 'Copy' }, 1_500)
 })
 check.addEventListener('click', () => void orca.plugin.request('install.check').catch(() => {}))
+
+/** A command's words, each kept whole when it wraps: never "agent-" / "inspector". */
+function whole(l: string) { return l.split(' ').flatMap((w, i) => [...(i ? [' '] : []), el('span', 'w', w)]) }
 
 function paintCard(s: TeamState): void {
   const c = installCard(s)
@@ -139,7 +143,7 @@ function paintCard(s: TeamState): void {
   if (c.progress) {
     pDone.style.width = `${c.progress.from}%`; pSeg.style.left = `${c.progress.from}%`; pSeg.style.width = `${c.progress.to - c.progress.from}%`
   }
-  cardLabel.textContent = c.label ?? ''
+  cardLabel.replaceChildren(...whole(c.label ?? '')); cardNote.textContent = c.note ?? ''
   tail.replaceChildren(...(c.tail ?? []).map((l) => el('div', '', l)))
   if (c.button) {
     cardBtn.textContent = c.button.text
@@ -147,13 +151,13 @@ function paintCard(s: TeamState): void {
     if (c.button.act) cardBtn.removeAttribute('aria-disabled'); else cardBtn.setAttribute('aria-disabled', 'true')
   }
   if (c.commands) {
-    cmdLines.replaceChildren(...c.commands.map((l) => { const d = el('div'); d.append(el('span', 'd', '$ '), l); return d }))
+    cmdLines.replaceChildren(...c.commands.map((l) => { const d = el('div'); d.append(el('span', 'd', '$ '), ...whole(l)); return d }))
   }
   const parts: El[] = c.kind === 'done' ? [cardOk]
     : c.kind === 'running' ? [cardHead, pbar, cardLabel, tail, cardBtn]
-    : c.kind === 'failed' ? [cardHead, cardBody, tail, ...(c.copyFirst ? [cmds, cardBtn] : [cardBtn, cmds])]
-    : c.kind === 'nonode' ? [cardHead, cardBody, cmds, check]
-    : [cardHead, cardBody, cardBtn, cmds]
+    : c.kind === 'failed' ? [cardHead, cardBody, tail, ...(c.copyFirst ? [cmds, cardBtn] : [cardBtn, cmds]), cardNote]
+    : c.kind === 'nonode' ? [cardHead, cardBody, cmds, check, cardNote]
+    : [cardHead, cardBody, cardBtn, cmds, cardNote]
   if (parts.length !== card.children.length - 1 || parts.some((p, i) => card.children[i] !== p)) card.replaceChildren(...parts, say)
   // what a screen reader hears: the step and the result, never each output line
   const words = c.kind === 'running' ? `Installing, step ${c.stepOf}` : c.kind === 'idle' ? '' : c.kind === 'failed' ? `${c.title.slice(2)}. ${c.body}` : c.title
