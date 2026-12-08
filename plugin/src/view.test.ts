@@ -2,8 +2,8 @@
 // sheet's words, the open list, the state boxes, a bot's hour.
 import { assert, test } from 'orca/testing'
 import { fakeBusy, fakeLanes, fakeTeam } from './fake'
-import { ago, busyOf, cardOf, lastHourOf, laneArgs, laneSizes, liveWindow, nameColW, nameIn, nameRows, openGroups, openRequests, openTail, pageTo, problemOf, retryShown, SPAN, storyOf, windowLabel } from './view'
-import { barLayout, foldX } from './lane-layout.js'
+import { ago, BAR, busyOf, cardOf, focusAfter, lastHourOf, laneArgs, laneSizes, laneTop, listAfter, liveWindow, nameColW, nameIn, nameRows, openGroups, openRequests, openTail, pageTo, problemOf, retryShown, SPAN, storyOf, waitAt, windowLabel } from './view'
+import { barLayout, clearLabels, cleanTitle, foldX, homeOf } from './lane-layout.js'
 import { countsOf, statusBarText, summary } from './text'
 
 const NOW = 10_000_000_000
@@ -180,4 +180,61 @@ test('the header counts what the lanes show: an idle bot\'s bar is to answer, a 
   const idle = { ...team, counts: { ...team.counts, working: 1 }, bots: team.bots.map((b) => ({ ...b, running: false, lineKind: 'idle' })) }
   assert.equal(countsOf(idle).working, 0)
   assert.deepEqual(countsOf({ ...team, lanes: undefined }), team.counts, 'no lanes (an older ARI): its own counts')
+})
+
+// QA on #163: each point below failed before its fix.
+/** fakeBusy laid out as the panel does at panel width `W` (labels as panel.ts gives them), `qa` renaming demo QA. */
+function busyAt(W: number, qa?: string) {
+  const L = fakeBusy(NOW)
+  if (qa) {
+    for (const r of L.rows) if (r.name === 'demo QA') { r.name = qa; r.label = qa }
+    for (const q of L.requests) { if (q.to === 'demo QA') q.to = qa; if (q.from === 'demo QA') q.from = qa }
+  }
+  const nw = nameColW(nameRows(L.rows).map((r) => r.label)); const R = W - 24 - nw - 4
+  const fx = foldX(L.requests.flatMap((q) => [q.at, q.end ?? q.at]), { from: NOW - SPAN, to: NOW, left: 2, right: R })
+  const reqs = L.requests.map((q) => {
+    const n = q.workName ? `${q.kind === 'question' ? '? ' : ''}${cleanTitle(q.workName)}` : q.label
+    return { ...q, label: q.end == null ? `${n} · ${ago(NOW - q.at)}` : n, tail: q.end != null && q.end - q.at >= M ? ` · ${ago(q.end - q.at)}` : '' }
+  })
+  return { L, R, ...barLayout(reqs, { x: fx.x, left: 2, right: R, ...laneArgs(W) }) }
+}
+
+test('Esc, ×, Enter or a click after a "+N" pick: focus goes to the "+N" the step folded back into, never the page', () => {
+  const plus = { el: '+N' }; const bar = { el: 'bar' }
+  const mores = new Map([['m:demo Dev:msg_c1', ['msg_c1', 'msg_c2', 'msg_c3']]])
+  const kept = new Map<string, unknown>([['m:demo Dev:msg_c1', plus]]) // the pick cleared: msg_c2's bar is gone
+  const home = (id: string) => homeOf(id, mores, kept as Map<string, Element>) as unknown
+  assert.equal(focusAfter(home, 'msg_c2', null, false), plus, 'Esc or ×: the sheet\'s request, now in "+N"')
+  assert.equal(focusAfter(home, null, 'msg_c2', true), plus, 'Enter or a click on the focused bar, which went')
+  kept.set('b:msg_c2', bar)
+  assert.equal(focusAfter(home, 'msg_c2', null, false), bar, 'still a bar: the bar')
+  assert.equal(focusAfter(home, null, 'msg_c2', false), undefined, 'the focused bar stayed: focus stays')
+})
+
+test('every closed box wide enough for words shows them, at 320, 453 and 790 (no box left a dot under "waiting on …")', () => {
+  for (const W of [320, 453, 790]) {
+    const { bars } = busyAt(W)
+    for (const b of bars.filter((x) => !x.open)) assert.ok(b.text || b.x1 - b.x0 < 18 + 4 * 4.5, `${W}: ${b.id} is ${b.x1 - b.x0} px with no words`)
+  }
+  // "waiting on …" over the lower lane never crosses the upper lane's words, which clearLabels would drop
+  const c = 100; const { text } = waitAt(c)
+  const upper = { x0: 0, x1: 100, y0: laneTop(c, 0), y1: laneTop(c, 0) + BAR }
+  assert.deepEqual(clearLabels([{ x0: 0, x1: 100, y0: text - 10, y1: text + 2, win: true }, upper]), [true, true])
+  assert.ok(waitAt(c).line < laneTop(c, 1) + BAR, 'its hairline inside the lower lane')
+})
+
+test('a long bot name at 320: the name column is wider, and open work still says its name (cut with …)', () => {
+  const { bars } = busyAt(320, 'Release-Coordinator')
+  for (const b of bars.filter((x) => x.open)) assert.ok(b.text.length >= 2 && b.place !== 'dot', `${b.id}: ${JSON.stringify(b.text)}`)
+  for (const W of [320, 453, 790]) for (const b of busyAt(W).bars.filter((x) => x.open)) assert.ok(b.text, `${W}: ${b.id}`)
+})
+
+test('a "+N" list stays open when the lanes are drawn at another size: it follows its requests to the "+N" holding them', () => {
+  const at320 = busyAt(320).more.find((g) => g.row === 'demo Dev')!; const k = `m:${at320.row}:${at320.ids[0]}`
+  for (const W of [453, 600, 790]) {
+    const mores = new Map(busyAt(W).more.map((g) => [`m:${g.row}:${g.ids[0]}`, g.ids]))
+    const now = listAfter(k, at320.ids, mores)
+    assert.ok(now && mores.get(now)!.some((id) => at320.ids.includes(id)), `${W}: ${now}`)
+  }
+  assert.equal(listAfter('m:x:gone', ['gone'], new Map([['m:y:a', ['a']]])), null, 'none holds them: the list closes')
 })

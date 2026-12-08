@@ -43,6 +43,20 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 /** The bars' sizes at panel width `W` px (the Designer's rule): a closed box at most 120 px at 320, up to the Team
  *  view's 170 (from ~453), never under 96; the push before "+N" 30 px at 320, up to the Team view's 60 (from ~640). */
 export const laneSizes = (W: number) => ({ maxW: clamp(Math.round(120 * W / 320), 96, 170), drift: clamp(Math.round(30 * W / 320), 30, 60) })
+/** A row's height and its two lanes of bars (px); a lane's top from the row's centre `c`. */
+export const ROW = 30; export const BAR = 12; export const LANE_GAP = 4
+export const laneTop = (c: number, lane: number) => c - BAR - LANE_GAP / 2 + lane * (BAR + LANE_GAP)
+/** "waiting on …" over the lower lane: its hairline near the lane's foot, its words' baseline 3 px above. Their box
+ *  (baseline −10 to +2) stays clear of the upper lane's words, which a crossing would drop (clearLabels). */
+export const waitAt = (c: number) => { const line = c + LANE_GAP / 2 + BAR - 3; return { line, text: line - 3 } }
+/** Where focus goes once the sheet closes and the lanes are drawn again: `want`'s home when asked (its bar, or the
+ *  "+N" it folded back into once the pick cleared), else, when the focused bar `on` is gone, its home; never the page. */
+export const focusAfter = <T>(home: (id: string) => T | undefined, want: string | null, on: string | null, gone: boolean): T | undefined =>
+  want ? home(want) : on && gone ? home(on) : undefined
+/** The "+N" whose list stays open once the lanes are drawn at another size: the same one, else the one now holding
+ *  any of the requests it listed; null: none holds them (the list closes). */
+export const listAfter = (key: string, ids: string[], mores: Map<string, string[]>): string | null =>
+  mores.has(key) ? key : [...mores].find(([, m]) => m.some((id) => ids.includes(id)))?.[0] ?? null
 export const BCW = 4.5 // px a character of the bars' 8 px words and "+N" (textW; the Team view's 13 px: 6.4)
 /** barLayout's options at panel width `W`, past x/left/right: the Team view's (web/team-view.js), only the sizes
  *  differ (8 px words, maxW, drift and minW from them). */

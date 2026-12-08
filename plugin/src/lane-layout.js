@@ -209,8 +209,9 @@ export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 23
       else continue;
       bars.splice(bars.indexOf(b), 1);
     }
-    // an open bar's words left of it again (a "+N" may be new); with none: a "+N" in the way moves left, the box before
-    // it keeping a few characters
+    // an open bar's words left of it again (a "+N" may be new, each now as wide as its words, not the 30 px it held);
+    // with none: a "+N" in the way moves left, the box before it keeping a few characters
+    for (const m of more) m.x1 = m.x0 + moreW(m);
     for (const o of bars.filter((b) => b.open && b.place !== 'in')) {
       const label = byId.get(o.id).label; const mode = byId.get(o.id).mark ? 'picks' : '';
       const stopAt = (x, md = mode) => Math.max(left, crowdEnd(o.row, o.lane, x), keepEnd(o.row, o.lane, x, md));

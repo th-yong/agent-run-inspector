@@ -17,11 +17,10 @@
 import type { Lanes, Request, Team, TeamState, TeamWindow } from './protocol'
 import { countsOf, summary } from './text'
 import { axisKeep, barLayout, chainPaths, circled, cleanTitle, clearLabels, fitText, foldX, homeOf, keepFocus, laneRows, laneTaken, textW, waitLayout } from './lane-layout.js'
-import { ago, BCW, busyOf, cardOf, hm, ITEM_STATUS, laneArgs, lastHourOf, liveWindow, nameColW, nameIn, nameRows, OPEN_SHOWN, openGroups, openRequests, openTail, pageTo, problemOf, retryShown, SPAN, STATE_WORDS, storyOf, windowLabel } from './view'
+import { ago, BAR, BCW, busyOf, cardOf, focusAfter, hm, ITEM_STATUS, LANE_GAP, laneArgs, laneTop, lastHourOf, listAfter, liveWindow, nameColW, nameIn, nameRows, OPEN_SHOWN, openGroups, openRequests, openTail, pageTo, problemOf, retryShown, ROW, SPAN, STATE_WORDS, storyOf, waitAt, windowLabel } from './view'
 
 const SVG = 'http://www.w3.org/2000/svg'
-const ROW = 30; const HEAD = 18; const DIVIDER = 14 // px (the Designer's rules; a row fits the 8 px words' two lanes)
-const BAR = 12; const LANE_GAP = 4 // px: a bar, between its two lanes
+const HEAD = 18; const DIVIDER = 14 // px (the Designer's rules; a row, its bars and lanes: view.ts ROW, BAR, LANE_GAP)
 const CW = 6.2 // px a character of the axis and "waiting on …" (textW; a bar's 8 px words: view.ts BCW)
 const RESIZE_MS = 120 // a panel being resized is drawn again once it rests
 const PAINT_MS = 5_000
@@ -231,18 +230,18 @@ function paintLanes(m: Lanes): void {
   // labels that would cross: open work and "waiting on …" win, a closed bar's words give way (its sheet says them)
   const boxes: { x0: number; x1: number; y0: number; y1: number; win: boolean; what?: string }[] = []
   const waits = waitLayout(m.requests, { x: X, left: L }).filter((wt) => y.has(wt.row)).map((wt) => {
-    const yw = y.get(wt.row)! + ROW / 2 - 7
+    const { line: yw, text: ywt } = waitAt(y.get(wt.row)!) // its words under the upper lane's, never over them
     let text = fitText(`waiting on ${wt.names.map((n) => nameIn(m.rows, m.rows.find((r) => r.name === wt.row)?.team ?? null, n)).join(', ')}`, Math.min(R - L - 4, Math.max(R - Math.min(...wt.lines.map((l) => l.x0)) - 6, 90)), CW)
     // the text sits over the lower lane: with a bar there it goes to the upper lane, or (a bar there too) is left out;
     // the open list says it
     const x0 = R - 4 - textW(text, CW); const x1 = R - 4
     const lane = (n: number) => laneTaken([...bars, ...laid.more], wt.row, n, x0, x1)
-    let yt = yw - 3
+    let yt = ywt
     if (text && lane(1)) { if (lane(0)) text = ''; else yt = y.get(wt.row)! - LANE_GAP / 2 - BAR / 2 + 3.5 }
     if (text) boxes.push({ x0, x1, y0: yt - 10, y1: yt + 2, win: true })
     return { wt, yw, yt, text }
   })
-  const topOf = (row: string, lane: number) => y.get(row)! - BAR - LANE_GAP / 2 + lane * (BAR + LANE_GAP)
+  const topOf = (row: string, lane: number) => laneTop(y.get(row)!, lane)
   const geo = bars.map((b) => {
     const top = topOf(b.row, b.lane)
     if (b.open) boxes.push({ x0: b.x0, x1: b.x1, y0: top, y1: top + BAR, win: true })
@@ -317,7 +316,11 @@ function paintLanes(m: Lanes): void {
   noneText.textContent = failed ? "Couldn't load this window" : isLive ? 'No bot-to-bot messages in the last hour' : 'No bot-to-bot messages in this window'
   setHl(hl)
   if (picked != null && !loading && !m.requests.some((q) => q.work === picked)) { picked = null; reopen = false; closeSheet(); paintLanes(m); return } // the work left the window
-  if (listing) { if (mores.has(listing)) fillList(); else closeSheet() } else if (sheetId) { if (m.requests.some((q) => q.id === sheetId)) fillSheet(); else closeSheet() }
+  if (listing && !mores.has(listing)) { // drawn at another size: the "+N" now holding its requests, its list kept open
+    const k = listAfter(listing, listIds, mores)
+    if (k) { listing = k; kept.get(k)?.classList.add('hot') }
+  }
+  if (listing) { if (mores.has(listing)) fillList(); else { const inside = sheet.contains(document.activeElement); const id = listIds[0]; closeSheet(); if (inside && id) (homeOf(id, mores, kept) as El | undefined)?.focus() } } else if (sheetId) { if (m.requests.some((q) => q.id === sheetId)) fillSheet(); else closeSheet() }
 }
 /** A bar's words: its work's name, cleaned here too (an ARI before 0.29 sent it with "[project]" and owner/repo). */
 const labelText = (q: Request) => (q.workName ? `${q.kind === 'question' ? '? ' : ''}${cleanTitle(q.workName)}` : q.label)
@@ -329,6 +332,7 @@ let picked: string | null = null // the picked work's id
 let reopen = false // a page turn closed the sheet of a picked work: open it again where the work is
 const mores = new Map<string, string[]>() // a "+N" box's key -> the requests in it
 let listing: string | null = null // the "+N" box whose list the sheet shows
+let listIds: string[] = [] // the requests that list shows
 const barOf = (id: string | null) => (id ? kept.get(`b:${id}`) as SVGGElement | undefined : undefined)
 function fillSheet(): void {
   const m = model()
@@ -379,7 +383,7 @@ function fillList(): void {
   const qs = ids.map((id) => m?.requests.find((r) => r.id === id)).filter((q): q is Request => Boolean(q)).sort((a, b) => Number(b.work === picked) - Number(a.work === picked))
   const key = JSON.stringify(['list', listing, picked, qs.map((q) => [q.id, q.end])])
   if (key === sheetKey) return
-  sheetKey = key
+  sheetKey = key; listIds = ids
   const x = el('button', 'x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.dataset.f = 'x'; x.addEventListener('click', () => closeSheet(true))
   const list = el('div', 'steps')
   for (const q of qs) {
@@ -392,7 +396,9 @@ function fillList(): void {
     list.append(r)
   }
   const box = el('div', 'story'); box.append(el('div', 'sh', `${qs.length} more request${qs.length === 1 ? '' : 's'} here`), list)
+  const inside = sheet.contains(document.activeElement)
   keepFocus(sheet, () => sheet.replaceChildren(x, box))
+  if (inside && !sheet.contains(document.activeElement)) x.focus() // its row went to another "+N": focus stays in the list
 }
 function openCrowd(k: string): void {
   if (listing === k) { closeSheet(true); return }
@@ -407,11 +413,15 @@ function openSheet(id: string): void {
 }
 /** `unpick`: the pick goes too (×, Esc, the same bar again); a page turn keeps it. */
 function closeSheet(refocus = false, unpick = true): void {
-  const g = (sheetId ? homeOf(sheetId, mores, kept) : listing ? kept.get(listing) : undefined) as SVGGElement | undefined
-  g?.classList.remove('hot')
-  sheetId = null; listing = null; sheetKey = ''; sheet.hidden = true; sheet.replaceChildren()
+  const id = sheetId; const k = listing
+  const home = () => (id ? homeOf(id, mores, kept) : k ? kept.get(k) : undefined) as SVGGElement | undefined
+  home()?.classList.remove('hot')
+  const a = document.activeElement; const on = barAt(a) // a focused bar may fold back into "+N" below
+  sheetId = null; listing = null; listIds = []; sheetKey = ''; sheet.hidden = true; sheet.replaceChildren()
   if (unpick && picked != null) { picked = null; const m = model(); if (m) paintLanes(m) }
-  if (refocus && g?.isConnected) g.focus()
+  // its bar, or the "+N" it folded back into once the pick cleared (Esc, ×, Enter or a click on the bar again)
+  if (refocus) home()?.focus()
+  else (focusAfter((x) => homeOf(x, mores, kept) as El | undefined, null, on, Boolean(a && !a.isConnected)))?.focus()
 }
 /** A request's card with its own work picked (the open list, a bot's last hour): never another work's steps over it. */
 function showRequest(id: string): void {
