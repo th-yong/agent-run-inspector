@@ -90,6 +90,7 @@ export async function ask(): Promise<{ status: Status; team?: Team; ariVersion?:
 export default function activate(orca: OrcaWorkerApi): void {
   let state: TeamState = { status: 'loading', team: null, install: { phase: 'idle', ari: Boolean(onPath('ari')) } }
   let installing: Promise<void> | null = null
+  let looked = false // the card's login-shell lookup ran since it showed
   let barText = ''
   let sent = '' // what the panels and the status bar last got, without the time it was made
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -126,12 +127,15 @@ export default function activate(orca: OrcaWorkerApi): void {
       offs = r.status === 'off' ? offs + 1 : 0
       state = { status: r.status, team: r.team ?? state.team, ...(r.ariVersion ? { ariVersion: r.ariVersion } : {}), install: state.install } // off, sign-in or update: the last team stays
       publish()
+      if (state.status !== 'off' && state.status !== 'missing') looked = false // the card went: its next showing looks again
+      else if (watchers) detectSoon()
     })().finally(() => { running = null; schedule() })
     return running
   }
 
   orca.panels.handle('team.get', async () => {
     if (state.status === 'loading') await refresh()
+    detectSoon() // a panel opened on the card
     return state
   })
 
@@ -173,11 +177,24 @@ export default function activate(orca: OrcaWorkerApi): void {
       .finally(() => { installing = null })
     return null
   })
+  /** Detection, no install: npm or ari along the PATH (files), else the login shell's fixed `command -v` (one
+   *  process, 5 s at most). Found nowhere: "Node.js and npm weren't found", with no Install button. */
+  async function detect(): Promise<void> {
+    const ari = onPath('ari')
+    if (ari || onPath('npm')) { setInstall({ phase: 'idle', ari: Boolean(ari) }); return }
+    const found = await lookup()
+    if (!installing) setInstall({ phase: found.npm || found.ari ? 'idle' : 'nonode', ari: Boolean(found.ari) })
+  }
+  // The card's first showing to a panel looks once (spec owner, 2026-12-08: a read-only lookup is detection, never
+  // npm or ari before a press); "Check again" looks again.
+  function detectSoon(): void {
+    if (looked || installing || (state.status !== 'off' && state.status !== 'missing') || state.install?.phase !== 'idle') return
+    looked = true
+    if (onPath('npm') || onPath('ari')) return
+    void detect().catch(() => {})
+  }
   orca.panels.handle('install.check', async () => {
-    if (installing) return null
-    const found = onPath('npm') || onPath('ari') ? null : await lookup()
-    const ari = Boolean(onPath('ari') || found?.ari)
-    setInstall({ phase: !found || found.npm || found.ari ? 'idle' : 'nonode', ari })
+    if (!installing) await detect()
     void refresh()
     return null
   })

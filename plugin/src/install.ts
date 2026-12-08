@@ -1,7 +1,7 @@
 // "Install ARI": the two fixed commands, run only after a press in the panel. Never sudo, never a shell string,
-// never anything from the panel or ARI in a command. Before the press nothing is spawned: whether `ari` is installed
-// is a look along the worker's PATH (files only). npm and ari are found on that PATH, else through the user's login
-// shell (after a press), and run by absolute path.
+// never anything from the panel or ARI in a command. Before the press npm and ari never run: they are looked for
+// along the worker's PATH (files only), else once through the user's login shell (a fixed `command -v`, read-only),
+// and run by absolute path.
 import { spawn as nodeSpawn } from 'node:child_process'
 import { accessSync, constants, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -51,10 +51,11 @@ function run(file: string, args: readonly string[], env: NodeJS.ProcessEnv, ms: 
 }
 
 /** npm and ari through the user's login shell (nvm, Volta and Homebrew set PATH there). `-lc` reads the login
- *  files (.zprofile, .profile), not an nvm set up only in .zshrc. Runs only after a press. */
+ *  files (.zprofile, .profile), not an nvm set up only in .zshrc. Runs when the card first shows to a panel with
+ *  npm and ari off the PATH, on "Check again" and after a press; never npm or ari. */
 export async function lookup(): Promise<{ npm: string | null; ari: string | null }> {
   const sh = runnable(process.env.SHELL) ? process.env.SHELL! : '/bin/zsh'
-  const r = await run(sh, ['-lc', LOOKUP], process.env, 10_000, () => {})
+  const r = await run(sh, ['-lc', LOOKUP], process.env, 5_000, () => {})
   const at = (k: string) => r.out.split('\n').reverse().find((l) => l.startsWith(`${k}=`))?.slice(k.length + 1).trim()
   const npm = at('npm'); const ari = at('ari')
   return { npm: runnable(npm) ? npm : null, ari: runnable(ari) ? ari : null }

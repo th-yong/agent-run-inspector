@@ -74,13 +74,38 @@ test('the commands are fixed argument arrays, the ones the card shows; no sudo, 
   assert.ok(![...NPM_ARGS, ...SERVICE_ARGS].some((a) => /sudo|prefix/.test(a)))
 })
 
-test('before a press nothing runs: opening, asking ARI and the card spawn no process', async () => {
+test('before a press npm and ari never run: with npm on PATH no process at all', async () => {
   const t = await setup()
+  exe(t.bin, 'npm')
+  await new Promise((r) => setTimeout(r, 30)) // activate asked ARI (the status bar): no panel, nothing looked up
+  assert.deepEqual(calls, [])
   const s = await t.get()
   assert.equal(s.status, 'missing')
   assert.deepEqual(s.install, { phase: 'idle', ari: false })
   await new Promise((r) => setTimeout(r, 30))
   assert.deepEqual(calls, [])
+})
+
+test('before a press, npm off the PATH: the card looks once through the login shell (read-only), then shows node/npm missing', async () => {
+  const t = await setup()
+  await new Promise((r) => setTimeout(r, 30))
+  assert.deepEqual(calls, [], 'no panel yet: nothing')
+  play = (c) => (c.file === t.shell ? { out: 'npm=\nari=\n' } : { code: 1 })
+  await t.get()
+  const s = await t.until((x) => x.install?.phase === 'nonode')
+  await t.get(); await t.get()
+  assert.deepEqual((calls as Call[]).map((c) => [c.file, c.args[0]]), [[t.shell, '-lc']], 'once per showing, never npm or ari')
+  assert.equal(s.install?.ari, false)
+})
+
+test('before a press, the login shell finds ari: "Install ARI" with only the service command, nothing else ran', async () => {
+  const t = await setup()
+  const nvm = tmp(); const ari = exe(nvm, 'ari')
+  play = (c) => (c.file === t.shell ? { out: `npm=\nari=${ari}\n` } : { code: 1 })
+  await t.get()
+  const s = await t.until((x) => x.install?.ari === true)
+  assert.equal(s.install?.phase, 'idle')
+  assert.equal(calls.length, 1)
 })
 
 test('ari already on PATH at start: the card offers one command', async () => {

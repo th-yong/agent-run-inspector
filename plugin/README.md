@@ -15,10 +15,11 @@ Orca's approval screen lists only `storage:own` (the last team, shown while ARI 
 1. Reads `~/.config/agent-run-inspector/service.json` (`$XDG_CONFIG_HOME/agent-run-inspector/service.json` when that is set): ARI's port and token. The token stays in the worker's memory. It is never logged, stored, or sent to the panel, except in the one-time sign-in link a press on "Open" hands to your browser.
 2. Sends `GET /api/team`, `GET /api/team?from=&to=` when you page to an earlier window (and, to tell an old ARI from a wrong token, `GET /api/meta`) to that port on `127.0.0.1`, with the token as `Authorization: Bearer`.
 
-3. Only after a press on "Install ARI" or "Try again": runs `npm i -g agent-run-inspector` (skipped when `ari` is installed), then `ari service install --no-open`, each by absolute path with fixed arguments, no shell and no sudo, at most 3 min and 1 min. To find npm and ari it looks along its PATH (files only), then asks your login shell once (`$SHELL -lc`, a fixed `command -v npm` and `command -v ari`); "Check again" asks it again and runs nothing else. Their output is redacted (tokens, the sign-in link, your home folder) before the panel shows its last 4 lines.
-4. Only after a press on "Copy": runs `/usr/bin/pbcopy` with those commands.
+3. To find npm and ari: looks along its PATH (files only). When neither is there and ARI isn't running, the card's first showing in the panel asks your login shell once (`$SHELL -lc`, a fixed `command -v npm` and `command -v ari`, 5 s at most); "Check again" asks it again. That lookup only reads; npm and ari never run before a press.
+4. Only after a press on "Install ARI" or "Try again": runs `npm i -g agent-run-inspector` (skipped when `ari` is installed), then `ari service install --no-open`, each by absolute path with fixed arguments, no shell and no sudo, at most 3 min and 1 min. Their output is redacted (tokens, the sign-in link, your home folder) before the panel shows its last 4 lines.
+5. Only after a press on "Copy": runs `/usr/bin/pbcopy` with those commands.
 
-Beyond what those commands do themselves (npm reaches its registry): no other files, no other network, and no process before a press.
+Beyond what those commands do themselves (npm reaches its registry): no other files, no other network, and no install before a press.
 
 ## States
 
