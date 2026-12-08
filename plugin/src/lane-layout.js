@@ -1,7 +1,7 @@
-// Swimlane geometry, shared: the Team view (team-view.js, a 1-hour window) and the Orca plugin's sidebar panel
-// (15 minutes) place rows, times and request bars with these. Pure and import-free on purpose: the plugin has no
+// Swimlane geometry, shared: the Team view (team-view.js) and the Orca plugin's sidebar panel, both an hour, place
+// rows, times and request bars with these. Pure and import-free on purpose: the plugin has no
 // build step and keeps a byte-for-byte copy (plugin/src/lane-layout.js, checked by a test). Sizes and the window
-// length are arguments; nothing here knows the DOM.
+// length are arguments (the plugin's: 8 px words, its box and drift widths from the panel's); nothing here knows the DOM.
 
 /** Row centres: the axis first, then the rows, a gap of `divider` above another team's first row (`r.divider`). */
 export function laneRows(rows, { row, head, divider }) {
@@ -85,7 +85,7 @@ export function foldX(times, { from, to, left, right, idle = IDLE, fold = FOLD }
  * always wins: a closed box on its lane ends before the open bar and its words, cut with …. A closed box's label another
  * closed one on its lane still crosses is dropped whole (its card still says it), never cut. A sender's dot closer than DOT_GAP px to the one before it on
  * its lane is not drawn (`dot` false): one dot stands for both, the card names each sender.
- * `keep` (the web's Team view; the plugin leaves it off) gives every box words or a place in "+N":
+ * `keep` (the Team view and the plugin) gives every box words or a place in "+N":
  * - an open bar or a picked box that would start over its lane's boxes starts after each one's few characters and any
  *   "+N" (its send time is in its card); open work takes the free lane with more room for its words;
  * - a closed box at now with both lanes full goes into "+N" instead of over the older box; a "+N" cuts what it crosses;
@@ -97,13 +97,14 @@ export function foldX(times, { from, to, left, right, idle = IDLE, fold = FOLD }
  * its words; a picked open bar's words cut them too); in a "+N" its mark widens the box ("+4 ③").
  * @param {{ id, from, to, kind, at, end: number|null, label: string, tail?: string, mark?: string }[]} requests `end`: closed at
  * @param {{ x: (t: number) => number, left: number, right: number, cw: number, pad?: number, leftMax?: number,
- *   maxW?: number, drift?: number, minW?: number, keep?: boolean }} o cw: px per label character (textW); pad: px a box needs besides
+ *   maxW?: number, drift?: number, minW?: number, openW?: number, keep?: boolean }} o openW: an open bar at least this wide, ending at
+ *   `right` (the plugin: its sender's dot and some room); cw: px per label character (textW); pad: px a box needs besides
  *   its text (the dot); leftMax: widest label left of a bar
  * @returns {{ bars: { id, row, lane, x0, x1, open: boolean, place: 'in'|'left'|'dot', text: string, tail: string, dot: boolean }[],
  *   more: { row, lane, x0, x1, ids: string[] }[] }}
  */
 export const DOT_GAP = 6; const GAP = 3; const MORE_W = 30; // px: between two boxes on a lane; room for "+N"
-export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 230, maxW = 170, drift = 60, minW = 40, keep = false }) {
+export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 230, maxW = 170, drift = 60, minW = 40, openW = 3, keep = false }) {
   const ends = new Map(); // row -> where lane 1 and lane 2 are free from
   const more = []; const last = new Map(); // row -> its newest "+N"
   const crowdEnd = (row, lane, x) => Math.max(-Infinity, ...more.filter((m) => m.row === row && m.lane === lane && m.x0 < x).map((m) => m.x1 + GAP)); // never back over a "+N"
@@ -148,17 +149,18 @@ export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 23
       const st = (l) => Math.max(crowdEnd(q.to, l, t0), keepEnd(q.to, l, t0));
       if (st(1) < st(0)) free = 1;
     }
-    const soon = lanes[0] <= lanes[1] ? 0 : 1; const pushed = Math.min(lanes[soon], right - (open ? 3 : minW));
+    const soon = lanes[0] <= lanes[1] ? 0 : 1; const pushed = Math.min(lanes[soon], right - (open ? openW : minW));
     const pick = keep && !open && Boolean(q.mark);
     // keep: pushed back over its lane's last box (capped short of now) is folded too
     if (free < 0 && !open && !pick && (pushed - t0 > drift || (keep && lanes[soon] > pushed + 0.5))) { fold(q, t0, soon); continue; }
     let lane = free < 0 ? soon : free;
     let x0 = free < 0 && pushed - t0 <= drift ? Math.max(t0, pushed) : t0;
-    const w = open ? 3 : Math.min(maxW, pad + textW(q.label + tail, cw));
-    if (keep && (open || pick) && (free < 0 || pick)) x0 = Math.min(Math.max(x0, crowdEnd(q.to, lane, x0 + (pick ? w : 1)), keepEnd(q.to, lane, x0 + (pick ? w : 1))), right - (open ? 3 : minW)); // a pick: after a box or "+N" it would cross
+    if (open) x0 = Math.min(x0, right - openW); // never past now
+    const w = open ? openW : Math.min(maxW, pad + textW(q.label + tail, cw));
+    if (keep && (open || pick) && (free < 0 || pick)) x0 = Math.min(Math.max(x0, crowdEnd(q.to, lane, x0 + (pick ? w : 1)), keepEnd(q.to, lane, x0 + (pick ? w : 1))), right - (open ? openW : minW)); // a pick: after a box or "+N" it would cross
     if (pick) { wins.add(q.id); picks.add(q.id); }
     let x1;
-    if (open) x1 = Math.max(x0 + 3, right);
+    if (open) x1 = Math.max(x0 + openW, right);
     else {
       x1 = Math.min(right, x0 + w);
       const need = pick ? w : Math.min(minW, w); // a picked box is never shrunk
@@ -209,8 +211,9 @@ export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 23
       else continue;
       bars.splice(bars.indexOf(b), 1);
     }
-    // an open bar's words left of it again (a "+N" may be new); with none: a "+N" in the way moves left, the box before
-    // it keeping a few characters
+    // an open bar's words left of it again (a "+N" may be new, each now as wide as its words, not the 30 px it held);
+    // with none: a "+N" in the way moves left, the box before it keeping a few characters
+    for (const m of more) m.x1 = m.x0 + moreW(m);
     for (const o of bars.filter((b) => b.open && b.place !== 'in')) {
       const label = byId.get(o.id).label; const mode = byId.get(o.id).mark ? 'picks' : '';
       const stopAt = (x, md = mode) => Math.max(left, crowdEnd(o.row, o.lane, x), keepEnd(o.row, o.lane, x, md));

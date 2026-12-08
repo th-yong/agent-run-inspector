@@ -13,3 +13,9 @@ test('the plugin sidebar draws no faint message dots: at its 36 px rows they fel
   const panel = readFileSync(new URL('../plugin/src/panel.ts', import.meta.url), 'utf8');
   assert.doesNotMatch(panel, /m\.dots\)|for \(const d of m\.dots/);
 });
+
+test('the plugin panel draws a closed box with the words the layout gave it: never blanked to a dot after (#163 QA)', () => {
+  const panel = readFileSync(new URL('../plugin/src/panel.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(panel, /for \(const b of laid\.bars\)[^\n]*b\.text =/);
+  assert.doesNotMatch(panel, /wordCut/);
+});

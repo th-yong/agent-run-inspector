@@ -1,9 +1,9 @@
 // What the panel shows, as data (pure: no DOM), so `orca plugin test` reads it in Node. src/panel.ts draws it.
 import type { Lanes, Request, Team, TeamState, Work } from './protocol'
 import { MIN_ARI } from './text'
-import { cleanTitle } from './lane-layout.js'
+import { cleanTitle, textW } from './lane-layout.js'
 
-export const SPAN = 15 * 60_000 // the sidebar's window (ARI's Team view: an hour)
+export const SPAN = 60 * 60_000 // the sidebar's window: an hour, as ARI's Team view
 export const OPEN_SHOWN = 5 // open-work rows before "Show all N"
 export const MAX_DOTS = 100 // faint dots a window draws at most, the newest (the sidebar's element budget)
 export const LAST_HOUR = 60 * 60_000
@@ -32,16 +32,45 @@ export function pageTo(base: number, d: number, now: number): number {
   return d === 0 || to > now - SPAN ? Infinity : to
 }
 
-/** "Last 15 min · live", "16:00–16:15 · past"; a past window that could not be read, "16:00–16:15 · couldn't load"
+/** "Last 60 min · live", "15:15–16:15 · past"; a past window that could not be read, "15:15–16:15 · couldn't load"
  *  (no-break spaces: beside Retry at 320 px "· couldn't load" goes to line 2 whole, no " ·" left dangling on line 1). */
 export const windowLabel = (w: Lanes['window'], failed = false) =>
   (w.live ? `Last ${Math.round(SPAN / 60_000)} min · live` : failed ? `${hm(w.from)}–${hm(w.to)} ·\u00a0couldn't\u00a0load` : `${hm(w.from)}–${hm(w.to)} · past`)
 /** Retry is offered for a past window that could not be read (live data comes back by itself). */
 export const retryShown = (w: Lanes['window'] | null, failed: boolean) => Boolean(w && !w.live && failed)
 
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+/** The bars' sizes at panel width `W` px (the Designer's rule): a closed box at most 120 px at 320, up to the Team
+ *  view's 170 (from ~453), never under 96; the push before "+N" 30 px at 320, up to the Team view's 60 (from ~640). */
+export const laneSizes = (W: number) => ({ maxW: clamp(Math.round(120 * W / 320), 96, 170), drift: clamp(Math.round(30 * W / 320), 30, 60) })
+/** A row's height and its two lanes of bars (px); a lane's top from the row's centre `c`. */
+export const ROW = 30; export const BAR = 12; export const LANE_GAP = 4
+export const laneTop = (c: number, lane: number) => c - BAR - LANE_GAP / 2 + lane * (BAR + LANE_GAP)
+/** "waiting on …" over the lower lane: its hairline near the lane's foot, its words' baseline 3 px above. Their box
+ *  (baseline −10 to +2) stays clear of the upper lane's words, which a crossing would drop (clearLabels). */
+export const waitAt = (c: number) => { const line = c + LANE_GAP / 2 + BAR - 3; return { line, text: line - 3 } }
+/** Where focus goes once the sheet closes and the lanes are drawn again: `want`'s home when asked (its bar, or the
+ *  "+N" it folded back into once the pick cleared), else, when the focused bar `on` is gone, its home; never the page. */
+export const focusAfter = <T>(home: (id: string) => T | undefined, want: string | null, on: string | null, gone: boolean): T | undefined =>
+  want ? home(want) : on && gone ? home(on) : undefined
+/** The "+N" whose list stays open once the lanes are drawn at another size: the same one, else the one now holding
+ *  any of the requests it listed; null: none holds them (the list closes). */
+export const listAfter = (key: string, ids: string[], mores: Map<string, string[]>): string | null =>
+  mores.has(key) ? key : [...mores].find(([, m]) => m.some((id) => ids.includes(id)))?.[0] ?? null
+export const BCW = 4.5 // px a character of the bars' 8 px words and "+N" (textW; the Team view's 13 px: 6.4)
+/** barLayout's options at panel width `W`, past x/left/right: the Team view's (web/team-view.js), only the sizes
+ *  differ (8 px words, maxW, drift and minW from them). */
+export const laneArgs = (W: number) => ({ cw: BCW, ...laneSizes(W), minW: Math.ceil(18 + 4 * BCW), openW: OPEN_W, keep: true })
+/** px: an open bar at least this wide, ending at now: its sender's dot (r 2.6 at 6 px, 3.4–8.6) and a little, never
+ *  past the edge (more would leave its words left of it no room beside a "+N" at 320). */
+export const OPEN_W = 10
+/** The name column: the longest row label (12 px, ~7 px a character, see textW) and its dot, 56–110 px. The time
+ *  area gets the rest of the panel. */
+export const nameColW = (labels: string[]) => clamp(Math.ceil(Math.max(0, ...labels.map((l) => textW(l, 7)))) + 14, 56, 110)
+
 /** The name column's rows: with two teams or more every team gets its name above it (ARI before 0.28 marked only the
  *  second team on), with one none; a row drops its team's name ("demo Lead" under DEMO reads "Lead") so it fits the
- *  76 px column. A name that doesn't start with its team's stays as ARI labelled it. */
+ *  name column. A name that doesn't start with its team's stays as ARI labelled it. */
 export const nameRows = (rows: Lanes['rows']): Lanes['rows'] => rows.map((r, i) =>
   ({ ...r, divider: r.divider || (i === 0 && rows.some((x) => x.divider)), label: r.name.startsWith(`${r.team} `) ? r.name.slice(r.team.length + 1) : r.label }))
 

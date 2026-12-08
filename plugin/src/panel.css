@@ -37,7 +37,7 @@ button:focus-visible { outline: 2px solid var(--orca-ring, var(--ink)); outline-
 .frozen { opacity: .45; }
 .frozen .tip { animation: none; }
 
-/* pager: ‹ "Last 15 min · live" (or "16:00–16:15 · past") Now → › */
+/* pager: ‹ "Last 60 min · live" (or "15:15–16:15 · past") Now → › */
 .pager { display: flex; align-items: center; gap: 6px; margin: -2px 0 6px; }
 .page { width: 22px; height: 22px; border-radius: 5px; border: 1px solid var(--edge); background: none; cursor: pointer; display: grid; place-items: center; padding: 0; flex: none; }
 .page:disabled { opacity: .35; cursor: default; }
@@ -45,7 +45,8 @@ button:focus-visible { outline: 2px solid var(--orca-ring, var(--ink)); outline-
 .win.failed { white-space: normal; line-height: 1.25; }
 .now { border: 0; background: none; padding: 0 2px; font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap; }
 
-/* lanes: 76px names, 15 minutes to the right edge; each row two 12px sub-lanes of bars */
+/* lanes: names as wide as the longest (panel.ts sets the width), the last hour to the right edge; each row two 12px
+   sub-lanes of bars */
 .lanes { position: relative; }
 .names { position: absolute; inset: 0 auto 0 0; width: 74px; }
 .time { margin-left: 76px; overflow: hidden; touch-action: pan-y; cursor: grab; }
@@ -54,13 +55,12 @@ button:focus-visible { outline: 2px solid var(--orca-ring, var(--ink)); outline-
 .svg text { font: 10px var(--mono); fill: var(--dim); }
 .grid { stroke: var(--edge); stroke-width: 1; }
 .base { stroke: var(--edge); stroke-width: .6; }
-.name { position: absolute; left: 0; right: 0; height: 36px; display: flex; align-items: center; padding: 0; border: 0; background: none;
+.name { position: absolute; left: 0; right: 0; height: 30px; display: flex; align-items: center; padding: 0; border: 0; background: none;
   font-size: 12px; font-weight: 500; text-align: left; cursor: pointer; border-radius: 4px; }
 .name:hover { background: var(--soft); }
 .name .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .team { position: absolute; left: 0; font-size: 10px; color: var(--dim); line-height: 12px; text-transform: uppercase; letter-spacing: .04em; }
 .wait { stroke: var(--dim); stroke-width: 1; stroke-dasharray: 2 3; }
-.svg .wt-back { fill: var(--bg); } /* a connector passes behind "waiting on …" */
 .svg .left-back { fill: var(--bg); } /* and behind an open bar's words left of it */
 .svg .wt { font: italic 10.5px var(--orca-font-sans, system-ui, sans-serif); fill: var(--mute); }
 .bar { cursor: pointer; outline: none; }
@@ -70,7 +70,7 @@ button:focus-visible { outline: 2px solid var(--orca-ring, var(--ink)); outline-
 .bar.open.k-question rect { stroke-dasharray: 3 2; }
 .bar circle { fill: var(--c); }
 .bar.hot rect, .bar:focus-visible rect { stroke: var(--ink); stroke-width: 2; }
-.svg .bt { font: 500 10.5px var(--orca-font-sans, system-ui, sans-serif); fill: var(--bartx); }
+.svg .bt { font: 500 8px var(--orca-font-sans, system-ui, sans-serif); fill: var(--bartx); } /* the owner's 8 px */
 .svg .bt.on { font-weight: 650; fill: var(--ink); }
 .svg .halo { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
 .glow { position: absolute; inset: 0; pointer-events: none; }
@@ -90,6 +90,7 @@ button:focus-visible { outline: 2px solid var(--orca-ring, var(--ink)); outline-
 .svg .bt .tail { fill: var(--dim); font-weight: 400; }
 .crowd { cursor: pointer; outline: none; }
 .crowd rect { fill: var(--bg); stroke: var(--dim); stroke-dasharray: 2 2; }
+.svg .crowd text { font-size: 8px; } /* its "+N" in the bars' size: barLayout sizes the box for it */
 .crowd.hot rect, .crowd:focus-visible rect { stroke: var(--ink); stroke-width: 2; stroke-dasharray: none; }
 .svg.picking .crowd:not(.in) > * { stroke-opacity: .25; fill-opacity: .25; } /* dimmed, its box still opaque: a connector passes behind */
 .svg.picking .crowd:not(.in) > rect { fill-opacity: 1; }

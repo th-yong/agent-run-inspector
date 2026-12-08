@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "agent-run-inspector-team",
   "name": "Agent Run Inspector Team",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Which bot is doing what, and who handed what to whom: the Team view's bars from a running Agent Run Inspector.",
   "license": "MIT",
   "repository": "https://github.com/th-yong/agent-run-inspector",
@@ -12,6 +12,24 @@
   "execution": "trusted-worker",
   "pluginApi": 1,
   "main": "src/worker.ts",
+  "cover": {
+    "path": "assets/cover.webp",
+    "alt": "Team panel at 320 px, made-up bots: an hour of requests as named boxes, an open question running to now, idle time folded. Dark."
+  },
+  "screenshots": [
+    {
+      "path": "assets/cover.webp",
+      "alt": "Team panel at 320 px, made-up bots: an hour of requests as named boxes, an open question running to now, idle time folded. Dark.",
+      "caption": "The last hour in the right sidebar",
+      "theme": "dark"
+    },
+    {
+      "path": "assets/screenshot-light.webp",
+      "alt": "Team panel at 320 px, made-up bots: an hour of requests as named boxes, an open question running to now, idle time folded. Light.",
+      "caption": "The last hour in the right sidebar",
+      "theme": "light"
+    }
+  ],
   "contributes": {
     "panels": [
       {

@@ -116,7 +116,7 @@ const segs = (d) => {
   return out;
 };
 const inside = ([x0, y0, x1, y1], r) => Math.max(x0, x1) > r.x0 && Math.min(x0, x1) < r.x1 && Math.max(y0, y1) > r.y0 && Math.min(y0, y1) < r.y1;
-for (const [size, G] of [['web', { row: 60, bar: 15, gap: 4, cw: 6.4, text: 14 }], ['plugin 320', { row: 36, bar: 12, gap: 4, cw: 6.2, text: 13 }]]) {
+for (const [size, G] of [['web', { row: 60, bar: 15, gap: 4, cw: 6.4, text: 14 }], ['plugin 320', { row: 30, bar: 12, gap: 4, cw: 4.5, text: 13 }]]) {
   test(`connectors (${size}): start and end on bar edges, never through a joined bar's words or a label left of a bar`, () => {
     // the #158 QA case: ① Lead → Dev open across the hour, ② Dev → Reviewer (the row above) under it, ③ to Designer
     // (above) and QA (below Dev: its trunk crosses Dev's row, behind ①'s body)

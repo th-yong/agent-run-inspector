@@ -119,7 +119,7 @@ The inspector copies that computer's Claude Code and Codex logs to `~/.cache/age
 
 Inside Orca the address opens as a new Orca browser tab (`orca tab create`). If that fails, or outside Orca, it falls back to the default browser. `--open=none` or `--no-open` only prints the address.
 
-With the service running, the Orca plugin in [`plugin/`](plugin/README.md) shows the team in Orca's right sidebar and status bar: the Team view's bars for the last 15 minutes (earlier ones by paging), a sheet for each request, the requests still open, and a detail screen for each bot and work item.
+With the service running, the Orca plugin in [`plugin/`](plugin/README.md) shows the team in Orca's right sidebar and status bar: the Team view's bars for the last hour (earlier ones by paging), a sheet for each request, the requests still open, and a detail screen for each bot and work item.
 
 ## The Mac app
 

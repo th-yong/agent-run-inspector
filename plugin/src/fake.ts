@@ -55,21 +55,28 @@ export function fakeLanes(now: number, to?: number): Lanes {
   return { window: { from: end - 60 * M, to: end, live: to == null }, rows, requests, dots, external: [], works: worksOf(requests) }
 }
 
-/** A busy quarter hour shaped like real traffic (made up): a broadcast to five bots, a crowd of short requests on
- *  one row, "[project]" and owner/repo subjects, an idle stretch of 8 minutes, two requests still open. */
+/** A busy hour shaped like real traffic (made up): an early burst of answered requests, a broadcast to five bots, a
+ *  crowd of short requests on one row, "[project]" and owner/repo subjects, idle stretches folded, two requests still open. */
 export function fakeBusy(now: number): Lanes {
   const L = fakeLanes(now)
   const T = 'demo Lead'; const team = ['demo Planner', 'demo Designer', 'demo Reviewer', 'demo Dev', 'demo QA']
   const cast = team.map((to, i) => req(now, `msg_b${i + 1}`, T, to, 'handoff', 14 - i * 0.05, '[demo] 부하 기준 다시 변경: 20', 13.8 - i * 0.05, {}, ['msg_b1', '부하 기준 다시 변경: 20', 1]))
   const crowd = [0, 1, 2, 3, 4].map((i) => req(now, `msg_c${i + 1}`, 'demo Reviewer', 'demo Dev', 'handoff', 13.2 - i * 0.1, `[demo] 리뷰: acme/demo#${156 + i}`, 13.1 - i * 0.1, {}, [`msg_c${i + 1}`, `리뷰 #${156 + i}`, 1]))
+  const early = [
+    req(now, 'msg_e1', 'demo Lead', 'demo Planner', 'handoff', 50, '[demo] 사이드바 60분 스펙', 47, {}, ['msg_e1', '사이드바 60분 스펙', 1]),
+    req(now, 'msg_e2', 'demo Planner', 'demo Designer', 'question', 46.5, 'Name column width?', 45, {}, ['msg_e1', '사이드바 60분 스펙', 2]),
+    req(now, 'msg_e3', 'demo Lead', 'demo QA', 'handoff', 44, 'Run the release checklist', 39),
+    req(now, 'msg_e4', 'demo Dev', 'demo Reviewer', 'handoff', 43, '[demo] 리뷰: acme/demo#150', 40.5, {}, ['msg_e4', '리뷰 #150', 1]),
+    req(now, 'msg_e5', 'demo Reviewer', 'demo Dev', 'handoff', 40, 'Fix the axis labels', 38.5)
+  ]
   const later = [
     req(now, 'msg_l1', 'demo Planner', 'demo Designer', 'question', 4.5, 'Re: [demo] 업데이트 창 버전 표시'),
     req(now, 'msg_l2', 'demo Lead', 'demo Dev', 'handoff', 3, '[demo] Team view B 후속', undefined, {}, ['msg_l2', 'Team view B 후속', 1]),
     req(now, 'msg_l3', 'demo Dev', 'demo Reviewer', 'handoff', 2.4, '[demo] #157 새 head 6ce00d9', 1.2, {}, ['msg_l3', '#157 새 head 6ce00d9', 1])
   ]
   later[0].workName = 'Re: [demo] 업데이트 창 버전 표시' // an ARI before 0.29: the panel cleans it
-  const requests = [...cast, ...crowd, ...later]
-  return { ...L, window: { from: now - 15 * M, to: now, live: true }, requests, dots: [], works: worksOf(requests) }
+  const requests = [...early, ...cast, ...crowd, ...later]
+  return { ...L, window: { from: now - 60 * M, to: now, live: true }, requests, dots: [], works: worksOf(requests) }
 }
 
 export function fakeTeam(now = Date.now(), mail = 3): Team {

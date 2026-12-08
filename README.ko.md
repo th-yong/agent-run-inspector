@@ -119,7 +119,7 @@ ari hosts add AZURE-GPU-SERVER  # Orca SSH 대상 이름, ~/.ssh/config 별칭, 
 
 Orca 안에서는 주소가 Orca 브라우저 새 탭으로 열립니다(`orca tab create`). 실패하거나 Orca 밖이면 기본 브라우저로 엽니다. `--open=none` 이나 `--no-open` 은 주소만 출력합니다.
 
-서비스가 실행 중이면 [`plugin/`](plugin/README.md) 의 Orca 플러그인이 Orca 오른쪽 사이드바와 상태바에 팀을 보여 줍니다: Team 보기의 막대(최근 15분, 이전 시간은 넘겨 보기), 요청마다의 시트, 아직 열린 요청, 봇·작업 항목마다의 상세 화면.
+서비스가 실행 중이면 [`plugin/`](plugin/README.md) 의 Orca 플러그인이 Orca 오른쪽 사이드바와 상태바에 팀을 보여 줍니다: Team 보기의 막대(최근 1시간, 이전 시간은 넘겨 보기), 요청마다의 시트, 아직 열린 요청, 봇·작업 항목마다의 상세 화면.
 
 ## The Mac app
 
