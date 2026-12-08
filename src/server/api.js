@@ -196,22 +196,32 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
     ],
   });
 
-  const openSession = (id) => {
-    try { return index.open(id); } catch (err) {
+  const openSession = (id, open = index.open) => {
+    try { return open(id); } catch (err) {
       if (err?.code !== 'ARI_UNKNOWN_SESSION') throw err;
     }
     index.list(); // the id may be newer than the last listing
-    try { return index.open(id); } catch (e) {
+    try { return open(id); } catch (e) {
       if (e?.code === 'ARI_UNKNOWN_SESSION') return null;
       throw e;
     }
   };
+  // Home's and Team's polls read only this of a run: kept per run until its files change (index.view), so runs that
+  // did not change are not parsed again however many a poll uses
+  const project = ({ spans, mail, sent }) => ({
+    agents: briefAgents(spans), recent: recentCalls(spans), mail, sent,
+    workers: spans.filter((x) => x.kind === 'agent' && Array.isArray(x.orcaIds)), // itemsForHome's
+    tasks: new Map(spans.filter((x) => x.kind === 'agent' && typeof x.task === 'string' && x.task).map((x) => [x.id, x.task.slice(0, 300)])),
+  });
+  // an index with no view() (a test's): the projection of each open
+  const view = index.view ?? ((id, p) => { const o = index.open(id); return { ...p(o), summary: o.summary }; });
+  const viewSession = (id) => openSession(id, (x) => view(x, project));
 
   // GET /api/live: running sessions with their agents (menu bar); `today`: Home's Work view; `team`: its Team view too
   async function liveBody({ withToday = false, withTeam = false } = {}) {
     const all = index.list(); // one scan per request: the list re-reads every log folder
     const sessions = all.filter((x) => x.status === 'running')
-      .map((x) => { const o = openSession(x.id); return o && { ...o.summary, agents: briefAgents(o.spans), recent: recentCalls(o.spans) }; })
+      .map((x) => { const o = viewSession(x.id); return o && { ...o.summary, agents: o.agents, recent: o.recent }; })
       .filter(Boolean)
       .sort((a, b) => b.lastWrite - a.lastWrite);
     if (!withToday) return { sessions };
@@ -219,18 +229,18 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
     const midnight = new Date().setHours(0, 0, 0, 0);
     const today = all.filter((x) => x.status !== 'running' && !x.routine && (x.end ?? x.lastWrite) >= midnight)
       .sort((a, b) => (b.end ?? b.lastWrite) - (a.end ?? a.lastWrite)).slice(0, TODAY_MAX)
-      .map((x) => { const o = openSession(x.id); return o && { ...o.summary, agents: briefAgents(o.spans), recent: recentCalls(o.spans) }; })
+      .map((x) => { const o = viewSession(x.id); return o && { ...o.summary, agents: o.agents, recent: o.recent }; })
       .filter(Boolean);
     // ...with, for its hover cards, each agent's task, and between a bot and its workers the Orca work
     // items they did (the menu bar does without both)
-    const runs = [...sessions, ...today].map((s) => { const o = openSession(s.id); return { s, o, spans: o?.spans ?? [] }; });
+    const runs = [...sessions, ...today].map((s) => { const o = viewSession(s.id); return { s, o, spans: o?.workers ?? [] }; });
     const itemLists = await itemsForHome(runs, env); // one sqlite3 call for the whole page
     // a message's body (up to 200 chars) is for the Team view's cards only: the menu bar and Work go without it
     const bare = (mail) => (withTeam ? mail : mail.map(({ body: _, ...m }) => m));
-    const home = runs.map(({ s, o, spans }, n) => {
+    const home = runs.map(({ s, o }, n) => {
       const items = itemLists[n];
       const mail = s.bot ? bare((o?.mail ?? []).slice(-MAIL_MAX)) : []; // bot-to-bot messages this bot received
-      const tasks = new Map(spans.filter((x) => x.kind === 'agent' && typeof x.task === 'string' && x.task).map((x) => [x.id, x.task.slice(0, 300)]));
+      const tasks = o?.tasks ?? new Map();
       return { ...s, agents: s.agents.map((a) => (tasks.has(a.id) ? { ...a, task: tasks.get(a.id) } : a)), ...(items.length ? { items } : {}), ...(mail.length ? { mail } : {}) };
     });
     const liveHome = home.slice(0, sessions.length);
@@ -245,7 +255,7 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
       if (!x.bot || x.routine || ids.has(x.id) || !ask.has(x.botName) || (x.end ?? x.lastWrite) < ask.get(x.botName)) continue;
       if (!(newest.get(x.botName)?.lastWrite >= x.lastWrite)) newest.set(x.botName, x);
     }
-    const replySessions = new Map([...newest.values()].map(x => [x.id, openSession(x.id)]));
+    const replySessions = new Map([...newest.values()].map(x => [x.id, viewSession(x.id)]));
     const more = [...replySessions.values()].map(o => o?.mail && bare(o.mail).map((m) => ({ ...m, to: o.summary.botName ?? o.summary.bot }))); // `to`: whose session
     const body = withWaitingBots(withAnswers(liveHome, more), withAnswers(todayHome, more));
     if (withTeam) {
@@ -270,10 +280,10 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
         if (!replySessions.has(s.id)) {
           if (!remaining) return s; // retain roster metadata; this poll has no budget for its mail
           remaining -= 1;
-          o = openSession(s.id);
+          o = viewSession(s.id);
         }
         if (o) opened.push(o);
-        return o ? { ...o.summary, agents: briefAgents(o.spans), mail: (o.mail ?? []).slice(-MAIL_MAX) } : s;
+        return o ? { ...o.summary, agents: o.agents, mail: (o.mail ?? []).slice(-MAIL_MAX) } : s;
       });
       // what each request was sent while handling, from the senders' own logs: only ids leave the server
       const via = sentVia([...new Set(opened)].map(runOf));
@@ -312,7 +322,7 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
     const open = all.filter((x) => x.lastWrite >= from && (x.start ?? 0) <= to)
       .sort((a, b) => b.lastWrite - a.lastWrite || a.id.localeCompare(b.id))
       .filter((x) => x.status === 'running' || (room > 0 && room--))
-      .map((x) => openSession(x.id)).filter(Boolean);
+      .map((x) => viewSession(x.id)).filter(Boolean);
     // a request's card tells its whole life: an answer that came after the window is `later` (the bars and lines
     // still read the window as it stood). ponytail: only from the runs opened here
     const after = open.map((o) => (o.mail ?? []).filter((m) => m.at > to).map((m) => ({ ...m, to: o.summary.botName ?? o.summary.bot })));
