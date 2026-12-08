@@ -1,7 +1,7 @@
 // The Team view's detail card: where it goes in a narrow window, and Tab while it is pinned.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { placeCard, cardTab, openBar, focusOpens, droppedTitle, storyRows, cardHome, crowdText } from '../web/team-view.js';
+import { placeCard, cardTab, openBar, focusOpens, droppedTitle, storyRows, cardHome, crowdText, refocus } from '../web/team-view.js';
 
 const rect = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
 
@@ -86,4 +86,15 @@ test('R4 story: a broadcast (one sender, one step, one subject) is one row namin
 test('a "+N" says every picked step in it, each once, in order', () => {
   assert.equal(crowdText(4, []), '+4');
   assert.equal(crowdText(4, [{ step: 4 }, { step: 3 }, { step: 4 }]), '+4 ③④');
+});
+
+test('a focused bar that folds back into "+N" when the pick clears (Esc, Enter, a click) gives focus to that "+N"', () => {
+  const plus = { focused: false, focus() { this.focused = true; } };
+  const bar = { isConnected: true, dataset: { l: 'q1' }, closest: (s) => (s === '.tl-bar' ? bar : null) };
+  const doc = { activeElement: bar };
+  refocus(doc, () => { bar.isConnected = false; doc.activeElement = { closest: () => null }; }, (id) => (id === 'q1' ? plus : null));
+  assert.ok(plus.focused, 'focus on the "+N"');
+  plus.focused = false; bar.isConnected = true; doc.activeElement = bar;
+  refocus(doc, () => {}, () => plus);
+  assert.ok(!plus.focused, 'the bar is still there: focus stays on it');
 });

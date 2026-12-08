@@ -216,12 +216,16 @@ export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 23
       const stopAt = (x, md = mode) => Math.max(left, crowdEnd(o.row, o.lane, x), keepEnd(o.row, o.lane, x, md));
       const fit = (md) => fitText(label, Math.min(o.x0 - stopAt(o.x0, md) - 8, leftMax), cw);
       const m = more.filter((g) => g.row === o.row && g.lane === o.lane && g.x0 < o.x0).sort((p, q) => p.x0 - q.x0).at(-1);
-      if (!fit(mode) && m && m.x1 + GAP >= stopAt(o.x0) - 0.5) {
-        const w = m.x1 - m.x0; const x0 = Math.max(stopAt(m.x0), Math.min(m.x0, o.x0 - 8 - 6 * cw - GAP - w));
-        m.x0 = x0; m.x1 = x0 + w;
-        for (const b of bars) if (!b.open && b.row === o.row && b.lane === o.lane && b.x0 < x0 && b.x1 > x0 - GAP) cut(b, x0 - GAP);
+      let text = '';
+      for (const md of [mode, 'few']) { // still none: a picked box before it (or before that "+N") keeps only a few characters too
+        if ((text = fit(md))) break;
+        if (m && m.x1 + GAP >= stopAt(o.x0, md) - 0.5) {
+          const w = m.x1 - m.x0; const x0 = Math.max(stopAt(m.x0, md), Math.min(m.x0, o.x0 - 8 - 6 * cw - GAP - w));
+          m.x0 = x0; m.x1 = x0 + w;
+          for (const b of bars) if (!b.open && b.row === o.row && b.lane === o.lane && b.x0 < x0 && b.x1 > x0 - GAP) cut(b, x0 - GAP);
+        }
+        if ((text = fit(md))) break;
       }
-      const text = fit(mode) || fit('few'); // still none: a picked box before it keeps only a few characters too (open work wins)
       o.place = text ? 'left' : 'dot'; o.text = text;
       if (text) under(o, bars.filter((b) => b.x0 < o.x0));
     }

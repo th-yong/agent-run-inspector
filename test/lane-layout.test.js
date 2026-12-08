@@ -382,3 +382,13 @@ test('keep, 420 px with a work picked: no box over a box, the pick keeps words, 
   assert.ok(bars.find((b) => b.id === 'c').text.startsWith('① 부하'));
   for (const b of bars) assert.ok(b.text.length >= 3, `${b.id}: "${b.text}"`);
 });
+
+test('keep, 420 px with another work picked: an open bar after a "+N" keeps its label, cut with …, the picked box before it keeping a few characters', () => {
+  for (const id of ['a', 'g']) { // Designer's 리뷰 #156 (open bar o after its "+N"), Dev's #156 후속 2건 (open bar p)
+    const picked = row420.map((r) => (r.id === id ? { ...r, label: `① ${r.label}`, mark: '①' } : r));
+    const { bars, more } = barLayout(picked, { ...narrow, x: x420 });
+    for (const o of bars.filter((b) => b.open)) assert.ok(o.text.length >= 3 && o.place === 'left', `${o.id}: "${o.text}" with ${id} picked`);
+    assert.ok(bars.find((b) => b.id === id).text.startsWith('① '), 'the pick keeps its number and a few characters');
+    assert.deepEqual(hits([...bars, ...more]), []);
+  }
+});

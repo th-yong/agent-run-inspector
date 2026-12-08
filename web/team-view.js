@@ -86,6 +86,14 @@ export function storyRows(w, requests, cardId) {
 /** Where the card goes: a click or Enter picked its work, so it docks in the story; hover or focus floats it by its bar. */
 export const cardHome = (pinned, picked) => (pinned && picked ? 'story' : 'float');
 
+/** Rebuild the lanes; a focused bar that went (a step folded back into "+N" once the pick cleared) gives focus to its
+ *  home, `home(id)`: the "+N" box now holding it. Esc, Enter or a click on the bar: focus never falls to the page. */
+export function refocus(doc, rebuild, home) {
+  const a = doc.activeElement; const id = a?.closest?.('.tl-bar')?.dataset.l;
+  rebuild();
+  if (id && !a.isConnected) home(id)?.focus();
+}
+
 /** A "+N" box's words: its count, then each picked step in it once, in order ("+4 ③④"). */
 export const crowdText = (n, steps) => { const k = [...new Set(steps.map((q) => q.step))].sort((a, b) => a - b).map(circled).join(''); return k ? `${S.team.more(n)} ${k}` : S.team.more(n); };
 
@@ -500,7 +508,11 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
   });
   // ---- picking a work: no request, only the window's model drawn again ----
   function repaint() { if (model?.rows.length && !document.hidden) { paintTime(); paintStory(); paintChips(); } }
-  function pick(id) { if (picked === id) return; picked = id; repaint(); }
+  function pick(id) {
+    if (picked === id) return;
+    picked = id;
+    refocus(document, repaint, (q) => homeOf(q, mores, kept)); // the bar is gone: its "+N", not a bar (no card opens)
+  }
   /** A click or Enter on a bar: pins its card and picks its work; on the pinned bar of the picked work, clears both. */
   function pickBar(id) {
     const q = model?.requests.find((r) => r.id === id);
