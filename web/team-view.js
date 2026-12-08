@@ -247,7 +247,11 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
       const mark = inWork(q) ? { mark: circled(q.step) } : {}; // in a "+N", its box makes room for the step's number
       if (!openNow(q, now)) return { ...q, label, tail: q.end - q.at >= 60e3 ? ` · ${dur(q.end - q.at)}` : '', ...mark };
       const age = openAge(q, now); open.set(q.id, age);
-      return { ...q, label, end: q.at, tail: age.tail, ...mark }; // as wide as its words, like a closed box: the age goes first when cut
+      // as wide as its words, like a closed box (the age goes first when cut); too near now for that, it starts earlier
+      // (its send time is in its card), never squeezed against now
+      const w = Math.min(narrow ? 96 : BAR_MAX, 18 + textW(label + age.tail, CW));
+      const at = X(q.at) + w > R ? timeAt(X, from, to, R - w) : q.at;
+      return { ...q, label, at, end: at, tail: age.tail, ...mark };
     });
     const laid = barLayout(shownReqs, { x: X, left: L, right: R, cw: CW, maxW: narrow ? 96 : BAR_MAX, drift: narrow ? 30 : DRIFT, minW: MIN_W, keep: true });
     const bars = laid.bars.map((b) => (b.text || !inWork(byId.get(b.id)) ? b : { ...b, text: circled(byId.get(b.id).step), place: 'left' })); // a picked step keeps its number
@@ -305,10 +309,13 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     if (edge) {
       const cls = loading ? 'tl-edge load' : failed ? 'tl-edge fail' : 'tl-edge start';
       at(gEdge, 'e:l', 'line', { x1: L, x2: L, y1: HEAD - 16, y2: height, class: cls });
-      const tw = textW(edge, CW); tk.push({ kind: 'end', x0: L, x1: L + 6 + tw + (failed && !loading ? textW(S.team.retry, CW) + 6 : 0), key: 'e:t', skip: true }); // 10 px mono: CW over-measures it a little, a gap before Retry
+      const retryShown = (failed && !loading) || (loading && retrying); // pressed, Retry stays (busy) while the hour loads: focus stays on it
+      const tw = textW(edge, CW); tk.push({ kind: 'end', x0: L, x1: L + 6 + tw + (retryShown ? textW(S.team.retry, CW) + 10 : 0), key: 'e:t', skip: true }); // 10 px mono: CW over-measures it a little, a gap before Retry
       at(gEdge, 'e:t', 'text', { x: L + 5, y: HEAD - 10, class: `${cls} tl-edge-t` }, edge);
-      if (failed && !loading) {
-        at(gEdge, 'e:r', 'text', { x: L + 5 + tw + 6, y: HEAD - 10, class: 'tl-edge-retry', role: 'button', tabindex: 0 }, S.team.retry);
+      if (retryShown) {
+        const rx = L + 5 + tw + 6; const rw = textW(S.team.retry, CW * 0.95);
+        at(gEdge, 'e:r', 'text', { x: rx, y: HEAD - 10, class: `tl-edge-retry${loading ? ' busy' : ''}`, role: 'button', tabindex: 0, 'aria-disabled': String(Boolean(loading)) }, S.team.retry);
+        at(gEdge, 'e:rr', 'rect', { x: rx - 3, y: HEAD - 21, width: rw + 6, height: 15, rx: 3, class: 'tl-edge-ring' }); // after Retry: its focus ring (CSS +)
       }
     }
     const step = tickStep(lay.k);
@@ -639,7 +646,8 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     const vw = time.clientWidth; const sl = time.scrollLeft;
     if (lay && vw) {
       const a = timeAt(lay.X, lay.from, lay.to, Math.max(lay.L, sl)); const b = timeAt(lay.X, lay.from, lay.to, Math.min(lay.R, sl + vw));
-      label.textContent = rangeText(a, b, follow, Date.now());
+      const live = follow || (strip.live && (homing || sl + vw >= lay.R - 2)); // gliding home or now in view: live, never a past end past now
+      label.textContent = rangeText(a, live ? Math.min(b, Date.now()) : b, live, Date.now());
     } else label.textContent = rangeText(Date.now() - W_MS, Date.now(), true, Date.now());
     toNow.hidden = follow; later.disabled = follow;
     earlier.disabled = !fetchWindow || (atStart(strip, Date.now()) && sl <= (lay?.L ?? 0) + 1);
@@ -697,19 +705,22 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
   }
   async function load(slot) {
     busy = true; loading = slot; failed = null; lastLoad = { slot, at: Date.now() }; draw();
+    const r = kept.get('e:r'); const hadFocus = Boolean(r) && document.activeElement === r;
     await new Promise((r) => setTimeout(r)); // a task between fetches: the page keeps answering while hours chain in
     let got = null;
     try { got = await fetchWindow(slot); } catch { /* the left end says it failed, with Retry */ }
     busy = false; loading = null;
     if (!shown) return;
-    if (!got?.lanes) { failed = slot; goTo = null; draw(); paintHead(); return; }
+    if (!got?.lanes) { failed = slot; goTo = null; retrying = false; draw(); paintHead(); return; } // Retry is the same element: focus stays
     const now = Date.now();
     const n = addSlot({ ...strip, first: got.first ?? strip.first }, { ...slot, model: withSid(got.lanes) }, now);
     strip = n ?? { ...strip, first: got.first ?? strip.first }; // not next to the range any more (back to now meanwhile): dropped
     if (n) liveModel(now); // the seam may be new
-    paint(now);
+    retrying = false; paint(now);
+    if (hadFocus && !kept.get('e:r')?.isConnected) time.focus({ preventScroll: true }); // it loaded, Retry went: focus to the lanes, not the page
   }
-  const retryNow = () => { failed = null; lastLoad = { slot: null, at: 0 }; check(); };
+  let retrying = false;
+  const retryNow = () => { if (loading) return; failed = null; retrying = true; lastLoad = { slot: null, at: 0 }; check(); };
   gEdge.addEventListener('click', (e) => { if (e.target.closest?.('.tl-edge-retry')) retryNow(); });
   gEdge.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('.tl-edge-retry')) { e.preventDefault(); retryNow(); } });
 
@@ -739,9 +750,10 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
   gWaitText.addEventListener('click', (e) => { const id = e.target.closest?.('[data-w]')?.dataset.w; if (id && !moved) waitPick(id); });
   gWaitText.addEventListener('keydown', (e) => { const id = e.target.closest?.('[data-w]')?.dataset.w; if (id && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); waitPick(id); } });
 
+  let homing = false; // End or "Back to now →" gliding to the right end
   function backToNow() {
     aim = null; goTo = null;
-    if (strip.live) { follow = true; time.scrollTo({ left: time.scrollWidth, behavior: reduced() ? 'auto' : 'smooth' }); run(); paintHead(); return; }
+    if (strip.live) { follow = true; homing = true; time.scrollTo({ left: time.scrollWidth, behavior: reduced() ? 'auto' : 'smooth' }); run(); paintHead(); return; }
     dropTime(); strip = { ...liveOnly(), first: strip.first }; failed = null; follow = true; goTo = null;
     liveModel(Date.now()); paint(); run();
   }
@@ -763,18 +775,19 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
       const vw = time.clientWidth; const max = time.scrollWidth - vw;
       if (aim != null) { const x = lay.X(aim) - vw / 2; if (Math.abs(time.scrollLeft - x) < 2 || (x <= 0 && time.scrollLeft <= 1) || (x >= max && time.scrollLeft >= max - 1)) aim = null; } // got there
       const f = strip.live && time.scrollLeft >= time.scrollWidth - time.clientWidth - 2;
+      if (f) homing = false;
       if (f !== follow) { follow = f; if (f) { run(); paint(); return; } stop(); }
       draw(); paintHead(); paintChips(); check();
     });
   }, { passive: true });
-  time.addEventListener('wheel', () => { aim = null; goTo = null; }, { passive: true }); // the user's own scroll wins
+  time.addEventListener('wheel', () => { aim = null; goTo = null; homing = false; }, { passive: true }); // the user's own scroll wins
   // a mouse drags the lanes (touch and trackpads scroll them natively); a drag picks nothing
   let drag = null; let moved = false;
   time.addEventListener('pointerdown', (e) => {
     moved = false;
     if (e.button !== 0) return;
     if (!barAt(e.target) && !moreAt(e.target)) closeCard(); // a press beside the bars closes even a pinned card
-    aim = null; goTo = null;
+    aim = null; goTo = null; homing = false;
     if (e.pointerType === 'mouse') drag = { x: e.clientX, sl: time.scrollLeft, dx: 0 }; // captured only once it moves: a plain click must still land on its bar
   });
   time.addEventListener('pointermove', (e) => {
