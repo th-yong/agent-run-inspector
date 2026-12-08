@@ -2,7 +2,7 @@
 // history, and a session's recent calls for the event stream.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { laneOf, callsPerMin, mergeHistory, sparkPath, newestRuns } from '../web/home.js';
+import { laneOf, callsPerMin, mergeHistory, sparkPath, newestRuns, botCardId } from '../web/home.js';
 import { createSystemSampler, HISTORY_MS, memFromLevel } from '../src/server/system.js';
 import { recentCalls, briefAgents } from '../src/server/api.js';
 
@@ -122,4 +122,17 @@ test('newestRuns: a bot\'s line goes on its newest card only; older cards keep t
   const runs = [{ id: 'a', bot: 'dev', botName: 'Dev', lastWrite: 5 }, { id: 'b', bot: 'dev', botName: 'Dev', lastWrite: 9 }, { id: 'c', bot: 'qa', lastWrite: 1 }, { id: 'cli', lastWrite: 99 },
     { id: 'r', bot: 'dev', botName: 'Dev', routine: true, lastWrite: 50 }, { id: 'far', bot: 'dev', botName: 'Dev', host: 'mini', lastWrite: 60 }];
   assert.deepEqual([...newestRuns(runs)], [['Dev', 'b'], ['qa', 'c']]);
+});
+
+test('botCardId: ?bot= points at the bot\'s newest run; an unknown name points nowhere', () => {
+  const runs = [
+    { id: 'old', bot: 'b1', botName: 'Scout', lastWrite: 1 },
+    { id: 'new', bot: 'b1', botName: 'Scout', lastWrite: 2 },
+    { id: 'tidy', bot: 'b1', botName: 'Scout', routine: true, lastWrite: 3 },
+    { id: 'chat', lastWrite: 4 },
+  ];
+  assert.equal(botCardId(runs, 'Scout'), 'new');
+  assert.equal(botCardId([runs[2]], 'Scout'), 'tidy'); // only a scheduled run on the page: still its card
+  assert.equal(botCardId(runs, 'Nobody'), null);
+  assert.equal(botCardId([], 'Scout'), null);
 });
