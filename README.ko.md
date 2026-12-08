@@ -89,7 +89,7 @@ Home 주소에 `?bot=<name>` 을 붙이면 Work 보기로 열리고, 페이지�
 
 Agent Run Inspector 가 서비스로 실행 중이어야 합니다. 실행 중이 아니거나 설치되지 않았으면 패널에 **Install ARI** 카드가 나오고, 돌릴 명령 두 개(`npm i -g agent-run-inspector`, 이어서 `ari service install --no-open`)를 보여 줍니다. 누르기 전에는 아무것도 실행하지 않고, `sudo` 는 쓰지 않으며, Copy 로 명령을 복사해 직접 실행할 수도 있습니다.
 
-<img src="docs/screenshots/plugin-60m-320-dark.png" width="320" alt="Orca 사이드바 플러그인, 꾸며 낸 데이터: 데모 팀의 최근 60분, 봇마다 한 줄, 아래에 열린 요청 목록"> <img src="docs/screenshots/plugin-install-idle-dark.png" width="320" alt="플러그인의 Install ARI 카드: Agent Run Inspector 가 실행 중이 아님, 돌릴 명령 두 개와 Copy">
+<img src="docs/screenshots/plugin-60m-320-dark.png" width="320" alt="Orca 사이드바 플러그인, 꾸며 낸 데이터: 이어진 시간축 위의 데모 팀, 봇마다 한 줄, 열린 요청은 색 블록과 아래 목록"> <img src="docs/screenshots/plugin-install-idle-dark.png" width="320" alt="플러그인의 Install ARI 카드: Agent Run Inspector 가 실행 중이 아님, 돌릴 명령 두 개와 Copy">
 
 플러그인은 Orca 커뮤니티 카탈로그에 제출되어 있습니다: [orca.dev/plugins/th-yong/agent-run-inspector](https://orca.dev/plugins/th-yong/agent-run-inspector). 목록에 오르면 Orca 의 플러그인 카탈로그에서 설치하세요. 그 전에는 [`plugin/README.md`](plugin/README.md#develop) 대로 이 저장소를 클론해 불러옵니다.
 
