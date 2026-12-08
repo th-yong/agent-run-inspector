@@ -3,7 +3,7 @@
 import { assert, test } from 'orca/testing'
 import { fakeBusy, fakeLanes, fakeTeam } from './fake'
 import type { Request } from './protocol'
-import { ago, BAR, boxesOf, busyOf, cardOf, CONNECTED_MS, installCard, focusAfter, lastHourOf, laneArgs, laneSizes, laneTop, listAfter, liveSince, liveWindow, nameColW, nameIn, nameRows, openAge, openGroups, openRequests, openStart, problemOf, rangeLabel, SPAN, storyOf, waitAt } from './view'
+import { ago, BAR, boxesOf, type Measure, busyOf, cardOf, CONNECTED_MS, installCard, focusAfter, lastHourOf, laneArgs, laneSizes, laneTop, listAfter, liveSince, liveWindow, nameColW, nameIn, nameRows, openAge, openGroups, openRequests, openStart, problemOf, rangeLabel, SPAN, storyOf, waitAt } from './view'
 import { barLayout, clearLabels, foldX, homeOf, textW } from './lane-layout.js'
 import { mergeParts, stripAxis } from './team-strip.js'
 import { countsOf, statusBarText, summary } from './text'
@@ -40,14 +40,14 @@ test("the shared layout's arguments: the Team view's, only the sizes differ (8 p
   const web = { cw: 6.4, maxW: 170, drift: 60, minW: Math.ceil(18 + 4 * 6.4), keep: true } // web/team-view.js
   for (const W of [320, 453, 790]) {
     const a = laneArgs(W)
-    assert.deepEqual(Object.keys(a).sort(), Object.keys(web).sort())
-    assert.deepEqual([a.cw, a.minW, a.keep, a.maxW, a.drift], [4.5, 36, true, laneSizes(W).maxW, laneSizes(W).drift])
+    assert.deepEqual(Object.keys(a).sort(), [...Object.keys(web), 'measure', 'moreGap'].sort())
+    assert.deepEqual([a.cw, a.minW, a.keep, a.maxW, a.drift, a.moreGap, a.measure], [4.5, 38, true, laneSizes(W).maxW, laneSizes(W).drift, 4, undefined])
   }
   // at 790 with the Team view's font the plugin lays out exactly what the Team view would
   const L = fakeBusy(NOW)
   const fx = foldX(L.requests.flatMap((q) => [q.at, q.end ?? q.at]), { from: NOW - SPAN, to: NOW, left: 2, right: 700 })
   const o = { x: fx.x, left: 2, right: 700 }
-  assert.deepEqual(barLayout(L.requests, { ...o, ...laneArgs(790), cw: 6.4, minW: web.minW }), barLayout(L.requests, { ...o, ...web }))
+  assert.deepEqual(barLayout(L.requests, { ...o, ...laneArgs(790), cw: 6.4, minW: web.minW, moreGap: 3 }), barLayout(L.requests, { ...o, ...web }))
 })
 
 test('boxes from the shared layout at 320: open or closed, as wide as their words (120 px at most); the text is the work\'s name', () => {
@@ -268,7 +268,7 @@ test('an open box near now stays inside the panel at its full width (it starts e
   }
 })
 
-test('at every panel width (300–800 px), an hour or two scrolled back: no "+N" over a box, none past now, every open box whole', () => {
+test('at every panel width (300–800 px), an hour or two scrolled back, estimated or measured: no box over another, a "+N" 4 px from a box, none past now, every open box whole', () => {
   // QA's crowd on top of the busy hour (two "+N" rows more, a superseded ask), and the hours before as the worker sends them
   // (each one's "? Two columns or one?" still open: 1 h old, next to the live hour's open question on its row)
   const live = fakeBusy(NOW); const at = (m: number) => NOW - m * M
@@ -277,24 +277,28 @@ test('at every panel width (300–800 px), an hour or two scrolled back: no "+N"
     add('c4', 'demo Planner', 'demo QA', 12.5, 12.2), add('c5', 'demo Designer', 'demo QA', 12, 11.7), add('e1', 'demo Designer', 'demo Lead', 9, 8.7), add('e2', 'demo Reviewer', 'demo Lead', 8.8, 8.4),
     add('e3', 'demo Dev', 'demo Lead', 8.6, 8.1), add('e4', 'demo Designer', 'demo Lead', 8.4, 8), { ...add('s1', 'demo Lead', 'demo Designer', 4, 3), closeBy: 'superseded', reply: undefined }]
   const lw = liveWindow(live, NOW); const nw = nameColW(nameRows(lw.rows).map((r) => r.label))
-  for (const hours of [0, 1, 2]) {
+  // the panel measures a box's words (canvas); here a fixed table stands in for it: narrow and wide letters, open ones bolder
+  const per = (c: string) => (/[il.·:#' ]/.test(c) ? 2.4 : /[mwMW?]/.test(c) ? 6.6 : /[A-Z0-9]/.test(c) ? 5.1 : 4.3)
+  const table: Measure = (s, q) => [...s].reduce((n, c) => n + per(c), 0) * (q.win ? 1.08 : 1)
+  for (const [measure, hours] of [undefined, table].flatMap((f) => [0, 1, 2].map((h) => [f, h] as const))) {
     const past = [...Array(hours)].map((_, i) => { const to = NOW - (hours - i) * SPAN; return { ...fakeLanes(NOW, to), window: { from: to - SPAN, to, live: false } } })
     const m = mergeParts([...past, lw], { from: NOW - (hours + 1) * SPAN, to: NOW, live: true }, NOW)
     const { from, to } = m.window; const times = m.requests.flatMap((q) => [q.at, q.end ?? q.at])
     for (let W = 300; W <= 800; W++) { // 320, 453 and 790 among them
       const vw = W - 24 - nw; const k = (vw - 6) / SPAN // the panel's layout()
       const left = Math.max(2, vw - 4 - stripAxis(times, { from, to, k }).width); const fx = stripAxis(times, { from, to, k, left }); const R = left + fx.width
-      const { reqs, open } = boxesOf(m.requests, { x: fx.x, from, to, right: R, now: NOW, W, picked: null })
-      const { bars, more } = barLayout(reqs, { x: fx.x, left, right: R, ...laneArgs(W) })
-      const at = `${W} px, ${hours} h back`
+      const { reqs, open } = boxesOf(m.requests, { x: fx.x, from, to, right: R, now: NOW, W, picked: null, measure })
+      const { bars, more } = barLayout(reqs, { x: fx.x, left, right: R, ...laneArgs(W, measure) })
+      const at = `${W} px, ${hours} h back${measure ? ', measured' : ''}`
       for (const g of more) {
         assert.ok(g.x0 >= left - 0.01 && g.x1 <= R + 0.01, `${at}: +${g.ids.length} ${g.x0}–${g.x1} past ${left}–${R}`)
-        for (const b of bars) assert.ok(b.row !== g.row || b.lane !== g.lane || b.x1 <= g.x0 || g.x1 <= b.x0, `${at}: +${g.ids.length} (${g.row}) over ${b.id} ${JSON.stringify(b.text)}`)
+        for (const b of bars) assert.ok(b.row !== g.row || b.lane !== g.lane || b.x1 + 4 <= g.x0 + 0.01 || g.x1 + 4 <= b.x0 + 0.01, `${at}: +${g.ids.length} (${g.row}) ${g.x0}–${g.x1} within 4 px of ${b.id} ${JSON.stringify(b.text)} ${b.x0}–${b.x1}`)
       }
+      for (const [i, b] of bars.entries()) for (const o of bars.slice(i + 1)) assert.ok(b.row !== o.row || b.lane !== o.lane || b.x1 <= o.x0 + 0.01 || o.x1 <= b.x0 + 0.01, `${at}: ${b.id} over ${o.id}`)
       for (const id of open.keys()) {
         const b = bars.find((x) => x.id === id); const q = reqs.find((x) => x.id === id)!
         assert.ok(b, `${at}: open ${id} folded into a "+N"`); if (!b) continue
-        assert.ok(b.x1 - b.x0 >= Math.min(laneSizes(W).maxW, 18 + textW(q.label + q.tail, 4.5)) - 0.5, `${at}: open ${id} squeezed to ${b.x1 - b.x0} px`)
+        assert.ok(b.x1 - b.x0 >= Math.min(laneSizes(W).maxW, 18 + textW(q.label + q.tail, 4.5, measure && ((t) => measure(t, q)))) - 0.5, `${at}: open ${id} squeezed to ${b.x1 - b.x0} px`)
       }
     }
   }

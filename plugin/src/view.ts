@@ -63,9 +63,11 @@ export const focusAfter = <T>(home: (id: string) => T | undefined, want: string 
 export const listAfter = (key: string, ids: string[], mores: Map<string, string[]>): string | null =>
   mores.has(key) ? key : [...mores].find(([, m]) => m.some((id) => ids.includes(id)))?.[0] ?? null
 export const BCW = 4.5 // px a character of the bars' 8 px words and "+N" (textW; the Team view's 13 px: 6.4)
+/** A box's words in their font (panel.ts: canvas measureText; an open box's, `win`, at 650); without one, BCW a character. */
+export type Measure = (s: string, q: { win?: boolean }) => number
 /** barLayout's options at panel width `W`, past x/left/right: the Team view's (web/team-view.js), only the sizes
- *  differ (8 px words, maxW, drift and minW from them). */
-export const laneArgs = (W: number) => ({ cw: BCW, ...laneSizes(W), minW: Math.ceil(18 + 4 * BCW), keep: true })
+ *  differ (8 px words, maxW, drift and minW from them) and a "+N" keeps 4 px from a box (3 read as touching). */
+export const laneArgs = (W: number, measure?: Measure) => ({ cw: BCW, ...laneSizes(W), minW: 18 + 20, keep: true, moreGap: 4, measure }) // minW: a box near now keeps 4 measured characters (~4.9 px at 8 px; 4 × BCW cut "#157")
 
 /** Where an open box `w` px wide starts on the axis `x`: its send time, or earlier when that would run past `right`
  *  (now), so it keeps its width (ARI's team-view.js openStart). */
@@ -82,7 +84,7 @@ export const labelText = (q: Request) => (q.workName ? `${q.kind === 'question' 
  * from its send time, or earlier when that would run past now (`right`). The picked work's get their step number.
  * @returns reqs for barLayout; open: id -> its age's tail and warn
  */
-export function boxesOf(requests: Request[], { x, from, to, right, now, W, picked }: { x: (t: number) => number; from: number; to: number; right: number; now: number; W: number; picked: string | null }) {
+export function boxesOf(requests: Request[], { x, from, to, right, now, W, picked, measure }: { x: (t: number) => number; from: number; to: number; right: number; now: number; W: number; picked: string | null; measure?: Measure }) {
   const open = new Map<string, { tail: string; warn: boolean }>()
   const { maxW } = laneSizes(W)
   const reqs: BarIn[] = requests.filter((q) => q.at >= from).map((q) => {
@@ -91,7 +93,7 @@ export function boxesOf(requests: Request[], { x, from, to, right, now, W, picke
     const mark = mine ? { mark: circled(q.step ?? 1) } : {} // in a "+N", its box makes room for the step's number
     if (!openNow(q, now)) return { ...q, label, tail: q.end != null && q.end - q.at >= 60_000 ? ` · ${ago(q.end - q.at)}` : '', ...mark }
     const age = openAge(q, now); open.set(q.id, age)
-    const at = openStart(q.at, Math.min(maxW, 18 + textW(label + age.tail, BCW)), { x, from, to, right })
+    const at = openStart(q.at, Math.min(maxW, 18 + textW(label + age.tail, BCW, measure && ((s) => measure(s, { win: true })))), { x, from, to, right })
     return { ...q, label, at, end: at, tail: age.tail, win: true, ...mark } // never folded into "+N": at 320 px a box near now would be
   })
   return { reqs, open }
