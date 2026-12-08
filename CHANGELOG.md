@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.2] - 2026-12-08
+
+### Changed
+
+- Orca plugin (0.7.2): the loaded range's left-end words ("Start", "Loading…", "Couldn't load · Retry") show only while they are whole in view. Scrolled so they would start left of it (the cover at 320 px read "art"), only the line stays; a focused Retry stays. The same goes for a time or a fold's "⋯41m" cut by the view's left edge (it read "m"). `axisKeep`'s 40 px rule is unchanged.
+- Orca plugin: the row lines run from the strip's left edge, through the blank left of "Start" too (790 px left them out there).
+- Orca plugin: the cover and light screenshot (`assets/cover.webp`, `assets/screenshot-light.webp`) and `docs/screenshots/plugin-60m-*` are re-shot.
+
 ## [0.33.1] - 2026-12-08
 
 ### Changed
@@ -809,7 +817,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.1...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.2...HEAD
+[0.33.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.1...v0.33.2
 [0.33.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.0...v0.33.1
 [0.33.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.31.1...v0.32.0
