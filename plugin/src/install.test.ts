@@ -12,23 +12,37 @@ import { COMMANDS } from './text'
 import { fakeTeam } from './fake'
 import type { TeamState } from './protocol'
 
-type Call = { file: string; args: string[]; opts: { env?: NodeJS.ProcessEnv; shell?: boolean }; stdin: string }
-type Play = (c: Call) => { out?: string; code?: number; hang?: boolean; then?: () => void }
+type Call = { file: string; args: string[]; opts: { env?: NodeJS.ProcessEnv; shell?: boolean; detached?: boolean }; stdin: string; pid: number }
+/** `hang`: never exits by itself; `stubborn`: its group outlives SIGTERM (npm's children), SIGKILL ends it. */
+type Play = (c: Call) => { out?: string; code?: number; hang?: boolean; stubborn?: boolean; then?: () => void }
 let calls: Call[] = []
+let kills: [number, string | number][] = [] // io.kill's signals, probes (0) left out
+const groups = new Map<number, { stubborn: boolean }>() // process groups still alive
+let pids = 1000
+io.kill = (pid: number, sig: string | number) => {
+  const g = groups.get(-pid)
+  if (!g) throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' })
+  if (sig === 0) return
+  kills.push([pid, sig])
+  if (sig === 'SIGKILL' || !g.stubborn) groups.delete(-pid)
+}
+io.killMs = 40
 let play: Play = () => { throw new Error('nothing may run') }
 io.spawn = ((file: string, args: string[], opts: Call['opts']) => {
-  const c: Call = { file, args, opts, stdin: '' }
+  const c: Call = { file, args, opts, stdin: '', pid: ++pids }
   calls.push(c)
   const child = Object.assign(new EventEmitter(), {
     stdout: new EventEmitter(), stderr: new EventEmitter(),
     stdin: { end: (s: string) => { c.stdin = s } },
-    kill: () => {} // a child that never closes: run() is over at its time anyway
+    pid: c.pid,
+    kill: () => {}
   })
   const r = play(c)
+  groups.set(c.pid, { stubborn: Boolean(r.stubborn) })
   setTimeout(() => {
     if (r.out) child.stdout.emit('data', Buffer.from(r.out))
     r.then?.()
-    if (!r.hang) child.emit('close', r.code ?? 0)
+    if (!r.hang) { groups.delete(c.pid); child.emit('close', r.code ?? 0) }
   }, 1)
   return child
 }) as never
@@ -37,7 +51,7 @@ io.pollMs = 10
 const env0 = { HOME: process.env.HOME, PATH: process.env.PATH, SHELL: process.env.SHELL, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME }
 let dirs: string[] = []
 let ends: (() => Promise<void>)[] = []
-beforeEach(() => { calls = []; io.limits = { npm: 180_000, service: 60_000 } })
+beforeEach(() => { calls = []; kills = []; io.killMs = 40; play = () => ({ code: 1 }); io.limits = { npm: 180_000, service: 60_000 } })
 afterEach(async () => {
   for (const e of ends) await e()
   for (const d of dirs) rmSync(d, { recursive: true, force: true })
@@ -194,6 +208,37 @@ test('a network error and a step past its time: failed, each with its cause', as
   await t.worker.request('install.start')
   const s = await t.until((x) => x.install?.phase === 'failed' && x.install.cause === 'timeout')
   assert.equal(s.install?.step, 1)
+})
+
+test('a step past its time ends npm\'s whole process group (SIGTERM, then SIGKILL), and "Try again" waits until it is gone', async () => {
+  const t = await setup()
+  const npm = exe(t.bin, 'npm')
+  io.limits = { npm: 20, service: 20 }
+  io.killMs = 300 // room to press again between SIGTERM and SIGKILL
+  play = (c) => (c.file === npm ? { hang: true, stubborn: true, out: 'fetching…\n' } : { code: 1 })
+  await t.worker.request('install.start')
+  const first = await t.until(() => kills.length === 1)
+  const pid = calls.find((c) => c.file === npm)!.pid
+  assert.deepEqual(kills, [[-pid, 'SIGTERM']], 'the group, not only npm')
+  assert.ok(calls.every((c) => c.opts.detached === true), 'each command its own group')
+  assert.equal(first.install?.phase, 'running', 'still locked while its children live')
+  await t.worker.request('install.start') // a press now: nothing new runs beside the old one
+  assert.equal(calls.filter((c) => c.file === npm).length, 1)
+  const s = await t.until((x) => x.install?.phase === 'failed')
+  assert.deepEqual(kills, [[-pid, 'SIGTERM'], [-pid, 'SIGKILL']])
+  assert.equal(groups.has(pid), false)
+  assert.equal(s.install?.cause, 'timeout')
+  assert.equal(calls.filter((c) => c.file === npm).length, 1)
+})
+
+test('ARI answers after all when "Install ARI" is pressed: connected, nothing installed', async () => {
+  const t = await setup()
+  exe(t.bin, 'npm')
+  t.up()
+  await t.worker.request('install.start')
+  const s = await t.until((x) => x.install?.phase === 'done')
+  assert.equal(s.status, 'ok')
+  assert.deepEqual(calls.filter((c) => !c.args.includes('-lc')), [], 'no npm, no ari')
 })
 
 test('step 2 fails: "service" at 2/2', async () => {

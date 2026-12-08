@@ -15,8 +15,21 @@ const TAIL = 4
 const LINE_MAX = 300
 const LOOKUP = 'printf "npm=%s\\nari=%s\\n" "$(command -v npm)" "$(command -v ari)"' // fixed: no input in it
 
-/** What the worker spawns with; tests swap it (nothing real runs there). `pollMs`, `pollN`: asking ARI after step 2. */
-export const io = { spawn: nodeSpawn as typeof nodeSpawn, limits: { ...STEP_MS }, pollMs: 1_000, pollN: 30 }
+/** What the worker spawns and signals with; tests swap them (nothing real runs there). `pollMs`, `pollN`: asking ARI
+ *  after step 2. `killMs`: a timed-out step's group gets SIGTERM, then SIGKILL after this. */
+export const io = { spawn: nodeSpawn as typeof nodeSpawn, kill: process.kill.bind(process) as (pid: number, sig: NodeJS.Signals | 0) => void,
+  limits: { ...STEP_MS }, pollMs: 1_000, pollN: 30, killMs: 3_000 }
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const alive = (group: number) => { try { io.kill(-group, 0); return true } catch { return false } }
+/** Ends a process group (npm works in child processes): SIGTERM, then SIGKILL after io.killMs; over when none is left,
+ *  so a retry never runs a second `npm i -g` beside the first one's children. */
+async function stopGroup(pid: number): Promise<void> {
+  for (const [sig, ms] of [['SIGTERM', io.killMs], ['SIGKILL', 2_000]] as const) {
+    try { io.kill(-pid, sig) } catch { return } // the group is gone
+    for (let w = 0; w < ms && alive(pid); w += 50) await sleep(50)
+    if (!alive(pid)) return
+  }
+}
 
 const runnable = (p: string | null | undefined): p is string => {
   if (!p || !isAbsolute(p)) return false
@@ -36,17 +49,24 @@ function run(file: string, args: readonly string[], env: NodeJS.ProcessEnv, ms: 
     const end = (code: number | null) => { if (!over) { over = true; clearTimeout(t); resolve({ code, timedOut, out }) } }
     let child: ReturnType<typeof nodeSpawn>
     try {
-      child = io.spawn(file, [...args], { env, stdio: ['ignore', 'pipe', 'pipe'], shell: false })
+      // its own process group: a timeout ends npm and every child it started
+      child = io.spawn(file, [...args], { env, stdio: ['ignore', 'pipe', 'pipe'], shell: false, detached: true })
     } catch (e) {
       resolve({ code: -1, timedOut, out: String((e as Error).message) }); return
     }
-    // past its time: killed and over now, not when its pipes close (a child it left could hold them open)
-    const t = setTimeout(() => { timedOut = true; child.kill('SIGTERM'); end(null) }, ms)
+    // past its time: the whole group ended, and over only once none of it is left (not when the pipes close: a
+    // child could hold them open)
+    const t = setTimeout(() => {
+      timedOut = true
+      if (child.pid) void stopGroup(child.pid).then(() => end(null))
+      else { child.kill('SIGKILL'); end(null) }
+    }, ms)
+    const exited = (code: number | null) => { if (!timedOut) end(code) } // timed out: stopGroup decides when it is over
     const take = (c: Buffer) => { out = (out + c.toString('utf8')).slice(-64 * 1024); onOut(out) }
     child.stdout?.on('data', take); child.stderr?.on('data', take)
-    child.on('error', (e) => { out += `\n${e.message}`; onOut(out); end(-1) })
-    child.on('exit', (code) => setTimeout(() => end(code), 200)) // its output a moment more, then over
-    child.on('close', (code) => end(code))
+    child.on('error', (e) => { out += `\n${e.message}`; onOut(out); exited(-1) })
+    child.on('exit', (code) => setTimeout(() => exited(code), 200)) // its output a moment more, then over
+    child.on('close', (code) => exited(code))
   })
 }
 
@@ -97,6 +117,8 @@ export async function install(set: (i: Install) => void, connected: () => Promis
     npm ??= found.npm; ari = found.ari
   }
   if (!npm && !ari) { set({ phase: 'nonode', ari: false }); return }
+  // ARI may be up after all (a few polls missed): never install over a working one
+  if (await connected()) { set({ phase: 'done', ari: true, at: Date.now() }); return }
   const steps = ari ? 1 : 2
   // npm and ari start with `#!/usr/bin/env node`: their node is beside them
   const env: NodeJS.ProcessEnv = { ...process.env, PATH: [...new Set([npm, ari].filter(Boolean).map((p) => dirname(p!)))].concat(process.env.PATH ?? '').join(delimiter) }
