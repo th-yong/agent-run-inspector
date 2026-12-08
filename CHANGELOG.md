@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Home: `?bot=<name>` (the Orca plugin's link) opens on the Work view, scrolls that bot's card into view and focuses it with the focus ring, once. The parameter stays in the address while the view refreshes; later refreshes leave focus alone. An unknown name changes nothing and the page stays at the top. Opening a run from Home drops it.
+- Home: `?bot=<name>` (the Orca plugin's link) opens on the Work view, scrolls that bot's card into view and focuses it with the focus ring, once per page load (not again on Back from a run). The parameter stays in the address while the view refreshes; later refreshes leave focus alone. An unknown name changes nothing and the page stays at the top. Opening a run from Home drops it.
 
 ## [0.29.1] - 2026-12-08
 
