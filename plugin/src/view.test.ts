@@ -4,7 +4,7 @@ import { assert, test } from 'orca/testing'
 import { fakeBusy, fakeLanes, fakeTeam } from './fake'
 import type { Request } from './protocol'
 import { ago, BAR, boxesOf, busyOf, cardOf, CONNECTED_MS, installCard, focusAfter, lastHourOf, laneArgs, laneSizes, laneTop, listAfter, liveSince, liveWindow, nameColW, nameIn, nameRows, openAge, openGroups, openRequests, openStart, problemOf, rangeLabel, SPAN, storyOf, waitAt } from './view'
-import { barLayout, clearLabels, foldX, homeOf } from './lane-layout.js'
+import { barLayout, clearLabels, foldX, homeOf, textW } from './lane-layout.js'
 import { mergeParts, stripAxis } from './team-strip.js'
 import { countsOf, statusBarText, summary } from './text'
 
@@ -265,6 +265,38 @@ test('an open box near now stays inside the panel at its full width (it starts e
     const mine = bars.filter((x) => open.has(x.id))
     assert.ok(mine.length >= 1, `${W}: open work is a box (or in a "+N", like any box)`)
     for (const b of mine) assert.ok(b.x1 <= R + 0.01 && b.x1 - b.x0 >= 36, `${W}: ${b.id} ${b.x0}–${b.x1} (edge ${R})`)
+  }
+})
+
+test('at every panel width (300–800 px), an hour or two scrolled back: no "+N" over a box, none past now, every open box whole', () => {
+  // QA's crowd on top of the busy hour (two "+N" rows more, a superseded ask), and the hours before as the worker sends them
+  // (each one's "? Two columns or one?" still open: 1 h old, next to the live hour's open question on its row)
+  const live = fakeBusy(NOW); const at = (m: number) => NOW - m * M
+  const add = (id: string, from: string, to: string, ago: number, closed: number): Request => ({ ...live.requests[0], id, from, to, at: at(ago), end: at(closed), label: `${from.slice(5)}: Fake task ${id}`, work: id, workName: undefined, step: undefined, reply: { from: to, at: at(closed) } })
+  live.requests = [...live.requests, add('c1', 'demo Designer', 'demo QA', 14, 13.6), add('c2', 'demo Reviewer', 'demo QA', 13.4, 13.1), add('c3', 'demo Designer', 'demo QA', 12.9, 12.6),
+    add('c4', 'demo Planner', 'demo QA', 12.5, 12.2), add('c5', 'demo Designer', 'demo QA', 12, 11.7), add('e1', 'demo Designer', 'demo Lead', 9, 8.7), add('e2', 'demo Reviewer', 'demo Lead', 8.8, 8.4),
+    add('e3', 'demo Dev', 'demo Lead', 8.6, 8.1), add('e4', 'demo Designer', 'demo Lead', 8.4, 8), { ...add('s1', 'demo Lead', 'demo Designer', 4, 3), closeBy: 'superseded', reply: undefined }]
+  const lw = liveWindow(live, NOW); const nw = nameColW(nameRows(lw.rows).map((r) => r.label))
+  for (const hours of [0, 1, 2]) {
+    const past = [...Array(hours)].map((_, i) => { const to = NOW - (hours - i) * SPAN; return { ...fakeLanes(NOW, to), window: { from: to - SPAN, to, live: false } } })
+    const m = mergeParts([...past, lw], { from: NOW - (hours + 1) * SPAN, to: NOW, live: true }, NOW)
+    const { from, to } = m.window; const times = m.requests.flatMap((q) => [q.at, q.end ?? q.at])
+    for (let W = 300; W <= 800; W++) { // 320, 453 and 790 among them
+      const vw = W - 24 - nw; const k = (vw - 6) / SPAN // the panel's layout()
+      const left = Math.max(2, vw - 4 - stripAxis(times, { from, to, k }).width); const fx = stripAxis(times, { from, to, k, left }); const R = left + fx.width
+      const { reqs, open } = boxesOf(m.requests, { x: fx.x, from, to, right: R, now: NOW, W, picked: null })
+      const { bars, more } = barLayout(reqs, { x: fx.x, left, right: R, ...laneArgs(W) })
+      const at = `${W} px, ${hours} h back`
+      for (const g of more) {
+        assert.ok(g.x0 >= left - 0.01 && g.x1 <= R + 0.01, `${at}: +${g.ids.length} ${g.x0}–${g.x1} past ${left}–${R}`)
+        for (const b of bars) assert.ok(b.row !== g.row || b.lane !== g.lane || b.x1 <= g.x0 || g.x1 <= b.x0, `${at}: +${g.ids.length} (${g.row}) over ${b.id} ${JSON.stringify(b.text)}`)
+      }
+      for (const id of open.keys()) {
+        const b = bars.find((x) => x.id === id); const q = reqs.find((x) => x.id === id)!
+        assert.ok(b, `${at}: open ${id} folded into a "+N"`); if (!b) continue
+        assert.ok(b.x1 - b.x0 >= Math.min(laneSizes(W).maxW, 18 + textW(q.label + q.tail, 4.5)) - 0.5, `${at}: open ${id} squeezed to ${b.x1 - b.x0} px`)
+      }
+    }
   }
 })
 

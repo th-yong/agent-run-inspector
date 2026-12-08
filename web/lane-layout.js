@@ -95,7 +95,8 @@ export function foldX(times, { from, to, left, right, idle = IDLE, fold = FOLD }
  * - an open bar left with no words: the "+N" in its way moves left (the box before it keeps a few characters), else a
  *   picked box before it keeps only a few characters.
  * A request with `win` (the plugin's open boxes, drawn as wide as their words) gets the same rules as a picked one
- * below, without a number. A request with a `mark` (the picked work's step number, "③") is the picked work's: with `keep` it is folded into
+ * below, without a number, and more: it never goes over an earlier one (the other lane when that one is clear there) and a
+ * "+N" never covers it (the "+N" moves left of it, the closed boxes it then crosses cut, into it when left a dot). A request with a `mark` (the picked work's step number, "③") is the picked work's: with `keep` it is folded into
  * "+N" only when it would be left a dot, never shrunk, and wins over the closed boxes beside it (they are cut, it keeps
  * its words; a picked open bar's words cut them too); in a "+N" its mark widens the box ("+4 ③").
  * @param {{ id, from, to, kind, at, end: number|null, label: string, tail?: string, mark?: string }[]} requests `end`: closed at
@@ -172,9 +173,13 @@ export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 23
       const need = pick ? w : Math.min(minW, w); // a picked box is never shrunk
       if (x1 - x0 < need) { // never back over its lane's last box; the other lane, when that gives it more room
         const here = Math.max(left, lanes[lane], Math.min(x0, x1 - need)); const there = Math.max(left, lanes[1 - lane], Math.min(x0, x1 - w));
-        const full = here > x1 - need; // its lane too full for minW
-        if (full && there < here) { lane = 1 - lane; x0 = there; } else if (full && keep && !pick) { fold(q, t0, lane); continue; } else if (full) { x0 = Math.max(left, crowdEnd(q.to, lane, x0), pick ? -Infinity : Math.min(keepEnd(q.to, lane, x0), x1 - Math.min(w, few)), Math.min(x0, x1 - w)); wins.add(q.id); } else x0 = here; // at now: a few characters of its own too
+        const full = here > x1 - need; // its lane too full for minW (a pick: for all of it; the other lane only if it fits whole there)
+        if (full && there < here && (!q.win || there <= x1 - w + 0.5)) { lane = 1 - lane; x0 = there; } else if (full && keep && !pick) { fold(q, t0, lane); continue; } else if (full) { x0 = Math.max(left, crowdEnd(q.to, lane, x0), pick ? -Infinity : Math.min(keepEnd(q.to, lane, x0), x1 - Math.min(w, few)), Math.min(x0, x1 - w)); wins.add(q.id); } else x0 = here; // at now: a few characters of its own too
       }
+    }
+    if (q.win) { // not over an earlier one: the other lane when that one is clear of them there
+      const hit = (l) => bars.some((b) => byId.get(b.id).win && b.row === q.to && b.lane === l && b.x1 + GAP > x0 && b.x0 < x1);
+      if (hit(lane) && !hit(1 - lane)) lane = 1 - lane;
     }
     // its words left of it stop at a "+N" and leave each box a few characters; the picked work's (keep) leave only a
     // picked box whole: a box under them is cut, into "+N" when left a dot
@@ -204,6 +209,22 @@ export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 23
     if (bars.slice(0, i).some((o) => same(b, o) && o.dot && Math.abs(o.x0 - b.x0) < DOT_GAP)) b.dot = false;
   }
   if (keep) {
+    // a "+N" never ends past `right`, nor covers a `win` box (one folded before it, there when the box came): it moves left
+    const moveTo = (m, x0, w) => { // a "+N" moved left: the closed boxes it would cross end before it
+      m.x0 = Math.max(left, x0); m.x1 = m.x0 + w;
+      for (const b of [...bars]) {
+        if (b.open || picks.has(b.id) || !same(b, m) || b.x0 >= m.x0 || b.x1 <= m.x0 - GAP) continue;
+        cut(b, Math.max(m.x0 - GAP, b.x0 + 10));
+        if (!b.text) { m.ids.push(b.id); bars.splice(bars.indexOf(b), 1); } // left a dot: it joins the "+N"
+      }
+    };
+    const clearPicks = () => {
+      for (const m of more) { const w = moreW(m); if (m.x0 + w > right) moveTo(m, right - w, w); } // never past `right` (now)
+      for (const p of bars.filter((b) => byId.get(b.id).win).sort((u, v) => v.x0 - u.x0)) {
+        for (const m of more) if (m.row === p.row && m.lane === p.lane && m.x0 < p.x1 + GAP && m.x1 + GAP > p.x0) { const w = Math.max(MORE_W, moreW(m)); moveTo(m, p.x0 - GAP - w, w); }
+      }
+    };
+    clearPicks();
     // a "+N" near now (with no room, a box there joins one) cuts the closed boxes it would cross, like open work
     for (const m of more) for (const b of bars) if (!b.open && !picks.has(b.id) && b.row === m.row && b.lane === m.lane && b.x0 < m.x0 && b.x1 > m.x0 - GAP) cut(b, Math.max(m.x0 - GAP, b.x0 + 10));
     // a closed box left with only its dot (a picked one too: its mark goes with it) joins the "+N" before it on its lane
@@ -217,6 +238,7 @@ export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 23
       else continue;
       bars.splice(bars.indexOf(b), 1);
     }
+    clearPicks(); // a "+N" grown by a box joining it
     // an open bar's words left of it again (a "+N" may be new, each now as wide as its words, not the 30 px it held);
     // with none: a "+N" in the way moves left, the box before it keeping a few characters
     for (const m of more) m.x1 = m.x0 + moreW(m);
