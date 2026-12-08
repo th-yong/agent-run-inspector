@@ -202,9 +202,9 @@ function model(): Lanes | null {
   if (follow && !still()) { const t = trimLive(strip, now); if (t !== strip) { strip = t; dropLanes() } }
   liveModel(now)
   if (!liveM) return null
-  if (lay && time.clientWidth) {
-    const sl = time.scrollLeft; const vw = time.clientWidth
-    const a = sl - vw > lay.L ? timeAt(lay.X, lay.from, lay.to, sl - vw) : -Infinity; const b = sl + 2 * vw < lay.R ? timeAt(lay.X, lay.from, lay.to, sl + 2 * vw) : Infinity
+  if (lay && time.clientWidth === lay.vw) { // laid out at another width (a resize): the scroll says nothing yet
+    const sl = time.scrollLeft; const vw = lay.vw
+    const a = sl - vw > lay.L ? timeAt(lay.X, lay.from, lay.to, sl - vw) : -Infinity; const b = !follow && sl + 2 * vw < lay.R ? timeAt(lay.X, lay.from, lay.to, sl + 2 * vw) : Infinity // following: the live part stays
     strip = trim(strip, a, b, now)
   }
   if (!strip.live) follow = false
@@ -269,7 +269,7 @@ function paintNames(rows: Lanes['rows'], ys: number[]): void {
 
 type Wait = { row: string; id: string; yt: number; text: string }
 type Lay = {
-  from: number; to: number; k: number; L: number; R: number; W: number; X: (t: number) => number; fx: ReturnType<typeof stripAxis>
+  from: number; to: number; k: number; L: number; R: number; W: number; vw: number; X: (t: number) => number; fx: ReturnType<typeof stripAxis>
   ys: number[]; height: number; y: Map<string, number>; byId: Map<string, Request>; bars: Bar[]; more: More[]; geo: number[]
   drop: Set<string>; open: Map<string, { tail: string; warn: boolean }>; waits: Wait[]; live: boolean; none: boolean
 }
@@ -342,7 +342,7 @@ function layout(m: Lanes, ys: number[], height: number): void {
   const drop = new Set<string>()
   clearLabels(boxes).forEach((kp, i) => { if (!kp && boxes[i].what) drop.add(boxes[i].what!) })
   mores.clear(); for (const g of laid.more) mores.set(`m:${g.row}:${g.ids[0]}`, g.ids)
-  lay = { from, to, k, L, R, W, X, fx, ys, height, y, byId, bars, more: laid.more, geo, drop, open, waits, live: m.window.live, none: !m.requests.length && !m.dots.length }
+  lay = { from, to, k, L, R, W, vw, X, fx, ys, height, y, byId, bars, more: laid.more, geo, drop, open, waits, live: m.window.live, none: !m.requests.length && !m.dots.length }
   svg.setAttribute('width', String(W)); svg.setAttribute('height', String(height)); svg.setAttribute('viewBox', `0 0 ${W} ${height}`)
   stage.style.width = `${W}px`; stage.style.height = `${height}px`
   const want = follow ? W - vw : anchor != null ? X(anchor) - vw / 2 : time.scrollLeft
@@ -431,7 +431,7 @@ function draw(): void {
       let t = tipBoxes.get(q.id)
       if (!t) { t = el('span', `tip c-${hueOf(q.to)}`); t.dataset.l = q.id; tipBoxes.set(q.id, t); glow.append(t) }
       t.style.left = `${b.x1 - 3.5}px`; t.style.top = `${top + (BAR - 9) / 2}px`
-      t.classList.toggle('pulse', isLive && busy && !rm)
+      t.classList.toggle('pulsing', isLive && busy && !rm)
     }
   })
   // a row's crowd: one "+N" box, a tap lists them in the sheet
@@ -442,9 +442,10 @@ function draw(): void {
     const step = g.ids.map((id) => byId.get(id)!).find(inWork) // a picked step in it: full strength, "+4 ③"
     const text = step ? `+${g.ids.length} ${circled(step.step ?? 1)}` : `+${g.ids.length}`
     const gw = Math.max(g.x1 - g.x0, textW(text, BCW) + 10); const top = laneTop(y.get(g.row)!, g.lane)
-    if (step) crowdSteps.push({ id: step.id, step: step.step ?? 1, from: step.from, to: step.to, x0: g.x0, x1: g.x0 + gw, y: top + BAR / 2, y0: top, y1: top + BAR })
+    const gx = Math.max(L, Math.min(g.x0, R - gw)) // never past now (one made of a box left its dot there may start too near it)
+    if (step) crowdSteps.push({ id: step.id, step: step.step ?? 1, from: step.from, to: step.to, x0: gx, x1: gx + gw, y: top + BAR / 2, y0: top, y1: top + BAR })
     const box = at(gBars, k, 'g', { class: `crowd${k === listing ? ' hot' : ''}${step ? ' in' : ''}`, 'data-m': k, role: 'button', tabindex: 0, 'aria-controls': 'sheet',
-      'aria-label': `${g.ids.length} more request${g.ids.length === 1 ? '' : 's'} here`, transform: `translate(${g.x0} ${top})` })
+      'aria-label': `${g.ids.length} more request${g.ids.length === 1 ? '' : 's'} here`, transform: `translate(${gx} ${top})` })
     at(box, `${k}:r`, 'rect', { width: gw, height: BAR, rx: 3.5 })
     at(box, `${k}:l`, 'text', { x: gw / 2, y: BAR / 2 + 3, 'text-anchor': 'middle' }, text)
   }
@@ -585,7 +586,7 @@ gBars.addEventListener('keydown', (e) => {
 })
 
 
-// ---- the header: the visible range ("13:52–now · live", "13:52–14:52 · past"), ‹ off at the start of history, ›
+// ---- the header: the visible range ("13:52–now · live", "13:52–14:52"), ‹ off at the start of history, ›
 // and "Now →" only scrolled back ----
 let homing = false // End or "Now →" gliding to the right end
 function paintHead(): void {
@@ -680,7 +681,7 @@ time.addEventListener('scroll', () => {
   if (frame) return
   frame = requestAnimationFrame(() => {
     frame = 0
-    if (!lay) return
+    if (!lay || time.clientWidth !== lay.vw) return // a resize under way: its repaint lays out and scrolls (following stays)
     const vw = time.clientWidth; const max = time.scrollWidth - vw
     if (aim != null) { const x = lay.X(aim) - vw / 2; if (Math.abs(time.scrollLeft - x) < 2 || (x <= 0 && time.scrollLeft <= 1) || (x >= max && time.scrollLeft >= max - 1)) aim = null } // got there
     const f = strip.live && !still() && time.scrollLeft >= max - 2

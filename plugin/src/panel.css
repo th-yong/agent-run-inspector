@@ -60,7 +60,7 @@ button:focus-visible { outline: 2px solid var(--orca-ring, var(--ink)); outline-
 .empty { text-align: center; padding: 30px 10px; color: var(--mute); font-size: 12.5px; display: grid; gap: 6px; justify-items: center; }
 .link { border: 0; background: none; padding: 0; color: var(--ink); text-decoration: underline; cursor: pointer; }
 .frozen { opacity: .45; }
-.frozen .tip.pulse { animation: none; }
+.frozen .tip.pulsing { animation: none; }
 
 /* the header: ‹ "13:52–now · live" (or "13:52–14:52 · past") Now → › */
 .pager { display: flex; align-items: center; gap: 6px; margin: -2px 0 6px; }
@@ -101,7 +101,7 @@ button:focus-visible { outline: 2px solid var(--orca-ring, var(--ink)); outline-
 .svg .halo { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
 .glow { position: absolute; inset: 0; pointer-events: none; }
 .tip { position: absolute; width: 2px; height: 9px; border-radius: 1px; background: var(--c); } /* an open box's tick, inside its right end */
-.tip.pulse { will-change: opacity; animation: pulse 2.4s ease-in-out infinite; } /* while its bot is at it, live */
+.tip.pulsing { will-change: opacity; animation: pulse 2.4s ease-in-out infinite; } /* while its bot is at it, live */
 .lanes.hl [data-l] { opacity: .15; } .lanes.hl [data-l].on { opacity: 1; }
 .none-lanes { color: var(--mute); font-size: 12px; text-align: center; margin: -4px 0 6px; }
 @keyframes pulse { 50% { opacity: .35; } }
@@ -196,9 +196,9 @@ button.back { width: 26px; height: 26px; border-radius: 6px; border: 1px solid v
 .st-planned { border: 1.4px solid var(--dim); } .st-done { background: var(--reply); } .st-canceled { background: var(--dim); }
 
 @media (prefers-reduced-motion: reduce) {
-  .tip.pulse, .pulse, .st.beat i { animation: none; }
+  .tip.pulsing, .pulse, .st.beat i { animation: none; }
   .pbar .ps::after { animation: none; left: 0; width: 100%; opacity: .35; } /* the step without the sliding stripe */
   .card { transition: none; }
 }
-.past .tip.pulse { animation: none; } /* scrolled back: the ticks stay, still */
+.past .tip.pulsing { animation: none; } /* scrolled back: the ticks stay, still */
 :root.paused * { animation-play-state: paused !important; }

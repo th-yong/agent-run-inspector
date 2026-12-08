@@ -38,9 +38,9 @@ export function liveSince(prev: Lanes | null, lanes: Lanes, now: number, from: n
     works: { ...prev.works, ...cur.works } }
 }
 
-/** The header's visible range (ARI's team-strip.js rangeText): "13:52–now · live", "13:52–14:52 · past", the date
- *  only on another day. */
-export const rangeLabel = (a: number, b: number, live: boolean, now: number) => rangeText(a, b, live, now)
+/** The header's visible range (ARI's team-strip.js rangeText, short for 320 px: Designer §6): "13:52–now · live",
+ *  scrolled back "13:52–14:52" (no "· past"), the date only on another day. */
+export const rangeLabel = (a: number, b: number, live: boolean, now: number) => rangeText(a, b, live, now).replace(/ · past$/, '')
 /** The loaded range's left end (the Team view's, short for 320 px): loading the hour before, it failed, ARI's first record. */
 export const EDGE = { loading: 'Loading…', failed: "Couldn't load ·", retry: 'Retry', start: 'Start' }
 
@@ -92,7 +92,7 @@ export function boxesOf(requests: Request[], { x, from, to, right, now, W, picke
     if (!openNow(q, now)) return { ...q, label, tail: q.end != null && q.end - q.at >= 60_000 ? ` · ${ago(q.end - q.at)}` : '', ...mark }
     const age = openAge(q, now); open.set(q.id, age)
     const at = openStart(q.at, Math.min(maxW, 18 + textW(label + age.tail, BCW)), { x, from, to, right })
-    return { ...q, label, at, end: at, tail: age.tail, ...mark }
+    return { ...q, label, at, end: at, tail: age.tail, win: true, ...mark } // never folded into "+N": at 320 px a box near now would be
   })
   return { reqs, open }
 }

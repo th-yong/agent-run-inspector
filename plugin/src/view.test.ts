@@ -87,11 +87,11 @@ test('a picked work\'s story: its state, a line per step, how it ended; open one
   assert.ok(done.end!.startsWith('✓ Back to Reviewer, done '))
 })
 
-test('the header says the visible range: "13:52–now · live", "13:52–14:52 · past", the date only on another day', () => {
+test('the header says the visible range: "13:52–now · live", scrolled back "13:52–14:52", the date only on another day', () => {
   const d = new Date(2026, 11, 7, 14, 52).getTime()
   assert.equal(rangeLabel(d - 60 * M, d, true, d), '13:52–now · live')
-  assert.equal(rangeLabel(d - 60 * M, d, false, d + 5 * M), '13:52–14:52 · past')
-  assert.equal(rangeLabel(d - 60 * M, d, false, d + 24 * 60 * M), 'Dec 7 13:52–14:52 · past')
+  assert.equal(rangeLabel(d - 60 * M, d, false, d + 5 * M), '13:52–14:52')
+  assert.equal(rangeLabel(d - 60 * M, d, false, d + 24 * 60 * M), 'Dec 7 13:52–14:52')
 })
 
 test('an open request is a box as wide as its words: its age after them (warn from an hour), never stretched to now; too near now, it starts earlier', () => {
@@ -272,17 +272,17 @@ test('a box cut short keeps its words cut with "…", never only its dot', () =>
   const { bars } = busyAt(320, undefined, { msg_e1: 'Sidebar 60 min spec', msg_e5: 'Axis labels on the strip', msg_l1: 'Version label in the update window' }) // longer than the cover's names
   const text = (id: string) => bars.find((b) => b.id === id)?.text
   assert.match(text('msg_e2') ?? '', /^\? Sidebar.*…$/, "Planner's question to Designer, cut, its age dropped")
-  assert.match(text('msg_e5') ?? '', /^Axis .*…$/, "Reviewer's Axis labels to Dev")
+  assert.match(text('msg_e5') ?? '', /^Axis.*…$/, "Reviewer's Axis labels to Dev")
   assert.match(text('msg_l1') ?? '', /^\? Version .*…$/, 'an open box too: the age goes before the name')
   for (const b of bars) assert.ok(!b.text.includes('…') || b.text.length >= 3, `${b.id}: ${JSON.stringify(b.text)}`)
   for (const W of [320, 453, 790]) for (const b of busyAt(W).bars.filter((x) => !x.open)) assert.ok(b.text, `${W}: ${b.id} has words`)
 })
 
-test('the cover (fakeBusy at 320): every box reads whole, the open question with its age', () => {
+test('the cover (fakeBusy at 320): both open requests are boxes with their age, every box reads whole but "Axis…" (beside open UI)', () => {
   const { bars } = busyAt(320)
-  for (const b of bars) assert.ok(b.text && !b.text.includes('…'), `${b.id}: ${JSON.stringify(b.text)}`)
-  const l1 = bars.find((b) => b.id === 'msg_l1')!
-  assert.equal(l1.text + l1.tail, '? Version label · 4m')
+  for (const b of bars) assert.ok(b.text && (!b.text.includes('…') || b.text === 'Axis…'), `${b.id}: ${JSON.stringify(b.text)}`)
+  const t = (id: string) => { const b = bars.find((x) => x.id === id)!; return b.text + b.tail }
+  assert.deepEqual([t('msg_l1'), t('msg_l2')], ['? Version label · 4m', 'UI · 3m'], 'open work wins: never folded into "+N"')
 })
 
 // ---- the "Install ARI" card: the Designer's five states ----

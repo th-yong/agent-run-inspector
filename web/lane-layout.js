@@ -94,7 +94,8 @@ export function foldX(times, { from, to, left, right, idle = IDLE, fold = FOLD }
  * - a closed box left with only its dot joins the "+N" on its lane (else the row's nearest) or becomes one;
  * - an open bar left with no words: the "+N" in its way moves left (the box before it keeps a few characters), else a
  *   picked box before it keeps only a few characters.
- * A request with a `mark` (the picked work's step number, "③") is the picked work's: with `keep` it is folded into
+ * A request with `win` (the plugin's open boxes, drawn as wide as their words) gets the same rules as a picked one
+ * below, without a number. A request with a `mark` (the picked work's step number, "③") is the picked work's: with `keep` it is folded into
  * "+N" only when it would be left a dot, never shrunk, and wins over the closed boxes beside it (they are cut, it keeps
  * its words; a picked open bar's words cut them too); in a "+N" its mark widens the box ("+4 ③").
  * @param {{ id, from, to, kind, at, end: number|null, label: string, tail?: string, mark?: string }[]} requests `end`: closed at
@@ -155,7 +156,7 @@ export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 23
       if (st(1) < st(0)) free = 1;
     }
     const soon = lanes[0] <= lanes[1] ? 0 : 1; const pushed = Math.min(lanes[soon], right - (open ? openW : minW));
-    const pick = keep && !open && Boolean(q.mark);
+    const pick = keep && !open && Boolean(q.mark || q.win); // `win` (the plugin's open boxes): a pick's rules, unnumbered
     // keep: pushed back over its lane's last box (capped short of now) is folded too
     if (free < 0 && !open && !pick && (pushed - t0 > drift || (keep && lanes[soon] > pushed + 0.5))) { fold(q, t0, soon); continue; }
     let lane = free < 0 ? soon : free;

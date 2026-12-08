@@ -9,7 +9,7 @@ export const IDLE: number
 export const FOLD: number
 export function foldX(times: number[], o: { from: number; to: number; left: number; right: number; idle?: number; fold?: number }): {
   x: (t: number) => number; folds: { a: number; b: number; x0: number; x1: number; idle: number }[]; starts: { t: number; x: number }[] }
-export type BarIn = { id: string; from: string; to: string; kind: string; at: number; end: number | null; expired?: boolean; label: string; tail?: string; mark?: string }
+export type BarIn = { id: string; from: string; to: string; kind: string; at: number; end: number | null; expired?: boolean; label: string; tail?: string; mark?: string; win?: boolean }
 export type Bar = { id: string; row: string; lane: 0 | 1; x0: number; x1: number; open: boolean; place: 'in' | 'left' | 'dot'; text: string; tail: string; dot: boolean }
 export type More = { row: string; lane: 0 | 1; x0: number; x1: number; ids: string[] }
 export function barLayout(requests: BarIn[], o: { x: (t: number) => number; left: number; right: number; cw: number; pad?: number; leftMax?: number; maxW?: number; drift?: number; minW?: number; openW?: number; keep?: boolean; measure?: (s: string, q: BarIn) => number }): { bars: Bar[]; more: More[] }
