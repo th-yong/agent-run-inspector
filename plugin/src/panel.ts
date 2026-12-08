@@ -17,7 +17,7 @@
 import type { Lanes, Request, Team, TeamState, TeamWindow } from './protocol'
 import { countsOf, summary } from './text'
 import { axisKeep, barLayout, chainPaths, circled, cleanTitle, clearLabels, fitText, foldX, homeOf, keepFocus, laneRows, laneTaken, textW, waitLayout } from './lane-layout.js'
-import { ago, BAR, BCW, busyOf, cardOf, focusAfter, hm, ITEM_STATUS, LANE_GAP, laneArgs, laneTop, lastHourOf, listAfter, liveWindow, nameColW, nameIn, nameRows, OPEN_SHOWN, openGroups, openRequests, openTail, pageTo, problemOf, retryShown, ROW, SPAN, STATE_WORDS, storyOf, waitAt, windowLabel, wordCut } from './view'
+import { ago, BAR, BCW, busyOf, cardOf, focusAfter, hm, ITEM_STATUS, LANE_GAP, laneArgs, laneTop, lastHourOf, listAfter, liveWindow, nameColW, nameIn, nameRows, OPEN_SHOWN, openGroups, openRequests, openTail, pageTo, problemOf, retryShown, ROW, SPAN, STATE_WORDS, storyOf, waitAt, windowLabel } from './view'
 
 const SVG = 'http://www.w3.org/2000/svg'
 const HEAD = 18; const DIVIDER = 14 // px (the Designer's rules; a row, its bars and lanes: view.ts ROW, BAR, LANE_GAP)
@@ -226,8 +226,6 @@ function paintLanes(m: Lanes): void {
   })
   // the Team view's layout and rules (`keep`); only the sizes differ: 8 px words, maxW and drift from the panel's width
   const laid = barLayout(shownReqs, { x: X, left: L, right: R, ...laneArgs(document.documentElement.clientWidth) })
-  const labels = new Map(shownReqs.map((q) => [q.id, q.label]))
-  for (const b of laid.bars) if (!b.open) { b.text = wordCut(labels.get(b.id)!, b.text); if (!b.text) { b.tail = ''; b.place = 'dot' } } // no "? 사…": a first word whole, or the dot
   const bars = laid.bars.map((b) => (b.text || !inWork(byId.get(b.id)!) ? b : { ...b, text: circled(byId.get(b.id)!.step ?? 1), place: 'left' as const })) // a picked step keeps its number
   // labels that would cross: open work and "waiting on …" win, a closed bar's words give way (its sheet says them)
   const boxes: { x0: number; x1: number; y0: number; y1: number; win: boolean; what?: string }[] = []

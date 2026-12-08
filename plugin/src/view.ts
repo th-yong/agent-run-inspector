@@ -64,13 +64,6 @@ export const laneArgs = (W: number) => ({ cw: BCW, ...laneSizes(W), minW: Math.c
 /** px: an open bar at least this wide, ending at now: its sender's dot (r 2.6 at 6 px, 3.4–8.6) and a little, never
  *  past the edge (more would leave its words left of it no room beside a "+N" at 320). */
 export const OPEN_W = 10
-/** A closed box's words cut with "…" keep at least the label's first word ("? " and a step number with it, "#157" whole);
- *  shorter, only the dot is left (the card says them). */
-export function wordCut(label: string, text: string): string {
-  if (text === label || !text.endsWith('…')) return text
-  const first = label.match(/^(?:[?\u2460-\u2473]\s)?\S+/)?.[0] ?? ''
-  return text.length - 1 >= first.length ? text : ''
-}
 /** The name column: the longest row label (12 px, ~7 px a character, see textW) and its dot, 56–110 px. The time
  *  area gets the rest of the panel. */
 export const nameColW = (labels: string[]) => clamp(Math.ceil(Math.max(0, ...labels.map((l) => textW(l, 7)))) + 14, 56, 110)

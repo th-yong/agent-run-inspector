@@ -2,7 +2,7 @@
 // sheet's words, the open list, the state boxes, a bot's hour.
 import { assert, test } from 'orca/testing'
 import { fakeBusy, fakeLanes, fakeTeam } from './fake'
-import { ago, BAR, busyOf, cardOf, focusAfter, OPEN_W, wordCut, lastHourOf, laneArgs, laneSizes, laneTop, listAfter, liveWindow, nameColW, nameIn, nameRows, openGroups, openRequests, openTail, pageTo, problemOf, retryShown, SPAN, storyOf, waitAt, windowLabel } from './view'
+import { ago, BAR, busyOf, cardOf, focusAfter, OPEN_W, lastHourOf, laneArgs, laneSizes, laneTop, listAfter, liveWindow, nameColW, nameIn, nameRows, openGroups, openRequests, openTail, pageTo, problemOf, retryShown, SPAN, storyOf, waitAt, windowLabel } from './view'
 import { barLayout, clearLabels, cleanTitle, foldX, homeOf } from './lane-layout.js'
 import { countsOf, statusBarText, summary } from './text'
 
@@ -249,12 +249,10 @@ test('an open bar at now stays inside the panel: at least its dot and 4 px wide,
   }
 })
 
-test('a closed box\'s cut label keeps its first word ("#157" whole, "? 사이드바"), else only the dot', () => {
-  assert.equal(wordCut('#157 새 head 6ce00d9', '#15…'), '')
-  assert.equal(wordCut('#157 새 head 6ce00d9', '#157 새…'), '#157 새…')
-  assert.equal(wordCut('? 사이드바 60분 스펙', '? 사…'), '')
-  assert.equal(wordCut('? 사이드바 60분 스펙', '? 사이드바…'), '? 사이드바…')
-  assert.equal(wordCut('Team view B 후속 · 3m', 'Team…'), 'Team…')
-  assert.equal(wordCut('② Sidebar plugin', '② Si…'), '')
-  assert.equal(wordCut('Sidebar spec', 'Sidebar spec'), 'Sidebar spec')
+test('a closed box cut short keeps its words cut with "…" ("? 사…", "#15…"), never only its dot', () => {
+  const { bars } = busyAt(320)
+  const text = (id: string) => bars.find((b) => b.id === id)?.text
+  assert.equal(text('msg_e2'), '? 사…', "Planner's question to Designer, cut before its first word ends")
+  assert.match(text('msg_l3') ?? '', /^#15.*…$/, "Dev's #157 to Reviewer at now")
+  for (const W of [320, 453, 790]) for (const b of busyAt(W).bars.filter((x) => !x.open)) assert.ok(b.text, `${W}: ${b.id} has words`)
 })

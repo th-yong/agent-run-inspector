@@ -23,7 +23,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Orca plugin: an open "+N" list stays open, with focus in it, when the panel is resized: it follows its requests to the "+N" that holds them at the new width. Before, it closed and focus fell to the page.
 - Orca plugin: an open bar at now stays inside the panel. It is at least 10 px wide (its sender's dot and a little), ending at the right edge; before, a just-sent request was a 3 px bar whose dot stuck out past the edge. `lane-layout.js` takes this as `openW` (the Team view keeps 3, its output unchanged), and an open bar never starts past `right - openW`.
 - Orca plugin: "waiting on …" has no box behind it; a `--bg` stroke behind its letters keeps it readable, and the folded bands show around it. It may take 150 px (was 90) before it is cut ("waiting on Designer" whole at 790 px).
-- Orca plugin: a closed box's cut label keeps at least its first word ("#157", "? 사이드바"); with less room it shows only its dot, never "#15…" or "? 사…".
 
 ## [0.29.2] - 2026-12-08
 
