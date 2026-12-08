@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.1] - 2026-12-08
+
+### Fixed
+
+- Home and the Orca plugin's Team panel (GET /api/live, GET /api/team): a poll parses only the runs whose files changed. What a poll reads of each run (its agents, newest calls, tasks, Orca workers, mail and sends) is kept per run until a file of it changes, apart from the 32 parsed runs the server keeps. Before, with more than about 24 runs running, each poll parsed every one of them again, twice, because they did not all fit. The answers are byte for byte the same; a run that is deleted leaves the cache at the next listing, and the cache holds at most 200 runs (past that, the one used least recently is dropped and parsed again when next asked for).
+- A parsed run that has been quiet past the 10-minute running window is parsed once more, so it no longer stays "running" in Home and Team while its parse is cached.
+
 ## [0.30.0] - 2026-12-08
 
 ### Changed
@@ -749,7 +756,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.30.0...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.30.1...HEAD
+[0.30.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.30.0...v0.30.1
 [0.30.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.29.2...v0.30.0
 [0.29.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.29.1...v0.29.2
 [0.29.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.29.0...v0.29.1

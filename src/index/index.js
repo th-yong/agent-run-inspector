@@ -11,6 +11,8 @@ import { threadNames } from '../adapters/codex/names.js';
 // Team may add at most 8 more, only within the remaining budget (reserving 2 slots for detail views).
 // api.js shares this limit: Team must not push a fitting Work set past the LRU capacity on every poll.
 export const MAX_OPEN = 32;
+// view()'s projections kept at most (in use order): past it the least recently used is dropped, costing one parse.
+export const MAX_VIEWS = 200;
 // A running session changes with every line it writes, and a big one (100 MB, dozens of agents) takes
 // seconds to parse: it is parsed again no sooner than REPARSE_MS (Home polls every 3 s), or PARSE_SHARE times
 // its last parse, so re-parsing one session never takes more than a quarter of the CPU. pending() says when.
@@ -27,18 +29,23 @@ function fail(code, message) {
 
 // A cached summary also goes stale when its bot is renamed (bot.json changes, the session files do not).
 const sameBotName = (e, s) => !s.bot || s.botName === botNameFor(e, s.bot, s.cwd);
+// A run's full parse says "running" by the clock too: a parse made before its run went quiet for RUNNING_MS is parsed
+// once more after that, with no file change to tell us (once: a bot waiting on its workers stays running).
+const outrun = (e, summary, at, t) => summary.status === 'running' && at < e.lastWrite + RUNNING_MS && t >= e.lastWrite + RUNNING_MS;
 const signature = (e) => [e.main.mtimeMs, e.main.size, ...(e.subs ?? e.children).map((c) => `${c.fileId}:${c.mtimeMs}:${c.size}`)].join('|');
 
 /**
  * @param {{ roots: { claude?: {path:string}[], codex?: {path:string}[] }, source?: string,
  *   since?: string|number, watcherNamePatterns?: string[], now?: () => number }} opts
  */
-export function createIndex({ roots, extraRoots = [], hostName = () => undefined, source = 'all', since, watcherNamePatterns = [], now = Date.now, pricer = loadPrices(), reparseMs = REPARSE_MS }) {
+export function createIndex({ roots, extraRoots = [], hostName = () => undefined, source = 'all', since, watcherNamePatterns = [], now = Date.now, pricer = loadPrices(), reparseMs = REPARSE_MS, maxViews = MAX_VIEWS }) {
   // extraRoots: folders whose sub-roots come and go (the host mirror cache); files under them are readable
   const store = createFileStore([...(roots.claude ?? []), ...(roots.codex ?? [])].filter((r) => !r.host).map((r) => r.path).concat(extraRoots));
   const headCache = new Map();
   const quick = new Map(); // session id -> { sig, summary }
   const opened = new Map(); // session id -> { sig, value } in use order
+  const views = new Map(); // session id -> { sig, at, n, value } in use order: view()'s projection of parse number n, kept outside open()'s LRU (of the spans, only its Orca workers')
+  let parses = 0;
   let entries = new Map();
 
   // Codex's own thread name beats the first-prompt title; it is a title, not a message body.
@@ -62,6 +69,7 @@ export function createIndex({ roots, extraRoots = [], hostName = () => undefined
   function list() {
     const found = scanRoots({ roots, source, since, now: now(), store, headCache });
     entries = new Map(found.map((e) => [e.id, e]));
+    for (const id of views.keys()) if (!entries.has(id)) views.delete(id); // a session gone from the list: its view too
     const names = codexNames();
     return found.map((e) => {
       const sig = signature(e);
@@ -81,7 +89,7 @@ export function createIndex({ roots, extraRoots = [], hostName = () => undefined
     if (!entry) throw fail('ARI_UNKNOWN_SESSION', 'Unknown session');
     const sig = signature(entry);
     const hit = opened.get(id);
-    if (hit && (hit.sig === sig || now() - hit.at < hit.wait) && sameBotName(entry, hit.value.summary)) {
+    if (hit && (hit.sig === sig || now() - hit.at < hit.wait) && sameBotName(entry, hit.value.summary) && !outrun(entry, hit.value.summary, hit.at, now())) {
       opened.delete(id);
       opened.set(id, hit);
       return withName(hit.value);
@@ -98,9 +106,30 @@ export function createIndex({ roots, extraRoots = [], hostName = () => undefined
     const { usd, basis, partial } = computeTotals(value.spans, { reportedUsd: value.reportedUsd }).total ?? {};
     Object.assign(value.summary.totals, { usd: usd ?? null, basis: basis ?? 'unknown', partial: partial ?? false });
     opened.delete(id);
-    opened.set(id, { sig, value, at: now(), wait: reparseWait(reparseMs, Date.now() - t0) });
+    opened.set(id, { sig, value, n: ++parses, at: now(), wait: reparseWait(reparseMs, Date.now() - t0) });
     while (opened.size > MAX_OPEN) opened.delete(opened.keys().next().value);
     return withName(value);
+  }
+
+  /**
+   * project(open(id)) without opening: kept per session until a file of it changes (the signature of the parse it
+   * came from), so a poll that uses more sessions than MAX_OPEN parses only the ones that changed. `project` gets
+   * the parse before names are applied and must not read its summary; one `project` per index.
+   */
+  function view(id, project) {
+    const entry = entries.get(id);
+    if (!entry) throw fail('ARI_UNKNOWN_SESSION', 'Unknown session');
+    let hit = views.get(id);
+    if (!hit || hit.sig !== signature(entry) || !sameBotName(entry, hit.value.summary) || outrun(entry, hit.value.summary, hit.at, now())) {
+      open(id);
+      const o = opened.get(id); // the parse open() returned: maybe older than the files (reparseWait), keyed by its own sig
+      const same = hit?.n === o.n ? hit.value : project(o.value);
+      hit = { sig: o.sig, at: o.at, n: o.n, value: { ...same, summary: o.value.summary } };
+    }
+    views.delete(id);
+    views.set(id, hit);
+    while (views.size > maxViews) views.delete(views.keys().next().value);
+    return withName(hit.value);
   }
 
   /** ms until open(id) parses the session's newer files (0: what open() returns is current). */
@@ -111,5 +140,5 @@ export function createIndex({ roots, extraRoots = [], hostName = () => undefined
     return Math.max(1, hit.at + hit.wait - now());
   }
 
-  return { list, open, pending, store };
+  return { list, open, view, pending, store, viewCount: () => views.size };
 }
