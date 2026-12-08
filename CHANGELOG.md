@@ -6,6 +6,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.1] - 2026-12-08
+
+### Changed
+
+- Orca plugin (0.7.1): a box's words are measured in their font (canvas `measureText`, cached: 8 px, 500, an open box's 650), as the Team view's are since 0.33.0, instead of 4.5 px a character. A box is as wide as its words really are, and the label boxes that decide which words give way use the same widths. Without a canvas (the Node tests) it is still 4.5 px a character; the 300–800 px width sweep runs both ways, with a fixed per-letter table standing in for the canvas. A box shrunk near now keeps at least 38 px (was 36): 8 px letters measure ~4.9 px, and at 36 a short name like "#157" was cut to "#1…".
+- Orca plugin: a "+N" keeps 4 px from a box on its lane (it was 3, and its dashed border read as touching: the cover's Reviewer row, "Load" against "+1"). `lane-layout.js` takes it as an optional `moreGap` (default 3), so the Team view's layout is unchanged (its golden fixture too). The sweep now also checks that no box overlaps another and every "+N" is 4 px from the boxes beside it.
+- Orca plugin: a fold's "⋯25m" over the axis keeps the 40 px gap (start to start) from a clock label that times keep from one another; before, at 790 px it nearly touched "16:40". `axisKeep` takes it as an optional third argument (default 0), so the Team view's axis is unchanged.
+- Orca plugin: the cover and light screenshot (`assets/cover.webp`, `assets/screenshot-light.webp`) and `docs/screenshots/plugin-60m-*` are re-shot.
+
 ## [0.33.0] - 2026-12-08
 
 ### Changed
@@ -800,7 +809,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.0...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.1...HEAD
+[0.33.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.0...v0.33.1
 [0.33.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.31.1...v0.32.0
 [0.31.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.31.0...v0.31.1

@@ -23,7 +23,7 @@ import type { Lanes, Request, Team, TeamState, TeamWindow } from './protocol'
 import { countsOf, summary } from './text'
 import { axisKeep, barLayout, chainPaths, circled, cleanTitle, clearLabels, fitText, homeOf, keepFocus, laneRows, laneTaken, textW, waitLayout, type Bar, type More } from './lane-layout.js'
 import { addLive, addSlot, atStart, clock, day, liveFrom, liveOnly, mergeParts, openNow, range, roundTimes, stripAxis, tickStep, timeAt, trim, trimLive, wantEarlier, wantLater, type Strip } from './team-strip.js'
-import { ago, BAR, boxesOf, CONNECTED_MS, EDGE, installCard, type Card, BCW, busyOf, cardOf, focusAfter, hm, ITEM_STATUS, labelText, LANE_GAP, laneArgs, laneTop, lastHourOf, listAfter, liveSince, liveWindow, nameColW, nameIn, nameRows, OPEN_SHOWN, openGroups, openRequests, problemOf, rangeLabel, ROW, SPAN, STATE_WORDS, storyOf, waitAt } from './view'
+import { ago, BAR, boxesOf, CONNECTED_MS, EDGE, installCard, type Card, BCW, type Measure, busyOf, cardOf, focusAfter, hm, ITEM_STATUS, labelText, LANE_GAP, laneArgs, laneTop, lastHourOf, listAfter, liveSince, liveWindow, nameColW, nameIn, nameRows, OPEN_SHOWN, openGroups, openRequests, problemOf, rangeLabel, ROW, SPAN, STATE_WORDS, storyOf, waitAt } from './view'
 
 const SVG = 'http://www.w3.org/2000/svg'
 const HEAD = 18; const DIVIDER = 14 // px (the Designer's rules; a row, its bars and lanes: view.ts ROW, BAR, LANE_GAP)
@@ -45,6 +45,20 @@ const svgEl = (tag: string, attrs: Record<string, string | number> = {}, parent?
   return n
 }
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+/** A box's words measured in their font (canvas measureText, cached), as the Team view does: panel.css .bt, 8 px,
+ *  500, an open box's (.on) 650. Without a canvas, BCW a character. */
+let ctx: CanvasRenderingContext2D | null | undefined; const widths = new Map<string, number>()
+function measurer(): Measure | undefined {
+  ctx ??= document.createElement('canvas').getContext('2d')
+  if (!ctx) return undefined
+  const family = getComputedStyle(document.body).getPropertyValue('--orca-font-sans').trim() || 'system-ui, sans-serif'
+  return (s, q) => {
+    const font = `${q.win ? 650 : 500} 8px ${family}`; const k = `${font}\n${s}`
+    let w = widths.get(k)
+    if (w === undefined) { if (widths.size > 5000) widths.clear(); ctx!.font = font; w = ctx!.measureText(s).width; widths.set(k, w) }
+    return w
+  }
+}
 const hueOf = (name: string) => state.team?.bots.find((b) => b.name === name)?.color ?? 0
 const dot = (name: string) => { const d = el('span', `dot c-${hueOf(name)}`); d.setAttribute('aria-hidden', 'true'); return d }
 const labelOf = (lanes: Lanes | null, name: string) => lanes?.rows.find((r) => r.name === name)?.label ?? name
@@ -271,7 +285,7 @@ type Wait = { row: string; id: string; yt: number; text: string }
 type Lay = {
   from: number; to: number; k: number; L: number; R: number; W: number; vw: number; X: (t: number) => number; fx: ReturnType<typeof stripAxis>
   ys: number[]; height: number; y: Map<string, number>; byId: Map<string, Request>; bars: Bar[]; more: More[]; geo: number[]
-  drop: Set<string>; open: Map<string, { tail: string; warn: boolean }>; waits: Wait[]; live: boolean; none: boolean
+  drop: Set<string>; open: Map<string, { tail: string; warn: boolean }>; waits: Wait[]; mw: (s: string, win: boolean) => number; live: boolean; none: boolean
 }
 let lay: Lay | null = null
 const inWork = (q: { work?: string }) => picked != null && q.work === picked
@@ -314,8 +328,9 @@ function layout(m: Lanes, ys: number[], height: number): void {
   // lane and read as stray bar ends; a dot under the lanes is the Designer's alternative if they are missed
   // the Team view's layout and rules (`keep`); only the sizes differ: 8 px words, maxW and drift from the panel's width.
   // An open request is a box as wide as its words too (view.ts boxesOf), never stretched to now.
-  const { reqs, open } = boxesOf(m.requests.filter((q) => y.has(q.to) && y.has(q.from)), { x: X, from, to, right: R, now, W: PW, picked })
-  const laid = barLayout(reqs, { x: X, left: L, right: R, ...laneArgs(PW) })
+  const measure = measurer(); const mw = (s: string, win: boolean) => textW(s, BCW, measure && ((t) => measure(t, { win })))
+  const { reqs, open } = boxesOf(m.requests.filter((q) => y.has(q.to) && y.has(q.from)), { x: X, from, to, right: R, now, W: PW, picked, measure })
+  const laid = barLayout(reqs, { x: X, left: L, right: R, ...laneArgs(PW, measure) })
   const bars = laid.bars.map((b) => (b.text || !inWork(byId.get(b.id)!) ? b : { ...b, text: circled(byId.get(b.id)!.step ?? 1), place: 'left' as const })) // a picked step keeps its number
   // "waiting on …" at the asker's row's right end (now), text only, live; over the lower lane, or the upper one when a
   // bar is there, or left out (the open list says it)
@@ -335,14 +350,14 @@ function layout(m: Lanes, ys: number[], height: number): void {
   // labels that would cross: "waiting on …", open work and the picked work's win, a closed box's words give way (its sheet says them)
   const geo = bars.map((b) => {
     const top = laneTop(y.get(b.row)!, b.lane)
-    const tw = textW(b.text + b.tail, BCW)
+    const tw = mw(b.text + b.tail, open.has(b.id))
     if (b.text) boxes.push({ x0: b.place === 'left' ? b.x0 - 5 - tw : b.x0 + 13, x1: b.place === 'left' ? b.x0 - 5 : b.x0 + 13 + tw, y0: top, y1: top + BAR, win: open.has(b.id) || inWork(byId.get(b.id)!), what: `${b.id}:text` })
     return top
   })
   const drop = new Set<string>()
   clearLabels(boxes).forEach((kp, i) => { if (!kp && boxes[i].what) drop.add(boxes[i].what!) })
   mores.clear(); for (const g of laid.more) mores.set(`m:${g.row}:${g.ids[0]}`, g.ids)
-  lay = { from, to, k, L, R, W, vw, X, fx, ys, height, y, byId, bars, more: laid.more, geo, drop, open, waits, live: m.window.live, none: !m.requests.length && !m.dots.length }
+  lay = { from, to, k, L, R, W, vw, X, fx, ys, height, y, byId, bars, more: laid.more, geo, drop, open, waits, mw, live: m.window.live, none: !m.requests.length && !m.dots.length }
   svg.setAttribute('width', String(W)); svg.setAttribute('height', String(height)); svg.setAttribute('viewBox', `0 0 ${W} ${height}`)
   stage.style.width = `${W}px`; stage.style.height = `${height}px`
   const want = follow ? W - vw : anchor != null ? X(anchor) - vw / 2 : time.scrollLeft
@@ -354,7 +369,7 @@ function layout(m: Lanes, ys: number[], height: number): void {
 function draw(): void {
   const m = shownModel
   if (!lay || !m) return
-  const { L, R, X, fx, ys, height, y, byId, bars, geo, drop, open, from, to } = lay
+  const { L, R, X, fx, ys, height, y, byId, bars, geo, drop, open, from, to, mw } = lay
   const sl = time.scrollLeft; const vw = time.clientWidth
   const near = (x0: number, x1: number) => x1 >= sl - vw / 4 && x0 <= sl + 1.25 * vw
   const seen = (x0: number, x1: number) => x1 >= sl && x0 <= sl + vw
@@ -400,7 +415,7 @@ function draw(): void {
     tk.push({ kind: 'fold', x0: end ? x - tw : x - tw / 2, x1: end ? x : x + tw / 2, key: `f:${i}:${f.a}:t`, x, anchor: end ? 'end' : 'middle', cls: 'axis fold-t', text })
   })
   tk.sort((a, b) => a.x0 - b.x0)
-  axisKeep(tk).forEach((kp, i) => { const t = tk[i]; if (kp && !t.skip) at(gFold, t.key, 'text', { x: t.x!, y: HEAD - 7, class: t.cls!, 'text-anchor': t.anchor! }, t.text) })
+  axisKeep(tk, 40, 40).forEach((kp, i) => { const t = tk[i]; if (kp && !t.skip) at(gFold, t.key, 'text', { x: t.x!, y: HEAD - 7, class: t.cls!, 'text-anchor': t.anchor! }, t.text) })
   const rm = reduced()
   const tips = new Set<string>()
   bars.forEach((b, i) => {
@@ -417,7 +432,7 @@ function draw(): void {
     at(g, `${k}:r`, 'rect', { width: b.x1 - b.x0, height: BAR, rx: 3.5 })
     if (b.dot) at(g, `${k}:d`, 'circle', { cx: 6, cy: mid, r: 2.6, class: `c-${hueOf(q.from)}` })
     if (b.text && !drop.has(`${b.id}:text`)) {
-      if (b.place === 'left') { const lw = textW(b.text, BCW); at(gLeft, `${k}:Lb`, 'rect', { x: b.x0 - 7 - lw, y: top, width: lw + 4, height: BAR, class: 'left-back' }) } // a connector passes behind
+      if (b.place === 'left') { const lw = mw(b.text, Boolean(o)); at(gLeft, `${k}:Lb`, 'rect', { x: b.x0 - 7 - lw, y: top, width: lw + 4, height: BAR, class: 'left-back' }) } // a connector passes behind
       const t = b.place === 'left' ? at(gLeft, `${k}:L`, 'text', { x: b.x0 - 5, y: top + mid + 3, 'text-anchor': 'end', class: `bt on halo${inWork(q) ? ' in' : ''}`, 'data-l': q.id })
         : at(g, `${k}:l`, 'text', { x: 13, y: mid + 3, class: `bt${o ? ' on' : ''}` })
       const tc = `tail${o?.warn ? ' warn' : ''}` // an open box's age: warn from an hour

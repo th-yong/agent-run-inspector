@@ -302,6 +302,10 @@ test('axis: "now" always wins, a time 40 px after the last one, a fold\'s "⋯8m
   assert.deepEqual(axisKeep([t('end', 100, 20), t('time', 0), t('time', 30), t('time', 60), t('fold', 25, 20), t('fold', 40, 20), t('fold', 95, 20)]),
     [true, true, false, true, false, false, false], 'times 40 px apart and clear of now; folds crossing any of them stay bands');
   assert.deepEqual(axisKeep([t('end', 300, 20), t('time', 0), t('time', 100), t('fold', 60, 20)]), [true, true, true, true], 'room for all');
+  // the plugin's foldGap: a fold's "⋯25m" 40 px (start to start) from a time kept, like times; the Team view's 0 keeps it
+  const near = [t('end', 300, 20), t('time', 0), t('fold', 34, 24), t('time', 100), t('fold', 140, 24), t('fold', 200, 24)];
+  assert.deepEqual(axisKeep(near), [true, true, true, true, true, true]);
+  assert.deepEqual(axisKeep(near, 40, 40), [true, true, false, true, true, true], '"⋯25m" 34 px after "16:40" goes; 40 px after one stays');
 });
 
 test('focus after a pick from "+N": its bar, else the "+N" box it is in', () => {

@@ -101,26 +101,28 @@ export function foldX(times, { from, to, left, right, idle = IDLE, fold = FOLD }
  * its words; a picked open bar's words cut them too); in a "+N" its mark widens the box ("+4 ③").
  * @param {{ id, from, to, kind, at, end: number|null, label: string, tail?: string, mark?: string }[]} requests `end`: closed at
  * @param {{ x: (t: number) => number, left: number, right: number, cw: number, pad?: number, leftMax?: number,
- *   maxW?: number, drift?: number, minW?: number, openW?: number, keep?: boolean, measure?: (s: string, q: object) => number }} o openW: an open bar at least this wide, ending at
+ *   maxW?: number, drift?: number, minW?: number, openW?: number, keep?: boolean, measure?: (s: string, q: object) => number, moreGap?: number }} o openW: an open bar at least this wide, ending at
  *   `right` (the plugin: its sender's dot and some room); cw: px per label character (textW); pad: px a box needs besides
  *   its text (the dot); leftMax: widest label left of a bar; measure: a box's words (label and tail) measured in its
- *   request's font instead of `cw` a character (the Team view: canvas); spacing rules (a few characters, "+N") keep `cw`
+ *   request's font instead of `cw` a character (canvas); spacing rules (a few characters, "+N") keep `cw`; moreGap: px
+ *   between a "+N" and a box on its lane (GAP, 3; the plugin's 4: its dashed "+N" read as touching at 3)
  * @returns {{ bars: { id, row, lane, x0, x1, open: boolean, place: 'in'|'left'|'dot', text: string, tail: string, dot: boolean }[],
  *   more: { row, lane, x0, x1, ids: string[] }[] }}
  */
 export const DOT_GAP = 6; const GAP = 3; const MORE_W = 30; // px: between two boxes on a lane; room for "+N"
-export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 230, maxW = 170, drift = 60, minW = 40, openW = 3, keep = false, measure }) {
+export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 230, maxW = 170, drift = 60, minW = 40, openW = 3, keep = false, measure, moreGap = GAP }) {
+  const MG = moreGap; // px between a "+N" and a box on its lane
   const mq = (q) => measure && ((s) => measure(s, q)); // a box's words in its request's font
   const ends = new Map(); // row -> where lane 1 and lane 2 are free from
   const more = []; const last = new Map(); // row -> its newest "+N"
-  const crowdEnd = (row, lane, x) => Math.max(-Infinity, ...more.filter((m) => m.row === row && m.lane === lane && m.x0 < x).map((m) => m.x1 + GAP)); // never back over a "+N"
+  const crowdEnd = (row, lane, x) => Math.max(-Infinity, ...more.filter((m) => m.row === row && m.lane === lane && m.x0 < x).map((m) => m.x1 + MG)); // never back over a "+N"
   // a "+N" says its count and the marks of the requests in it ("+4 ③④", each mark once): as wide as that, and its lane
   // free after it, kept left of `right`
   const moreW = (m) => Math.max(22, textW(`+${m.ids.length}`, cw) + (m.marks.length ? cw + textW(m.marks.join(''), cw) : 0) + 12);
   const grow = (m, q) => {
     if (q.mark && !m.marks.includes(q.mark)) m.marks.push(q.mark);
     const w = Math.max(MORE_W, moreW(m)); m.x0 = Math.max(left, Math.min(m.x0, right - w)); m.x1 = m.x0 + w;
-    const lanes = ends.get(m.row); lanes[m.lane] = Math.max(lanes[m.lane], m.x1 + GAP);
+    const lanes = ends.get(m.row); lanes[m.lane] = Math.max(lanes[m.lane], m.x1 + MG);
   };
   const bars = []; const wins = new Set(); const picks = new Set(); // picks: the picked work's closed boxes (keep) // wins: closed boxes at now with no lane free, they win like open work
   const byId = new Map(requests.map((q) => [q.id, q]));
@@ -134,11 +136,11 @@ export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 23
     const g = last.get(q.to);
     if (g && t0 <= g.x1 + drift) { g.ids.push(q.id); grow(g, q); return; }
     if (keep) { // not over open work or a picked box: the other lane, else the row's nearest "+N"
-      const fits = (l) => !bars.some((b) => b.row === q.to && b.lane === l && (b.open || (picks.has(b.id) && b.x1 + GAP > Math.min(ends.get(q.to)[l], right - MORE_W))));
+      const fits = (l) => !bars.some((b) => b.row === q.to && b.lane === l && (b.open || (picks.has(b.id) && b.x1 + MG > Math.min(ends.get(q.to)[l] + MG - GAP, right - MORE_W))));
       const n = more.filter((m) => m.row === q.to).sort((p, r) => Math.abs(p.x0 - t0) - Math.abs(r.x0 - t0))[0];
       if (!fits(lane) && fits(1 - lane)) lane = 1 - lane; else if (!fits(lane) && n) { n.ids.push(q.id); grow(n, q); return; }
     }
-    const x0 = Math.min(ends.get(q.to)[lane], right - MORE_W);
+    const x0 = Math.min(ends.get(q.to)[lane] + MG - GAP, right - MORE_W); // its lane is free GAP after a box: MG
     const m = { row: q.to, lane, x0, x1: x0 + MORE_W, ids: [q.id], marks: [] };
     more.push(m); last.set(q.to, m); grow(m, q);
   };
@@ -213,20 +215,20 @@ export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 23
     const moveTo = (m, x0, w) => { // a "+N" moved left: the closed boxes it would cross end before it
       m.x0 = Math.max(left, x0); m.x1 = m.x0 + w;
       for (const b of [...bars]) {
-        if (b.open || picks.has(b.id) || !same(b, m) || b.x0 >= m.x0 || b.x1 <= m.x0 - GAP) continue;
-        cut(b, Math.max(m.x0 - GAP, b.x0 + 10));
+        if (b.open || picks.has(b.id) || !same(b, m) || b.x0 >= m.x0 || b.x1 <= m.x0 - MG) continue;
+        cut(b, Math.max(m.x0 - MG, b.x0 + 10));
         if (!b.text) { m.ids.push(b.id); bars.splice(bars.indexOf(b), 1); } // left a dot: it joins the "+N"
       }
     };
     const clearPicks = () => {
       for (const m of more) { const w = moreW(m); if (m.x0 + w > right) moveTo(m, right - w, w); } // never past `right` (now)
       for (const p of bars.filter((b) => byId.get(b.id).win).sort((u, v) => v.x0 - u.x0)) {
-        for (const m of more) if (m.row === p.row && m.lane === p.lane && m.x0 < p.x1 + GAP && m.x1 + GAP > p.x0) { const w = Math.max(MORE_W, moreW(m)); moveTo(m, p.x0 - GAP - w, w); }
+        for (const m of more) if (m.row === p.row && m.lane === p.lane && m.x0 < p.x1 + MG && m.x1 + MG > p.x0) { const w = Math.max(MORE_W, moreW(m)); moveTo(m, p.x0 - MG - w, w); }
       }
     };
     clearPicks();
     // a "+N" near now (with no room, a box there joins one) cuts the closed boxes it would cross, like open work
-    for (const m of more) for (const b of bars) if (!b.open && !picks.has(b.id) && b.row === m.row && b.lane === m.lane && b.x0 < m.x0 && b.x1 > m.x0 - GAP) cut(b, Math.max(m.x0 - GAP, b.x0 + 10));
+    for (const m of more) for (const b of bars) if (!b.open && !picks.has(b.id) && b.row === m.row && b.lane === m.lane && b.x0 < m.x0 && b.x1 > m.x0 - MG) cut(b, Math.max(m.x0 - MG, b.x0 + 10));
     // a closed box left with only its dot (a picked one too: its mark goes with it) joins the "+N" before it on its lane
     // (else the one after it, else the row's nearest), or becomes one where it has the room
     for (const b of bars.filter((o) => !o.open && !o.text)) {
@@ -234,7 +236,7 @@ export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 23
       const near = more.filter((g) => g.row === b.row).sort((p, q) => Math.abs(p.x0 - b.x0) - Math.abs(q.x0 - b.x0))[0];
       const m = on.filter((g) => g.x0 < b.x0).at(-1) ?? on[0] ?? (b.x1 - b.x0 < 22 ? near : undefined);
       const clear = !bars.some((o) => o !== b && !o.open && o.row === b.row && o.lane === b.lane && o.x0 < b.x0 + 22 && b.x0 < o.x1); // open words over it give way below
-      if (m) { m.ids.push(b.id); grow(m, byId.get(b.id)); } else if (clear) more.push({ row: b.row, lane: b.lane, x0: b.x0, x1: Math.max(b.x1, b.x0 + 22), ids: [b.id], marks: [] });
+      if (m) { m.ids.push(b.id); grow(m, byId.get(b.id)); } else if (clear) more.push({ row: b.row, lane: b.lane, x0: b.x0 + MG - GAP, x1: Math.max(b.x1, b.x0 + MG - GAP + 22), ids: [b.id], marks: [] });
       else continue;
       bars.splice(bars.indexOf(b), 1);
     }
@@ -250,10 +252,10 @@ export function barLayout(requests, { x, left, right, cw, pad = 18, leftMax = 23
       let text = '';
       for (const md of [mode, 'few']) { // still none: a picked box before it (or before that "+N") keeps only a few characters too
         if ((text = fit(md))) break;
-        if (m && m.x1 + GAP >= stopAt(o.x0, md) - 0.5) {
-          const w = m.x1 - m.x0; const x0 = Math.max(stopAt(m.x0, md), Math.min(m.x0, o.x0 - 8 - 6 * cw - GAP - w));
+        if (m && m.x1 + MG >= stopAt(o.x0, md) - 0.5) {
+          const w = m.x1 - m.x0; const x0 = Math.max(stopAt(m.x0, md), Math.min(m.x0, o.x0 - 8 - 6 * cw - MG - w));
           m.x0 = x0; m.x1 = x0 + w;
-          for (const b of bars) if (!b.open && b.row === o.row && b.lane === o.lane && b.x0 < x0 && b.x1 > x0 - GAP) cut(b, x0 - GAP);
+          for (const b of bars) if (!b.open && b.row === o.row && b.lane === o.lane && b.x0 < x0 && b.x1 > x0 - MG) cut(b, x0 - MG);
         }
         if ((text = fit(md))) break;
       }
@@ -348,11 +350,12 @@ export function clearLabels(boxes, gap = 4) {
 /** Rebuild a box without losing focus: the element focused in it before (marked `data-f`) gets it back afterwards. */
 /**
  * The texts over the time axis that are kept: the end ("now") always; each time `gap` px or more after the last time
- * kept and clear of the rest; a fold's "⋯14m" only where it crosses nothing kept (its band stays without it).
+ * kept and clear of the rest; a fold's "⋯14m" only where it crosses nothing kept (its band stays without it) and,
+ * with `foldGap`, that far from each time kept (start to start, as times; the plugin: 40).
  * @param {{ kind: 'end'|'time'|'fold', x0: number, x1: number }[]} ticks times in x order; x0..x1: its text
  * @returns {boolean[]} keep, one per tick
  */
-export function axisKeep(ticks, gap = 40) {
+export function axisKeep(ticks, gap = 40, foldGap = 0) {
   const kept = ticks.filter((t) => t.kind === 'end');
   const clear = (t) => kept.every((k) => t.x1 + 2 <= k.x0 || t.x0 >= k.x1 + 2);
   const keep = ticks.map((t) => t.kind === 'end');
@@ -360,6 +363,7 @@ export function axisKeep(ticks, gap = 40) {
   for (const kind of ['time', 'fold']) {
     ticks.forEach((t, i) => {
       if (t.kind !== kind || !clear(t) || (kind === 'time' && t.x0 < last + gap)) return;
+      if (kind === 'fold' && kept.some((k) => k.kind === 'time' && Math.abs(t.x0 - k.x0) < foldGap)) return;
       keep[i] = true; kept.push(t); if (kind === 'time') last = t.x0;
     });
   }
