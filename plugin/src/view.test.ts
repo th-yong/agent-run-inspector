@@ -69,7 +69,7 @@ test('a busy hour at 320 px: a broadcast is a box on each row, a crowd folds int
   assert.ok(more.some((g) => g.row === 'demo Dev' && g.ids.length >= 3))
   assert.equal(bars.length + more.reduce((n, g) => n + g.ids.length, 0), L.requests.length, 'every request is a box or in "+N"')
   const st = storyOf(L.works!.msg_b1, L.rows, NOW)
-  assert.deepEqual(st.steps.map((x) => `${x.fromName} → ${x.tos.map((t) => t.name).join(', ')}${x.rest}`), ['Lead → Planner, Designer, Reviewer, Dev, QA: 부하 기준 다시 변경: 20 · <1m'])
+  assert.deepEqual(st.steps.map((x) => `${x.fromName} → ${x.tos.map((t) => t.name).join(', ')}${x.rest}`), ['Lead → Planner, Designer, Reviewer, Dev, QA: Load · <1m'])
 })
 
 test('a picked work\'s story: its state, a line per step, how it ended; open ones say how long so far', () => {
@@ -184,9 +184,10 @@ test('the header counts what the lanes show: an idle bot\'s bar is to answer, a 
 })
 
 // QA on #163: each point below failed before its fix.
-/** fakeBusy laid out as the panel does at panel width `W` (labels as panel.ts gives them), `qa` renaming demo QA. */
-function busyAt(W: number, qa?: string) {
+/** fakeBusy laid out as the panel does at panel width `W` (labels as panel.ts gives them), `qa` renaming demo QA, `names` renaming works. */
+function busyAt(W: number, qa?: string, names: Record<string, string> = {}) {
   const L = fakeBusy(NOW)
+  for (const q of L.requests) if (names[q.work!]) q.workName = names[q.work!]
   if (qa) {
     for (const r of L.rows) if (r.name === 'demo QA') { r.name = qa; r.label = qa }
     for (const q of L.requests) { if (q.to === 'demo QA') q.to = qa; if (q.from === 'demo QA') q.from = qa }
@@ -250,12 +251,17 @@ test('an open bar at now stays inside the panel: at least its dot and 4 px wide,
   }
 })
 
-test('a closed box cut short keeps its words cut with "…" ("? 사…", "#15…"), never only its dot', () => {
-  const { bars } = busyAt(320)
+test('a closed box cut short keeps its words cut with "…" ("? Si…", "#15…"), never only its dot', () => {
+  const { bars } = busyAt(320, undefined, { msg_e1: 'Sidebar 60 min spec', msg_l3: '#157 new head 6ce00d9' }) // longer than the cover's names
   const text = (id: string) => bars.find((b) => b.id === id)?.text
-  assert.equal(text('msg_e2'), '? 사…', "Planner's question to Designer, cut before its first word ends")
+  assert.equal(text('msg_e2'), '? Si…', "Planner's question to Designer, cut before its first word ends")
   assert.match(text('msg_l3') ?? '', /^#15.*…$/, "Dev's #157 to Reviewer at now")
   for (const W of [320, 453, 790]) for (const b of busyAt(W).bars.filter((x) => !x.open)) assert.ok(b.text, `${W}: ${b.id} has words`)
+})
+
+test('the cover (fakeBusy at 320): every box reads whole but "Axis labe…" (one letter, beside "UI · 3m")', () => {
+  for (const b of busyAt(320).bars) assert.ok(b.text && (!b.text.includes('…') || b.text === 'Axis labe…'), `${b.id}: ${JSON.stringify(b.text)}`)
+  assert.equal(busyAt(320).bars.find((b) => b.id === 'msg_l2')?.text, 'UI · 3m')
 })
 
 // ---- the "Install ARI" card: the Designer's five states ----

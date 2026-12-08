@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.31.1] - 2026-12-08
+
+### Changed
+
+- Orca plugin (0.6.1): the cover and light screenshot (`assets/cover.webp`, `assets/screenshot-light.webp`) are re-shot with English made-up work names ("Sidebar", "Load", "Review #150", "Axis labels", "Release check", "? Version label", "#157", "UI"), so every box on them reads whole at 320 px but "Axis labe…" (one letter). Same shot as 0.6.0: the 320 px panel drawn at 5×, 1600×1000, from the pager to Dev's row line. `docs/screenshots/plugin-60m-*` are re-shot on the same names.
+
 ## [0.31.0] - 2026-12-08
 
 ### Added
@@ -768,7 +774,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.31.0...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.31.1...HEAD
+[0.31.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.31.0...v0.31.1
 [0.31.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.30.1...v0.31.0
 [0.30.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.30.0...v0.30.1
 [0.30.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.29.2...v0.30.0
