@@ -3,7 +3,7 @@
 import { assert, test } from 'orca/testing'
 import { fakeBusy, fakeLanes, fakeTeam } from './fake'
 import type { Request } from './protocol'
-import { ago, BAR, boxesOf, type Measure, busyOf, cardOf, CONNECTED_MS, installCard, focusAfter, lastHourOf, laneArgs, laneSizes, laneTop, listAfter, liveSince, liveWindow, nameColW, nameIn, nameRows, openAge, openGroups, openRequests, openStart, problemOf, rangeLabel, SPAN, storyOf, waitAt } from './view'
+import { ago, BAR, boxesOf, edgeAt, type Measure, busyOf, cardOf, CONNECTED_MS, installCard, focusAfter, lastHourOf, laneArgs, laneSizes, laneTop, listAfter, liveSince, liveWindow, nameColW, nameIn, nameRows, openAge, openGroups, openRequests, openStart, problemOf, rangeLabel, SPAN, storyOf, waitAt } from './view'
 import { barLayout, clearLabels, foldX, homeOf, textW } from './lane-layout.js'
 import { mergeParts, stripAxis } from './team-strip.js'
 import { countsOf, statusBarText, summary } from './text'
@@ -378,4 +378,13 @@ test('install card, done: "Connected to Agent Run Inspector" for 1.5 s, then non
   assert.deepEqual([installCard(s, NOW + 100)?.kind, installCard(s, NOW + 100)?.title], ['done', 'Connected to Agent Run Inspector'])
   assert.equal(CONNECTED_MS, 1_500)
   assert.equal(installCard(s, NOW + CONNECTED_MS), null)
+})
+
+test('the left end\'s words: whole or hidden; a focused Retry stays whole, pinned at the view\'s left edge', () => {
+  const L = 2; const tw = 90 // "Couldn't load ·" at 6.2 px; Retry after it at L + 4 + tw + 4 = 100
+  assert.deepEqual(edgeAt(L, 0, tw, true, false), { text: 6, retry: 100 }, 'in view: both')
+  assert.deepEqual(edgeAt(L, 40, tw, true, false), { text: null, retry: null }, 'scrolled 40 px, no focus: both go (no "\'t load ·")')
+  assert.deepEqual(edgeAt(L, 40, tw, true, true), { text: null, retry: 100 }, 'focused: Retry alone, where it was')
+  for (let sl = 0; sl <= 210; sl += 3) { const e = edgeAt(L, sl, tw, true, true); assert.ok(e.retry! >= sl + 4 - 0.01 || e.text != null, `${sl}: Retry ${e.retry} cut`); assert.ok(e.text == null || e.text >= sl - 0.5, `${sl}: words cut`) }
+  assert.deepEqual(edgeAt(L, 7, 30, false, false), { text: null, retry: null }, '"Start" cut: hidden')
 })

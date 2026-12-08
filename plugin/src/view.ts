@@ -43,6 +43,13 @@ export function liveSince(prev: Lanes | null, lanes: Lanes, now: number, from: n
 export const rangeLabel = (a: number, b: number, live: boolean, now: number) => rangeText(a, b, live, now).replace(/ · past$/, '')
 /** The loaded range's left end (the Team view's, short for 320 px): loading the hour before, it failed, ARI's first record. */
 export const EDGE = { loading: 'Loading…', failed: "Couldn't load ·", retry: 'Retry', start: 'Start' }
+/** Where the left end's words and Retry go (x, or null: not drawn), the strip scrolled to `sl`: the words (`tw` px) only
+ *  while whole in view (cut, "art" read as a word); Retry after them, or, focused once they are out, pinned whole at the
+ *  view's left edge (Enter still works), else gone with them. */
+export function edgeAt(L: number, sl: number, tw: number, retry: boolean, focused: boolean): { text: number | null; retry: number | null } {
+  const whole = L + 4 >= sl - 0.5; const rx = L + 4 + tw + 4
+  return { text: whole ? L + 4 : null, retry: !retry ? null : whole ? rx : focused ? Math.max(rx, sl + 4) : null }
+}
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 /** The bars' sizes at panel width `W` px (the Designer's rule): a closed box at most 120 px at 320, up to the Team
