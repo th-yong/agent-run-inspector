@@ -1,0 +1,206 @@
+// "Install ARI" in the worker with child_process mocked (io.spawn): nothing real runs here, ever. npm, ari and the
+// login shell are empty files in a temporary folder; the fake spawn plays them. ARI is a fake on a random port.
+import { afterEach, assert, beforeEach, mockHost, mountWorker, test } from 'orca/testing'
+import { EventEmitter } from 'node:events'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import http from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import * as main from './worker'
+import { causeOf, io, NPM_ARGS, redact, SERVICE_ARGS } from './install'
+import { COMMANDS } from './text'
+import { fakeTeam } from './fake'
+import type { TeamState } from './protocol'
+
+type Call = { file: string; args: string[]; opts: { env?: NodeJS.ProcessEnv; shell?: boolean }; stdin: string }
+type Play = (c: Call) => { out?: string; code?: number; hang?: boolean; then?: () => void }
+let calls: Call[] = []
+let play: Play = () => { throw new Error('nothing may run') }
+io.spawn = ((file: string, args: string[], opts: Call['opts']) => {
+  const c: Call = { file, args, opts, stdin: '' }
+  calls.push(c)
+  const child = Object.assign(new EventEmitter(), {
+    stdout: new EventEmitter(), stderr: new EventEmitter(),
+    stdin: { end: (s: string) => { c.stdin = s } },
+    kill: () => {} // a child that never closes: run() is over at its time anyway
+  })
+  const r = play(c)
+  setTimeout(() => {
+    if (r.out) child.stdout.emit('data', Buffer.from(r.out))
+    r.then?.()
+    if (!r.hang) child.emit('close', r.code ?? 0)
+  }, 1)
+  return child
+}) as never
+io.pollMs = 10
+
+const env0 = { HOME: process.env.HOME, PATH: process.env.PATH, SHELL: process.env.SHELL, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME }
+let dirs: string[] = []
+let ends: (() => Promise<void>)[] = []
+beforeEach(() => { calls = []; io.limits = { npm: 180_000, service: 60_000 } })
+afterEach(async () => {
+  for (const e of ends) await e()
+  for (const d of dirs) rmSync(d, { recursive: true, force: true })
+  ends = []; dirs = []
+  for (const [k, v] of Object.entries(env0)) if (v === undefined) delete process.env[k]; else process.env[k] = v
+})
+
+const tmp = () => { const d = mkdtempSync(join(tmpdir(), 'ari-install-')); dirs.push(d); return d }
+const exe = (dir: string, name: string) => { const p = join(dir, name); writeFileSync(p, ''); chmodSync(p, 0o755); return p }
+
+/** A fake ARI on a random port; `up()` writes the service file pointing at it, as `ari service install` would. */
+async function setup() {
+  const server = http.createServer((_q, res) => { res.end(JSON.stringify(fakeTeam())) })
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+  const port = (server.address() as { port: number }).port
+  const cfg = tmp(); process.env.XDG_CONFIG_HOME = cfg
+  const bin = tmp(); process.env.PATH = bin
+  const shellDir = tmp(); process.env.SHELL = exe(shellDir, 'zsh')
+  const up = () => { mkdirSync(join(cfg, 'agent-run-inspector'), { recursive: true }); writeFileSync(join(cfg, 'agent-run-inspector', 'service.json'), JSON.stringify({ port, token: 'tok-0123456789abcdef' })) }
+  const worker = await mountWorker(main, { host: mockHost() })
+  ends.push(async () => { await worker.deactivate(); await new Promise<void>((r) => { server.close(() => r()); server.closeAllConnections() }) })
+  const get = () => worker.request('team.get') as Promise<TeamState>
+  const until = async (ok: (s: TeamState) => boolean) => {
+    for (let i = 0; i < 500; i++) { const s = await get(); if (ok(s)) return s; await new Promise((r) => setTimeout(r, 5)) }
+    throw new Error(`never: ${JSON.stringify((await get()).install)}`)
+  }
+  return { worker, bin, cfg, shell: process.env.SHELL, up, get, until }
+}
+const ran = () => calls.map((c) => [c.file, ...c.args].join(' '))
+
+test('the commands are fixed argument arrays, the ones the card shows; no sudo, no shell', () => {
+  assert.equal(NPM_ARGS.join(' '), COMMANDS.npm.replace(/^npm /, ''))
+  assert.equal(SERVICE_ARGS.join(' '), COMMANDS.service.replace(/^ari /, ''))
+  assert.ok(![...NPM_ARGS, ...SERVICE_ARGS].some((a) => /sudo|prefix/.test(a)))
+})
+
+test('before a press nothing runs: opening, asking ARI and the card spawn no process', async () => {
+  const t = await setup()
+  const s = await t.get()
+  assert.equal(s.status, 'missing')
+  assert.deepEqual(s.install, { phase: 'idle', ari: false })
+  await new Promise((r) => setTimeout(r, 30))
+  assert.deepEqual(calls, [])
+})
+
+test('ari already on PATH at start: the card offers one command', async () => {
+  process.env.XDG_CONFIG_HOME = tmp() // no service file: never the real one
+  const bin = tmp(); exe(bin, 'ari'); process.env.PATH = bin
+  const worker = await mountWorker(main, { host: mockHost() })
+  ends.push(() => worker.deactivate())
+  assert.equal(((await worker.request('team.get')) as TeamState).install?.ari, true)
+  assert.deepEqual(calls, [])
+})
+
+test('a press: npm on PATH, npm i -g then ari service install by absolute path, then connected; a second press runs nothing more', async () => {
+  const t = await setup()
+  const npm = exe(t.bin, 'npm')
+  play = (c) => (c.file === npm ? { out: 'added 84 packages in 3s\n', then: () => exe(t.bin, 'ari') } : c.args[0] === 'service' ? { out: 'installed\n', then: t.up } : { code: 1 })
+  await t.worker.request('install.start')
+  await t.worker.request('install.start')
+  const s = await t.until((x) => x.install?.phase === 'done')
+  assert.equal(s.status, 'ok')
+  assert.deepEqual(ran().filter((x) => !x.includes(' -lc ')), [`${npm} i -g agent-run-inspector`, `${join(t.bin, 'ari')} service install --no-open`])
+  assert.ok(calls.every((c) => c.opts.shell === false && !c.file.includes('sudo')))
+  assert.ok(calls.find((c) => c.file === npm)!.opts.env!.PATH!.startsWith(t.bin), 'npm\'s node is beside it')
+  assert.equal(calls.find((c) => c.file === npm)!.opts.env!.ELECTRON_RUN_AS_NODE, undefined)
+})
+
+test('a press with ari installed: only ari service install', async () => {
+  const t = await setup()
+  const ari = exe(t.bin, 'ari')
+  play = (c) => (c.file === ari ? { then: t.up } : { code: 1 })
+  await t.worker.request('install.start')
+  await t.until((x) => x.install?.phase === 'done')
+  assert.deepEqual(ran(), [`${ari} service install --no-open`])
+})
+
+test('npm only in the login shell (nvm, Homebrew): found with $SHELL -lc, run by that path', async () => {
+  const t = await setup()
+  const nvm = tmp(); const npm = exe(nvm, 'npm')
+  play = (c) => (c.file === t.shell ? { out: `Welcome!\nnpm=${npm}\nari=\n` } : c.file === npm ? { then: () => exe(nvm, 'ari') } : c.args[0] === 'service' ? { then: t.up } : { code: 1 })
+  await t.worker.request('install.start')
+  await t.until((x) => x.install?.phase === 'done')
+  assert.deepEqual(calls[0].args, ['-lc', 'printf "npm=%s\\nari=%s\\n" "$(command -v npm)" "$(command -v ari)"'])
+  assert.deepEqual(ran().slice(1), [`${npm} i -g agent-run-inspector`, `${join(nvm, 'ari')} service install --no-open`])
+  assert.ok(calls[1].opts.env!.PATH!.startsWith(nvm))
+})
+
+test('npm and ari nowhere: "node/npm missing", nothing but the lookup ran; "Check again" only looks again', async () => {
+  const t = await setup()
+  play = (c) => (c.file === t.shell ? { out: 'npm=\nari=\n' } : { code: 1 })
+  await t.worker.request('install.start')
+  const s = await t.until((x) => x.install?.phase === 'nonode')
+  assert.equal(s.install?.ari, false)
+  await t.worker.request('install.check')
+  assert.equal((await t.get()).install?.phase, 'nonode')
+  assert.equal(calls.length, 2)
+  assert.ok(calls.every((c) => c.file === t.shell))
+  // node installed meanwhile: "Check again" brings "Install ARI" back, still running nothing
+  const npm = exe(t.bin, 'npm'); void npm
+  await t.worker.request('install.check')
+  assert.equal((await t.get()).install?.phase, 'idle')
+  assert.equal(calls.length, 2)
+})
+
+test('a permission error: failed at 1/2, "permission", the output redacted; no ari step, no sudo, no prefix change', async () => {
+  const t = await setup()
+  const npm = exe(t.bin, 'npm')
+  play = (c) => (c.file === npm ? { code: 243, out: 'npm ERR! code EACCES\nnpm ERR! syscall mkdir\nnpm ERR! path /usr/local/lib/node_modules/agent-run-inspector\nnpm ERR! log /Users/someone/.npm/_logs/x.log\nnpm ERR! errno -13\n' } : { code: 1 })
+  await t.worker.request('install.start')
+  const s = await t.until((x) => x.install?.phase === 'failed')
+  assert.deepEqual([s.install?.cause, s.install?.step, s.install?.steps], ['permission', 1, 2])
+  assert.equal(s.install?.tail?.length, 4)
+  assert.ok(!JSON.stringify(s.install).includes('/Users/someone'))
+  assert.deepEqual(ran().filter((x) => !x.includes(' -lc ')), [`${npm} i -g agent-run-inspector`])
+  // "Try again" runs it again, once
+  await t.worker.request('install.start')
+  await t.until((x) => calls.filter((c) => c.file === npm).length === 2 && x.install?.phase === 'failed')
+})
+
+test('a network error and a step past its time: failed, each with its cause', async () => {
+  const t = await setup()
+  const npm = exe(t.bin, 'npm')
+  play = (c) => (c.file === npm ? { code: 1, out: 'npm ERR! code ENOTFOUND\nnpm ERR! request to https://registry.npmjs.org failed\n' } : { code: 1 })
+  await t.worker.request('install.start')
+  assert.equal((await t.until((x) => x.install?.phase === 'failed')).install?.cause, 'network')
+  io.limits = { npm: 20, service: 20 }
+  play = (c) => (c.file === npm ? { hang: true, out: 'fetching…\n' } : { code: 1 })
+  await t.worker.request('install.start')
+  const s = await t.until((x) => x.install?.phase === 'failed' && x.install.cause === 'timeout')
+  assert.equal(s.install?.step, 1)
+})
+
+test('step 2 fails: "service" at 2/2', async () => {
+  const t = await setup()
+  const npm = exe(t.bin, 'npm')
+  play = (c) => (c.file === npm ? { then: () => exe(t.bin, 'ari') } : c.args[0] === 'service' ? { code: 1, out: 'Error: launchctl failed\n' } : { code: 1 })
+  await t.worker.request('install.start')
+  const s = await t.until((x) => x.install?.phase === 'failed')
+  assert.deepEqual([s.install?.cause, s.install?.step, s.install?.tail], ['service', 2, ['Error: launchctl failed']])
+})
+
+test('Copy: pbcopy by absolute path with the commands, nothing else', async () => {
+  const t = await setup()
+  play = () => ({})
+  assert.deepEqual(await t.worker.request('install.copy', { ari: false }), { ok: true })
+  assert.deepEqual(await t.worker.request('install.copy', { ari: true }), { ok: true })
+  assert.deepEqual(calls.map((c) => [c.file, c.args, c.stdin]), [
+    ['/usr/bin/pbcopy', [], 'npm i -g agent-run-inspector\nari service install --no-open'], ['/usr/bin/pbcopy', [], 'ari service install --no-open']])
+})
+
+test('redact: colour codes, tokens, the sign-in link, the home folder; 4 lines', () => {
+  process.env.HOME = '/Users/someone'
+  const out = redact('\x1b[32mok\x1b[0m\nhttp://127.0.0.1:7999/?t=abc123secret\nAuthorization: Bearer abcdef\n//registry/:_authToken=npm_abcdefghijklmnopqrstuvwxyz\nlog /Users/someone/x and /Users/other/y\nservice tok-0123456789abcdef\n', ['tok-0123456789abcdef'])
+  assert.deepEqual(out, ['Authorization: Bearer …', '//registry/:_authToken=…', 'log ~/x and ~/y', 'service …'])
+  assert.ok(!JSON.stringify(redact('http://127.0.0.1:7999/?t=abc123secret')).includes('abc123secret'))
+})
+
+test('causeOf: only npm\'s step can be permission or network', () => {
+  const r = (out: string, timedOut = false) => ({ code: 1, timedOut, out })
+  assert.equal(causeOf('npm', r('EPERM: operation not permitted')), 'permission')
+  assert.equal(causeOf('service', r('EACCES')), 'service')
+  assert.equal(causeOf('npm', r('getaddrinfo EAI_AGAIN registry.npmjs.org')), 'network')
+  assert.equal(causeOf('npm', r('', true)), 'timeout')
+  assert.equal(causeOf('npm', r('npm ERR! something else')), 'npm')
+})

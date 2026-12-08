@@ -79,8 +79,16 @@ export type TeamWindow = { lanes: Lanes; first: number | null }
 /** ok; off: no answer (not running); missing: no service.json; signin: 401 twice; update: ARI too old. */
 export type Status = 'loading' | 'ok' | 'off' | 'missing' | 'signin' | 'update'
 
+/** Why "Install ARI" stopped: npm's permission or network, a step past its time, npm's or the service's own failure,
+ *  or ARI not answering after both went through. */
+export type InstallCause = 'permission' | 'network' | 'timeout' | 'npm' | 'service' | 'noanswer'
+/** The "Install ARI" card's state, kept by the worker (a panel closed mid-run shows it again). idle: nothing ran;
+ *  nonode: npm and ari found nowhere; done: ARI answered at `at`. `ari`: installed (only the service step). `tail`:
+ *  the last 4 output lines, redacted. */
+export type Install = { phase: 'idle' | 'running' | 'failed' | 'nonode' | 'done'; ari: boolean; step?: number; steps?: number; tail?: string[]; cause?: InstallCause; at?: number }
+
 /** What the panel draws: the status and the last team ARI sent (kept while it is off); `ariVersion`: the old ARI's, with update. */
-export type TeamState = { status: Status; team: Team | null; ariVersion?: string }
+export type TeamState = { status: Status; team: Team | null; ariVersion?: string; install?: Install }
 
 declare module 'orca' {
   interface PluginRequests {
@@ -92,6 +100,12 @@ declare module 'orca' {
     'team.window': { input: { from: number; to: number }; output: TeamWindow | null }
     /** A link that signs the browser in to ARI and opens Home, or (`s`) that run. For one press: never store it. */
     'ari.openUrl': { input: { s?: string }; output: { url: string | null } }
+    /** A press on "Install ARI" or "Try again": runs the two fixed commands once (a second press while running does nothing). */
+    'install.start': { output: null }
+    /** "Check again": looks for npm and ari again (PATH, login shell), runs nothing else. */
+    'install.check': { output: null }
+    /** "Copy": the commands (`ari`: only the service one) to the clipboard, through /usr/bin/pbcopy. */
+    'install.copy': { input: { ari: boolean }; output: { ok: boolean } }
   }
   interface PluginPanelEvents {
     'team.changed': TeamState

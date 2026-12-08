@@ -1,13 +1,15 @@
 // Asks the running Agent Run Inspector (ARI) for GET /api/team and hands the answer to the panel and the status bar.
 // It touches two things outside Orca: ARI's service file (port and token, read here, kept in memory only) and
 // ARI's port on 127.0.0.1. The token is never logged, stored, or sent to a panel (ari.openUrl's link aside).
+// After a press on "Install ARI" it also runs ARI's two install commands (install.ts), and "Copy" runs pbcopy.
 import { readFileSync } from 'node:fs'
 import http from 'node:http'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
-import type { Status, Team, TeamState, TeamWindow } from './protocol'
-import { statusBarText } from './text'
+import type { Install, Status, Team, TeamState, TeamWindow } from './protocol'
+import { commandsOf, statusBarText } from './text'
+import { install, io, lookup, onPath, serviceToken } from './install'
 
 export const PANEL_MS = 15_000 // while a panel shows: the server recomputes at most every 15 s anyway
 export const BACKGROUND_MS = 120_000 // for the status bar alone: /api/team parses sessions, so not more often
@@ -86,7 +88,9 @@ export async function ask(): Promise<{ status: Status; team?: Team; ariVersion?:
 }
 
 export default function activate(orca: OrcaWorkerApi): void {
-  let state: TeamState = { status: 'loading', team: null }
+  let state: TeamState = { status: 'loading', team: null, install: { phase: 'idle', ari: Boolean(onPath('ari')) } }
+  let installing: Promise<void> | null = null
+  let barText = ''
   let sent = '' // what the panels and the status bar last got, without the time it was made
   let timer: ReturnType<typeof setTimeout> | undefined
   let offs = 0 // asks in a row ARI did not answer
@@ -103,7 +107,8 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (key === sent) return
     sent = key
     orca.panels.post('team.changed', state)
-    void orca.host.call('statusBar.update', { id: 'team', text: statusBarText(state) }).catch(() => {})
+    const text = statusBarText(state)
+    if (text !== barText) { barText = text; void orca.host.call('statusBar.update', { id: 'team', text }).catch(() => {}) }
     if (state.status === 'ok' && state.team) void orca.storage.set(LAST, state.team).catch(() => {})
   }
 
@@ -119,7 +124,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       await loaded
       const r = await ask()
       offs = r.status === 'off' ? offs + 1 : 0
-      state = { status: r.status, team: r.team ?? state.team, ...(r.ariVersion ? { ariVersion: r.ariVersion } : {}) } // off, sign-in or update: the last team stays
+      state = { status: r.status, team: r.team ?? state.team, ...(r.ariVersion ? { ariVersion: r.ariVersion } : {}), install: state.install } // off, sign-in or update: the last team stays
       publish()
     })().finally(() => { running = null; schedule() })
     return running
@@ -160,6 +165,30 @@ export default function activate(orca: OrcaWorkerApi): void {
     q.set('t', svc.token) // ARI sets its cookie and sends the browser on without it
     return { url: `http://127.0.0.1:${svc.port}/?${q}` }
   })
+
+  const setInstall = (i: Install) => { state = { ...state, install: i }; publish() }
+  orca.panels.handle('install.start', async () => {
+    installing ??= install(setInstall, async () => { await refresh(); return state.status !== 'off' && state.status !== 'missing' }, () => serviceToken(serviceFile()))
+      .catch(() => setInstall({ phase: 'failed', ari: Boolean(onPath('ari')), tail: [], cause: 'npm' }))
+      .finally(() => { installing = null })
+    return null
+  })
+  orca.panels.handle('install.check', async () => {
+    if (installing) return null
+    const found = onPath('npm') || onPath('ari') ? null : await lookup()
+    const ari = Boolean(onPath('ari') || found?.ari)
+    setInstall({ phase: !found || found.npm || found.ari ? 'idle' : 'nonode', ari })
+    void refresh()
+    return null
+  })
+  orca.panels.handle('install.copy', ({ ari }) => new Promise((resolve) => {
+    try {
+      const c = io.spawn('/usr/bin/pbcopy', [], { stdio: ['pipe', 'ignore', 'ignore'], shell: false })
+      c.on('error', () => resolve({ ok: false }))
+      c.on('close', (code) => resolve({ ok: code === 0 }))
+      c.stdin?.end(commandsOf(ari === true).join('\n'))
+    } catch { resolve({ ok: false }) }
+  }))
 
   void refresh()
   stops.add(() => { stopped = true; clearTimeout(timer) })

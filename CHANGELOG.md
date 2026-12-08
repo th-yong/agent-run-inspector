@@ -6,6 +6,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-08
+
+### Added
+
+- Orca plugin (0.6.0): "Install ARI" in the sidebar. When Agent Run Inspector isn't running or isn't installed, the card over the lanes offers "Install ARI" and shows, under it, the two commands it runs: `npm i -g agent-run-inspector`, then `ari service install --no-open` (only the second when `ari` is already installed). Nothing runs before the press. The commands are fixed argument arrays run by absolute path, never through a shell and never with sudo. npm and ari are looked for on the worker's PATH (files only), then, after the press, through the login shell (`$SHELL -lc`, for nvm, Volta and Homebrew).
+- Orca plugin: the card has five states in one place. Not running shows "Install ARI" and the commands with Copy. Installing shows the step (1/2, 2/2), a 3 px bar and the last 4 output lines, with the button locked; a panel opened again mid-run shows the same. Failed shows the step, the cause in one line (no permission for global npm installs, npm registry unreachable, a step past its limit of 3 min for npm or 1 min for the service, either command failing, or ARI not answering within 30 s), the last 4 output lines, "Try again" and Copy. Node/npm missing shows the commands with Copy and "Check again", which only looks again. Connected shows "✓ Connected to Agent Run Inspector" for 1.5 s before the team draws.
+- Orca plugin: on a permission error it never elevates or changes npm's prefix: Copy comes first and "Try again" is the quiet outline button. Output is redacted before the panel sees it: colour codes, ARI's token and the sign-in link's `t=`, Bearer and npm tokens, and the home folder (`~`). Copy runs `/usr/bin/pbcopy` with the commands.
+
+### Changed
+
+- Orca plugin: "Agent Run Inspector isn't installed" (no `service.json`) is now that card, in place of the centred text and README link.
+
 ## [0.30.1] - 2026-12-08
 
 ### Fixed
@@ -756,7 +768,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.30.1...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.31.0...HEAD
+[0.31.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.30.1...v0.31.0
 [0.30.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.30.0...v0.30.1
 [0.30.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.29.2...v0.30.0
 [0.29.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.29.1...v0.29.2
