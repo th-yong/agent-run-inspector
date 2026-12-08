@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-08
+
+### Changed
+
+- Orca plugin (0.5.0): the sidebar shows the last hour, the same window as the Team view, instead of 15 minutes. ‹ › and a drag page by an hour ("Last 60 min · live", "15:15–16:15 · past").
+- Orca plugin: a bar's work name is 8 px (was 10.5 px), and so is a "+N". A closed box's width now follows the panel's width W: at most round(120 × W / 320) px, from 96 px up to the Team view's 170 px (120 px at 320, 170 px from about 453 px). The push before a box goes into "+N" is round(30 × W / 320) px, from 30 px up to the Team view's 60 px (from about 640 px). Rows are 30 px (was 36). The name column is as wide as the longest bot name and its dot (56–110 px), not a fixed 76 px, and the time gets the rest. A resized panel is drawn again once it rests (120 ms), the same for a live window and an earlier one.
+- Orca plugin: the bars use the Team view's layout rules from 0.29.1 too (`lane-layout.js` with `keep` and the picked step's `mark`): no closed box is left only its dot, an open bar keeps its words, and the picked work's boxes get room first. Only the window, the font, the box and drift widths and the shortest box differ, as arguments. The Team view's bars are unchanged; a test compares them with 0.29.1's.
 ## [0.29.2] - 2026-12-08
 
 ### Added
@@ -731,7 +738,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.29.2...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.30.0...HEAD
+[0.30.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.29.2...v0.30.0
 [0.29.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.29.1...v0.29.2
 [0.29.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.29.0...v0.29.1
 [0.29.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.28.2...v0.29.0

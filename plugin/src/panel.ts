@@ -1,4 +1,4 @@
-// The Team panel: a summary line, the Team view's swimlanes shrunk to the sidebar (15 minutes, now at the right),
+// The Team panel: a summary line, the Team view's swimlanes shrunk to the sidebar (the last hour, now at the right),
 // the requests still open, and detail screens for a bot and a work item. Each request is a bar on the row of the bot
 // it went to, labelled with its work's name (every bar of one work reads the same; the sender is the dot at its
 // start): open, filled in that bot's colour and running to now; closed, grey. The asker's row says "waiting on …".
@@ -8,8 +8,8 @@
 // clears it; paging keeps it while the work is in the window. All from what the window brought (no request).
 // Earlier time: ‹ ›, dragging the lanes right, or a sideways swipe; only the window landed on is fetched and drawn.
 // One that could not be read says so, with Retry.
-// Real traffic (as in ARI's Team view): a closed request is a box as wide as its words (96 px at most), only an open
-// one runs to now; idle stretches of 6 min fold to 28 px ("⋯8m"); a row's crowd folds into "+N", a tap lists it in the sheet. The name column puts each team's name over its rows, which drop it.
+// Real traffic (as in ARI's Team view, the same lane-layout.js with `keep`): a closed request is a box as wide as its
+// 8 px words (at most 120 px at a 320 px panel, up to 170 wider: view.ts laneSizes), only an open one runs to now; idle stretches of 6 min fold to 28 px ("⋯8m"); a row's crowd folds into "+N", a tap lists it in the sheet. The name column puts each team's name over its rows, which drop it.
 // Data comes from the worker (src/worker.ts), which asks Agent Run Inspector; what to show is src/view.ts, the bar
 // geometry ARI's own lane-layout.js. Motion: live, the lanes are drawn again every 5 s and an open bar's tip pulses
 // while its bot is at it; a past window, reduced motion and a hidden page are still.
@@ -17,12 +17,13 @@
 import type { Lanes, Request, Team, TeamState, TeamWindow } from './protocol'
 import { countsOf, summary } from './text'
 import { axisKeep, barLayout, chainPaths, circled, cleanTitle, clearLabels, fitText, foldX, homeOf, keepFocus, laneRows, laneTaken, textW, waitLayout } from './lane-layout.js'
-import { ago, busyOf, cardOf, hm, ITEM_STATUS, lastHourOf, liveWindow, nameIn, nameRows, OPEN_SHOWN, openGroups, openRequests, openTail, pageTo, problemOf, retryShown, SPAN, STATE_WORDS, storyOf, windowLabel } from './view'
+import { ago, BCW, busyOf, cardOf, hm, ITEM_STATUS, laneArgs, lastHourOf, liveWindow, nameColW, nameIn, nameRows, OPEN_SHOWN, openGroups, openRequests, openTail, pageTo, problemOf, retryShown, SPAN, STATE_WORDS, storyOf, windowLabel } from './view'
 
 const SVG = 'http://www.w3.org/2000/svg'
-const ROW = 36; const HEAD = 18; const DIVIDER = 14 // px (the Designer's rules)
-const BAR = 12; const LANE_GAP = 4; const CW = 6.2; const LEFT_MAX = 150 // px: a bar, between its two lanes, a label character
-const BAR_MAX = 96; const DRIFT = 30 // px: a closed box at most; how far a box is pushed before it folds into a crowd box
+const ROW = 30; const HEAD = 18; const DIVIDER = 14 // px (the Designer's rules; a row fits the 8 px words' two lanes)
+const BAR = 12; const LANE_GAP = 4 // px: a bar, between its two lanes
+const CW = 6.2 // px a character of the axis and "waiting on …" (textW; a bar's 8 px words: view.ts BCW)
+const RESIZE_MS = 120 // a panel being resized is drawn again once it rests
 const PAINT_MS = 5_000
 const WHEEL = 120 // sideways scroll that turns a page
 const INSTALL = 'https://github.com/th-yong/agent-run-inspector#readme'
@@ -71,11 +72,11 @@ const empty = el('div', 'empty')
 const live = el('div', 'live') // what goes .45 and still when the data is old
 const sum = el('div', 'sum'); const sumText = el('b'); const sumAge = el('span'); sum.append(sumText, sumAge)
 const pager = el('div', 'pager')
-const earlier = el('button', 'page', '‹'); earlier.type = 'button'; earlier.setAttribute('aria-label', 'Earlier 15 minutes')
+const earlier = el('button', 'page', '‹'); earlier.type = 'button'; earlier.setAttribute('aria-label', 'Earlier hour')
 const winLabel = el('span', 'win'); winLabel.tabIndex = -1 // where focus goes when Retry, having worked, hides
 const retry = el('button', 'now', 'Retry'); retry.type = 'button'; retry.hidden = true
 const toNow = el('button', 'now', 'Now →'); toNow.type = 'button'
-const later = el('button', 'page', '›'); later.type = 'button'; later.setAttribute('aria-label', 'Later 15 minutes')
+const later = el('button', 'page', '›'); later.type = 'button'; later.setAttribute('aria-label', 'Later hour')
 pager.append(earlier, winLabel, retry, toNow, later)
 const lanes = el('div', 'lanes')
 const names = el('div', 'names')
@@ -99,7 +100,7 @@ main.append(box, empty, live)
 let all = false // "Show all N" pressed
 showAll.addEventListener('click', () => { all = true; paint() })
 
-// ---- the window shown: live (the newest team, cut to 15 minutes) or one earlier window, fetched once ----
+// ---- the window shown: live (the newest team's last hour) or one earlier window, fetched once ----
 let past: { from: number; to: number } | null = null
 let pastLanes: Lanes | null = null // the past window's data: dropped on leaving it
 let failed = false // the past window could not be read
@@ -171,12 +172,14 @@ function paintNames(rows: Lanes['rows'], ys: number[]): void {
 }
 
 function paintLanes(m: Lanes): void {
-  const w = time.clientWidth
   const loading = Boolean(past) && !pastLanes && !failed // a page turn's window not here yet: the pick waits for it
   const rows = nameRows(m.rows)
   const { ys, height } = laneRows(rows, { row: ROW, head: HEAD, divider: DIVIDER })
   lanes.style.height = `${height}px`
+  const nw = nameColW(rows.map((r) => r.label)) // the longest name, not the panel's width: the time gets the rest
+  names.style.width = `${nw - 2}px`; time.style.marginLeft = `${nw}px`
   paintNames(rows, ys)
+  const w = time.clientWidth
   if (!w) return
   const { from, to, live: isLive } = m.window
   const L = 2; const R = w - 4
@@ -219,9 +222,11 @@ function paintLanes(m: Lanes): void {
   const shownReqs = m.requests.filter((q) => (q.end == null || q.end >= from) && y.has(q.to) && y.has(q.from)).map((q) => {
     const name = labelText(q)
     const label = inWork(q) && q.step ? `${circled(q.step)} ${name}` : name
-    return { ...q, label: q.end == null ? `${label} · ${openTail(q, m.window)}` : label, tail: q.end != null && q.end - q.at >= 60_000 ? ` · ${ago(q.end - q.at)}` : '' }
+    return { ...q, label: q.end == null ? `${label} · ${openTail(q, m.window)}` : label, tail: q.end != null && q.end - q.at >= 60_000 ? ` · ${ago(q.end - q.at)}` : '',
+      ...(inWork(q) ? { mark: circled(q.step ?? 1) } : {}) } // in a "+N", its box makes room for the step's number
   })
-  const laid = barLayout(shownReqs, { x: X, left: L, right: R, cw: CW, leftMax: LEFT_MAX, maxW: BAR_MAX, drift: DRIFT, minW: 30 })
+  // the Team view's layout and rules (`keep`); only the sizes differ: 8 px words, maxW and drift from the panel's width
+  const laid = barLayout(shownReqs, { x: X, left: L, right: R, ...laneArgs(document.documentElement.clientWidth) })
   const bars = laid.bars.map((b) => (b.text || !inWork(byId.get(b.id)!) ? b : { ...b, text: circled(byId.get(b.id)!.step ?? 1), place: 'left' as const })) // a picked step keeps its number
   // labels that would cross: open work and "waiting on …" win, a closed bar's words give way (its sheet says them)
   const boxes: { x0: number; x1: number; y0: number; y1: number; win: boolean; what?: string }[] = []
@@ -241,7 +246,7 @@ function paintLanes(m: Lanes): void {
   const geo = bars.map((b) => {
     const top = topOf(b.row, b.lane)
     if (b.open) boxes.push({ x0: b.x0, x1: b.x1, y0: top, y1: top + BAR, win: true })
-    const tw = textW(b.text + b.tail, CW)
+    const tw = textW(b.text + b.tail, BCW)
     if (b.text) boxes.push({ x0: b.place === 'left' ? b.x0 - 5 - tw : b.x0 + 13, x1: b.place === 'left' ? b.x0 - 5 : b.x0 + 13 + tw, y0: top, y1: top + BAR, win: b.open || inWork(byId.get(b.id)!), what: `${b.id}:text` })
     return top
   })
@@ -270,9 +275,9 @@ function paintLanes(m: Lanes): void {
     if (b.dot) at(g, `${k}:d`, 'circle', { cx: 6, cy: mid, r: 2.6, class: `c-${hueOf(q.from)}` })
     const tk = `${k}:l`
     if (b.text && !drop.has(`${b.id}:text`)) {
-      if (b.place === 'left') { const lw = textW(b.text, CW); at(gLeft, `${k}:Lb`, 'rect', { x: b.x0 - 7 - lw, y: top, width: lw + 4, height: BAR, class: 'left-back' }) } // a connector passes behind
-      const t = b.place === 'left' ? at(gLeft, `${k}:L`, 'text', { x: b.x0 - 5, y: top + mid + 3.5, 'text-anchor': 'end', class: `bt on halo${inWork(q) ? ' in' : ''}`, 'data-l': q.id })
-        : at(g, tk, 'text', { x: 13, y: mid + 3.5, class: `bt${b.open ? ' on' : ''}` })
+      if (b.place === 'left') { const lw = textW(b.text, BCW); at(gLeft, `${k}:Lb`, 'rect', { x: b.x0 - 7 - lw, y: top, width: lw + 4, height: BAR, class: 'left-back' }) } // a connector passes behind
+      const t = b.place === 'left' ? at(gLeft, `${k}:L`, 'text', { x: b.x0 - 5, y: top + mid + 3, 'text-anchor': 'end', class: `bt on halo${inWork(q) ? ' in' : ''}`, 'data-l': q.id })
+        : at(g, tk, 'text', { x: 13, y: mid + 3, class: `bt${b.open ? ' on' : ''}` })
       if (t.firstChild?.nodeValue !== b.text || t.childNodes.length !== (b.tail ? 2 : 1)) { // the label, then " · 3m" faint
         t.replaceChildren(b.text)
         if (b.tail) svgEl('tspan', { class: 'tail' }, t).textContent = b.tail
@@ -292,12 +297,12 @@ function paintLanes(m: Lanes): void {
     const k = `m:${g.row}:${g.ids[0]}`; mores.set(k, g.ids)
     const step = g.ids.map((id) => byId.get(id)!).find(inWork) // a picked step in it: full strength, "+4 ③"
     const text = step ? `+${g.ids.length} ${circled(step.step ?? 1)}` : `+${g.ids.length}`
-    const gw = Math.max(g.x1 - g.x0, textW(text, CW) + 10); const top = topOf(g.row, g.lane)
+    const gw = Math.max(g.x1 - g.x0, textW(text, BCW) + 10); const top = topOf(g.row, g.lane)
     if (step) crowdSteps.push({ id: step.id, step: step.step ?? 1, from: step.from, to: step.to, x0: g.x0, x1: g.x0 + gw, y: top + BAR / 2, y0: top, y1: top + BAR })
     const box = at(gBars, k, 'g', { class: `crowd${k === listing ? ' hot' : ''}${step ? ' in' : ''}`, 'data-m': k, role: 'button', tabindex: 0, 'aria-controls': 'sheet',
       'aria-label': `${g.ids.length} more request${g.ids.length === 1 ? '' : 's'} here`, transform: `translate(${g.x0} ${top})` })
     at(box, `${k}:r`, 'rect', { width: gw, height: BAR, rx: 3.5 })
-    at(box, `${k}:l`, 'text', { x: gw / 2, y: BAR / 2 + 3.5, 'text-anchor': 'middle' }, text)
+    at(box, `${k}:l`, 'text', { x: gw / 2, y: BAR / 2 + 3, 'text-anchor': 'middle' }, text)
   }
   svg.classList.toggle('picking', picked != null)
   if (picked != null) {
@@ -309,7 +314,7 @@ function paintLanes(m: Lanes): void {
   for (const [k, n] of kept) if (!used.has(k)) { n.remove(); kept.delete(k) }
   for (const [id, t] of tipBoxes) if (!tips.has(id)) { t.remove(); tipBoxes.delete(id) }
   noneText.hidden = !failed && m.requests.length + m.dots.length > 0
-  noneText.textContent = failed ? "Couldn't load this window" : isLive ? 'No bot-to-bot messages in the last 15 minutes' : 'No bot-to-bot messages in this window'
+  noneText.textContent = failed ? "Couldn't load this window" : isLive ? 'No bot-to-bot messages in the last hour' : 'No bot-to-bot messages in this window'
   setHl(hl)
   if (picked != null && !loading && !m.requests.some((q) => q.work === picked)) { picked = null; reopen = false; closeSheet(); paintLanes(m); return } // the work left the window
   if (listing) { if (mores.has(listing)) fillList(); else closeSheet() } else if (sheetId) { if (m.requests.some((q) => q.id === sheetId)) fillSheet(); else closeSheet() }
@@ -670,7 +675,9 @@ document.addEventListener('visibilitychange', () => {
   document.documentElement.classList.toggle('paused', document.hidden)
   if (document.hidden) stop(); else { run(); if (!screen) paint() }
 })
-new ResizeObserver(() => { axisKey = ''; if (!screen) paint() }).observe(time)
+// the panel resized: its sizes (view.ts laneSizes, the name column) once it rests; live and past windows alike
+let resting: ReturnType<typeof setTimeout> | undefined
+new ResizeObserver(() => { clearTimeout(resting); resting = setTimeout(() => { axisKey = ''; if (!screen) paint() }, RESIZE_MS) }).observe(lanes)
 
 orca.plugin.on('team.changed', update)
 void orca.plugin.request('team.get').then(update, () => {})

@@ -1,9 +1,9 @@
 // What the panel shows, as data (pure: no DOM), so `orca plugin test` reads it in Node. src/panel.ts draws it.
 import type { Lanes, Request, Team, TeamState, Work } from './protocol'
 import { MIN_ARI } from './text'
-import { cleanTitle } from './lane-layout.js'
+import { cleanTitle, textW } from './lane-layout.js'
 
-export const SPAN = 15 * 60_000 // the sidebar's window (ARI's Team view: an hour)
+export const SPAN = 60 * 60_000 // the sidebar's window: an hour, as ARI's Team view
 export const OPEN_SHOWN = 5 // open-work rows before "Show all N"
 export const MAX_DOTS = 100 // faint dots a window draws at most, the newest (the sidebar's element budget)
 export const LAST_HOUR = 60 * 60_000
@@ -32,16 +32,28 @@ export function pageTo(base: number, d: number, now: number): number {
   return d === 0 || to > now - SPAN ? Infinity : to
 }
 
-/** "Last 15 min · live", "16:00–16:15 · past"; a past window that could not be read, "16:00–16:15 · couldn't load"
+/** "Last 60 min · live", "15:15–16:15 · past"; a past window that could not be read, "15:15–16:15 · couldn't load"
  *  (no-break spaces: beside Retry at 320 px "· couldn't load" goes to line 2 whole, no " ·" left dangling on line 1). */
 export const windowLabel = (w: Lanes['window'], failed = false) =>
   (w.live ? `Last ${Math.round(SPAN / 60_000)} min · live` : failed ? `${hm(w.from)}–${hm(w.to)} ·\u00a0couldn't\u00a0load` : `${hm(w.from)}–${hm(w.to)} · past`)
 /** Retry is offered for a past window that could not be read (live data comes back by itself). */
 export const retryShown = (w: Lanes['window'] | null, failed: boolean) => Boolean(w && !w.live && failed)
 
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+/** The bars' sizes at panel width `W` px (the Designer's rule): a closed box at most 120 px at 320, up to the Team
+ *  view's 170 (from ~453), never under 96; the push before "+N" 30 px at 320, up to the Team view's 60 (from ~640). */
+export const laneSizes = (W: number) => ({ maxW: clamp(Math.round(120 * W / 320), 96, 170), drift: clamp(Math.round(30 * W / 320), 30, 60) })
+export const BCW = 4.5 // px a character of the bars' 8 px words and "+N" (textW; the Team view's 13 px: 6.4)
+/** barLayout's options at panel width `W`, past x/left/right: the Team view's (web/team-view.js), only the sizes
+ *  differ (8 px words, maxW, drift and minW from them). */
+export const laneArgs = (W: number) => ({ cw: BCW, ...laneSizes(W), minW: Math.ceil(18 + 4 * BCW), keep: true })
+/** The name column: the longest row label (12 px, ~7 px a character, see textW) and its dot, 56–110 px. The time
+ *  area gets the rest of the panel. */
+export const nameColW = (labels: string[]) => clamp(Math.ceil(Math.max(0, ...labels.map((l) => textW(l, 7)))) + 14, 56, 110)
+
 /** The name column's rows: with two teams or more every team gets its name above it (ARI before 0.28 marked only the
  *  second team on), with one none; a row drops its team's name ("demo Lead" under DEMO reads "Lead") so it fits the
- *  76 px column. A name that doesn't start with its team's stays as ARI labelled it. */
+ *  name column. A name that doesn't start with its team's stays as ARI labelled it. */
 export const nameRows = (rows: Lanes['rows']): Lanes['rows'] => rows.map((r, i) =>
   ({ ...r, divider: r.divider || (i === 0 && rows.some((x) => x.divider)), label: r.name.startsWith(`${r.team} `) ? r.name.slice(r.team.length + 1) : r.label }))
 

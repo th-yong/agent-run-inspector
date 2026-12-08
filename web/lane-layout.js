@@ -1,7 +1,7 @@
-// Swimlane geometry, shared: the Team view (team-view.js, a 1-hour window) and the Orca plugin's sidebar panel
-// (15 minutes) place rows, times and request bars with these. Pure and import-free on purpose: the plugin has no
+// Swimlane geometry, shared: the Team view (team-view.js) and the Orca plugin's sidebar panel, both an hour, place
+// rows, times and request bars with these. Pure and import-free on purpose: the plugin has no
 // build step and keeps a byte-for-byte copy (plugin/src/lane-layout.js, checked by a test). Sizes and the window
-// length are arguments; nothing here knows the DOM.
+// length are arguments (the plugin's: 8 px words, its box and drift widths from the panel's); nothing here knows the DOM.
 
 /** Row centres: the axis first, then the rows, a gap of `divider` above another team's first row (`r.divider`). */
 export function laneRows(rows, { row, head, divider }) {
@@ -85,7 +85,7 @@ export function foldX(times, { from, to, left, right, idle = IDLE, fold = FOLD }
  * always wins: a closed box on its lane ends before the open bar and its words, cut with …. A closed box's label another
  * closed one on its lane still crosses is dropped whole (its card still says it), never cut. A sender's dot closer than DOT_GAP px to the one before it on
  * its lane is not drawn (`dot` false): one dot stands for both, the card names each sender.
- * `keep` (the web's Team view; the plugin leaves it off) gives every box words or a place in "+N":
+ * `keep` (the Team view and the plugin) gives every box words or a place in "+N":
  * - an open bar or a picked box that would start over its lane's boxes starts after each one's few characters and any
  *   "+N" (its send time is in its card); open work takes the free lane with more room for its words;
  * - a closed box at now with both lanes full goes into "+N" instead of over the older box; a "+N" cuts what it crosses;

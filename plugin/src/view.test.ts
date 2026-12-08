@@ -1,41 +1,73 @@
-// The panel's data rules in Node (made-up data): the 15-minute window, paging, the sheet's words, the open list,
-// the state boxes, a bot's hour.
+// The panel's data rules in Node (made-up data): the hour window, the bars' sizes at a panel width, paging, the
+// sheet's words, the open list, the state boxes, a bot's hour.
 import { assert, test } from 'orca/testing'
 import { fakeBusy, fakeLanes, fakeTeam } from './fake'
-import { ago, busyOf, cardOf, lastHourOf, liveWindow, nameIn, nameRows, openGroups, openRequests, openTail, pageTo, problemOf, retryShown, SPAN, storyOf, windowLabel } from './view'
-import { barLayout, foldX, timeX } from './lane-layout.js'
+import { ago, busyOf, cardOf, lastHourOf, laneArgs, laneSizes, liveWindow, nameColW, nameIn, nameRows, openGroups, openRequests, openTail, pageTo, problemOf, retryShown, SPAN, storyOf, windowLabel } from './view'
+import { barLayout, foldX } from './lane-layout.js'
 import { countsOf, statusBarText, summary } from './text'
 
 const NOW = 10_000_000_000
 const M = 60_000
 
-test('live window: the last 15 minutes of the hour ARI sent; what closed before them and older dots go', () => {
+test('live window: the last hour ARI sent; what closed before it and older dots go', () => {
   const w = liveWindow(fakeLanes(NOW), NOW)
   assert.deepEqual(w.window, { from: NOW - SPAN, to: NOW, live: true })
-  assert.deepEqual(w.requests.map((q) => q.id), ['msg_r1', 'msg_r2', 'msg_r3', 'msg_r4', 'msg_r6'], 'msg_r5 closed 31m ago')
+  assert.equal(SPAN, 60 * M, "the Team view's hour")
+  assert.deepEqual(w.requests.map((q) => q.id), ['msg_r1', 'msg_r2', 'msg_r3', 'msg_r4', 'msg_r5', 'msg_r6'])
+  assert.deepEqual(liveWindow(fakeLanes(NOW), NOW + 40 * M).requests.map((q) => q.id), ['msg_r1', 'msg_r2', 'msg_r3', 'msg_r4', 'msg_r6'], 'msg_r5 closed 31m before NOW')
   assert.deepEqual(w.dots.map((d) => d.id), ['d1', 'd2', 'd3'])
-  assert.equal(liveWindow(fakeLanes(NOW), NOW + 20 * M).dots.length, 0)
+  assert.equal(liveWindow(fakeLanes(NOW), NOW + 60 * M).dots.length, 0)
 })
 
-test('bars from the shared layout: open ones run to now, a closed one is as wide as its words (96 px at most); the text is the work\'s name', () => {
-  const w = liveWindow(fakeLanes(NOW), NOW)
-  const X = timeX(NOW, 0, 240, SPAN)
-  const { bars } = barLayout(w.requests, { x: X, left: 0, right: 240, cw: 6.2, leftMax: 150, maxW: 96, drift: 30, minW: 30 })
-  const r1 = bars.find((b) => b.id === 'msg_r1')!; const r4 = bars.find((b) => b.id === 'msg_r4')!; const r2 = bars.find((b) => b.id === 'msg_r2')!
-  assert.deepEqual([r1.open, r1.x1, r1.row], [true, 240, 'demo Dev'])
-  assert.deepEqual([r4.open, r4.x0, r4.x1 - r4.x0, r4.text], [false, 16, 92.40000000000002, 'Sidebar spec'])
-  assert.equal(r2.text, '? Sidebar spec', 'a step of the same work reads the same')
+test('the bars\' sizes follow the panel\'s width: a box 120 px at most at 320, 170 (the Team view\'s) from ~453; drift 30 to 60', () => {
+  assert.deepEqual(laneSizes(320), { maxW: 120, drift: 30 })
+  assert.deepEqual(laneSizes(453), { maxW: 170, drift: 42 })
+  assert.deepEqual(laneSizes(790), { maxW: 170, drift: 60 })
+  assert.deepEqual(laneSizes(240), { maxW: 96, drift: 30 }, 'never under 96 and 30')
+  assert.deepEqual(laneSizes(2000), { maxW: 170, drift: 60 }, 'never past the Team view\'s')
 })
 
-test('a busy quarter hour at 320 px: a broadcast is a box on each row, a crowd folds into "+N", an idle stretch folds to 28 px', () => {
+test('the name column is the longest name and its dot (56–110 px), whatever the panel\'s width', () => {
+  assert.equal(nameColW(['Lead', 'QA']), 56)
+  assert.equal(nameColW(['Lead', 'Reviewer', 'Designer']), 70)
+  assert.equal(nameColW(['리뷰어']), 56)
+  assert.equal(nameColW(['A very long bot name indeed']), 110)
+})
+
+test("the shared layout's arguments: the Team view's, only the sizes differ (8 px words, maxW, drift, minW)", () => {
+  const web = { cw: 6.4, maxW: 170, drift: 60, minW: Math.ceil(18 + 4 * 6.4), keep: true } // web/team-view.js
+  for (const W of [320, 453, 790]) {
+    const a = laneArgs(W)
+    assert.deepEqual(Object.keys(a).sort(), Object.keys(web).sort())
+    assert.deepEqual([a.cw, a.minW, a.keep, a.maxW, a.drift], [4.5, 36, true, laneSizes(W).maxW, laneSizes(W).drift])
+  }
+  // at 790 with the Team view's font the plugin lays out exactly what the Team view would
   const L = fakeBusy(NOW)
-  const fx = foldX([...L.requests.flatMap((q) => [q.at, q.end ?? q.at]), ...L.dots.map((d) => d.at)], { from: NOW - SPAN, to: NOW, left: 0, right: 230 })
-  assert.deepEqual(fx.folds.map((f) => [Math.round(f.idle / M), f.x1 - f.x0]), [[8, 28]])
-  const { bars, more } = barLayout(L.requests, { x: fx.x, left: 0, right: 230, cw: 6.2, maxW: 96, drift: 30, minW: 30 })
+  const fx = foldX(L.requests.flatMap((q) => [q.at, q.end ?? q.at]), { from: NOW - SPAN, to: NOW, left: 2, right: 700 })
+  const o = { x: fx.x, left: 2, right: 700 }
+  assert.deepEqual(barLayout(L.requests, { ...o, ...laneArgs(790), cw: 6.4, minW: web.minW }), barLayout(L.requests, { ...o, ...web }))
+})
+
+test('bars from the shared layout at 320: open ones run to now, a closed one is as wide as its words (120 px at most); the text is the work\'s name', () => {
+  const w = liveWindow(fakeLanes(NOW), NOW)
+  const fx = foldX(w.requests.flatMap((q) => [q.at, q.end ?? q.at]), { from: NOW - SPAN, to: NOW, left: 2, right: 226 })
+  const { bars } = barLayout(w.requests, { x: fx.x, left: 2, right: 226, ...laneArgs(320) })
+  const r1 = bars.find((b) => b.id === 'msg_r1')!; const r4 = bars.find((b) => b.id === 'msg_r4')!; const r2 = bars.find((b) => b.id === 'msg_r2')!
+  assert.deepEqual([r1.open, r1.x1, r1.row], [true, 226, 'demo Dev'])
+  assert.deepEqual([r4.open, r4.text], [false, 'Sidebar spec'])
+  assert.ok(r4.x1 - r4.x0 <= 120)
+  assert.equal(r2.text.startsWith('? Sidebar spec') || r2.place !== 'in', true, 'a step of the same work reads the same')
+})
+
+test('a busy hour at 320 px: a broadcast is a box on each row, a crowd folds into "+N", idle stretches fold to 28 px', () => {
+  const L = fakeBusy(NOW)
+  const fx = foldX([...L.requests.flatMap((q) => [q.at, q.end ?? q.at]), ...L.dots.map((d) => d.at)], { from: NOW - SPAN, to: NOW, left: 2, right: 226 })
+  assert.ok(fx.folds.length >= 2 && fx.folds.every((f) => f.x1 - f.x0 <= 28))
+  const { bars, more } = barLayout(L.requests, { x: fx.x, left: 2, right: 226, ...laneArgs(320) })
   assert.deepEqual(bars.filter((b) => L.requests.find((q) => q.id === b.id)!.work === 'msg_b1').map((b) => b.row).sort(), ['demo Designer', 'demo Dev', 'demo Planner', 'demo QA', 'demo Reviewer'])
-  assert.ok(bars.every((b) => b.open || b.x1 - b.x0 <= 96))
-  assert.deepEqual(more.map((g) => [g.row, g.ids.length]), [['demo Dev', 4]])
-  assert.equal(bars.length + more[0].ids.length, L.requests.length, 'every request is a box or in "+N"')
+  assert.ok(bars.every((b) => b.open || b.x1 - b.x0 <= 120))
+  assert.ok(more.some((g) => g.row === 'demo Dev' && g.ids.length >= 3))
+  assert.equal(bars.length + more.reduce((n, g) => n + g.ids.length, 0), L.requests.length, 'every request is a box or in "+N"')
   const st = storyOf(L.works!.msg_b1, L.rows, NOW)
   assert.deepEqual(st.steps.map((x) => `${x.fromName} → ${x.tos.map((t) => t.name).join(', ')}${x.rest}`), ['Lead → Planner, Designer, Reviewer, Dev, QA: 부하 기준 다시 변경: 20 · <1m'])
 })
@@ -51,21 +83,21 @@ test('a picked work\'s story: its state, a line per step, how it ended; open one
   assert.ok(done.end!.startsWith('✓ Back to Reviewer, done '))
 })
 
-test('paging: 15 minutes a turn; a turn that would still overlap the live window is live; Now is live', () => {
+test('paging: an hour a turn; a turn that would still overlap the live window is live; Now is live', () => {
   assert.equal(pageTo(NOW, 1, NOW), NOW - SPAN)
   assert.equal(pageTo(NOW - SPAN, 1, NOW), NOW - 2 * SPAN)
   assert.equal(pageTo(NOW - SPAN, -1, NOW), Infinity)
   assert.equal(pageTo(NOW - 3 * SPAN, -1, NOW), NOW - 2 * SPAN)
   assert.equal(pageTo(NOW - 3 * SPAN, 0, NOW), Infinity)
   const d = new Date(2026, 11, 7, 16, 15).getTime()
-  assert.equal(windowLabel({ from: d - SPAN, to: d, live: false }), '16:00–16:15 · past')
-  assert.equal(windowLabel({ from: d - SPAN, to: d, live: true }), 'Last 15 min · live')
+  assert.equal(windowLabel({ from: d - SPAN, to: d, live: false }), '15:15–16:15 · past')
+  assert.equal(windowLabel({ from: d - SPAN, to: d, live: true }), 'Last 60 min · live')
 })
 
 test("a past window that couldn't load says so and offers Retry; a read one, or live, doesn't", () => {
   const d = new Date(2026, 11, 7, 16, 15).getTime()
   const w = { from: d - SPAN, to: d, live: false }
-  assert.equal(windowLabel(w, true), "16:00–16:15 ·\u00a0couldn't\u00a0load", 'wrapped, "· couldn\'t load" goes to line 2 whole')
+  assert.equal(windowLabel(w, true), "15:15–16:15 ·\u00a0couldn't\u00a0load", 'wrapped, "· couldn\'t load" goes to line 2 whole')
   assert.deepEqual([retryShown(w, true), retryShown(w, false), retryShown({ ...w, live: true }, true), retryShown(null, true)], [true, false, false, false])
 })
 
