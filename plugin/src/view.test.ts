@@ -2,7 +2,7 @@
 // sheet's words, the open list, the state boxes, a bot's hour.
 import { assert, test } from 'orca/testing'
 import { fakeBusy, fakeLanes, fakeTeam } from './fake'
-import { ago, BAR, busyOf, cardOf, focusAfter, OPEN_W, lastHourOf, laneArgs, laneSizes, laneTop, listAfter, liveWindow, nameColW, nameIn, nameRows, openGroups, openRequests, openTail, pageTo, problemOf, retryShown, SPAN, storyOf, waitAt, windowLabel } from './view'
+import { ago, BAR, busyOf, cardOf, CONNECTED_MS, installCard, focusAfter, OPEN_W, lastHourOf, laneArgs, laneSizes, laneTop, listAfter, liveWindow, nameColW, nameIn, nameRows, openGroups, openRequests, openTail, pageTo, problemOf, retryShown, SPAN, storyOf, waitAt, windowLabel } from './view'
 import { barLayout, clearLabels, cleanTitle, foldX, homeOf } from './lane-layout.js'
 import { countsOf, statusBarText, summary } from './text'
 
@@ -153,7 +153,8 @@ test('open list: only open requests, the newest first', () => {
 
 test("the state boxes keep v0's words", () => {
   const team = fakeTeam(NOW)
-  assert.deepEqual(problemOf({ status: 'off', team }, team.at + 3 * M), { tone: 'neutral', title: "Agent Run Inspector isn't running", body: 'Last data 3m ago' })
+  assert.equal(problemOf({ status: 'off', team }), null, 'off and missing: the install card')
+  assert.equal(problemOf({ status: 'missing', team: null }), null)
   assert.equal(problemOf({ status: 'signin', team })?.tone, 'warning')
   assert.equal(problemOf({ status: 'update', team: null, ariVersion: '0.26.1' })?.body, 'Team view needs 0.27.0 · you have 0.26.1')
   assert.equal(problemOf({ status: 'ok', team }), null)
@@ -255,4 +256,63 @@ test('a closed box cut short keeps its words cut with "…" ("? 사…", "#15…
   assert.equal(text('msg_e2'), '? 사…', "Planner's question to Designer, cut before its first word ends")
   assert.match(text('msg_l3') ?? '', /^#15.*…$/, "Dev's #157 to Reviewer at now")
   for (const W of [320, 453, 790]) for (const b of busyAt(W).bars.filter((x) => !x.open)) assert.ok(b.text, `${W}: ${b.id} has words`)
+})
+
+// ---- the "Install ARI" card: the Designer's five states ----
+const B = (c: ReturnType<typeof installCard>) => c && { kind: c.kind, title: c.title, button: c.button, commands: c.commands }
+
+test('install card, not running: "Install ARI" and the two commands it would run; faint last data; one command when ari is there', () => {
+  const team = fakeTeam(NOW)
+  const c = installCard({ status: 'off', team, install: { phase: 'idle', ari: false } }, team.at + 5 * M)!
+  assert.deepEqual(B(c), { kind: 'idle', title: "Agent Run Inspector isn't running", button: { text: 'Install ARI', act: 'start', quiet: false },
+    commands: ['npm i -g agent-run-inspector', 'ari service install --no-open'] })
+  assert.equal(c.body, 'Install it here, or run these yourself.')
+  assert.equal(c.faint, 'Last data 5m ago')
+  assert.equal(c.tone, 'neutral')
+  assert.deepEqual(installCard({ status: 'off', team: null, install: { phase: 'idle', ari: true } })!.commands, ['ari service install --no-open'])
+  assert.equal(installCard({ status: 'missing', team: null })!.title, "Agent Run Inspector isn't installed", 'no service file: the same card')
+  for (const status of ['ok', 'signin', 'update', 'loading'] as const) assert.equal(installCard({ status, team }), null, status)
+})
+
+test('install card, installing: the step of the two, its half of the bar, 4 output lines, the button locked', () => {
+  const one = installCard({ status: 'off', team: null, install: { phase: 'running', ari: false, step: 1, steps: 2, tail: ['a', 'b'] } })!
+  assert.deepEqual([one.kind, one.stepOf, one.label, one.progress, one.tail], ['running', '1/2', 'npm i -g agent-run-inspector', { from: 0, to: 50 }, ['a', 'b']])
+  assert.deepEqual(one.button, { text: 'Installing…', act: null, quiet: false })
+  assert.equal(one.commands, undefined, 'no Copy mid-run')
+  const two = installCard({ status: 'off', team: null, install: { phase: 'running', ari: false, step: 2, steps: 2, tail: [] } })!
+  assert.deepEqual([two.stepOf, two.label, two.progress], ['2/2', 'ari service install', { from: 50, to: 100 }])
+  const only = installCard({ status: 'off', team: null, install: { phase: 'running', ari: true, step: 1, steps: 1, tail: [] } })!
+  assert.deepEqual([only.stepOf, only.label, only.progress], ['1/1', 'ari service install', { from: 0, to: 100 }])
+  assert.equal(installCard({ status: 'ok', team: null, install: { phase: 'running', ari: true, step: 1, steps: 1 } })?.kind, 'running', 'ARI answering mid-run: the run still shows')
+})
+
+test('install card, failed: the cause in a line, the output, "Try again" and Copy; a permission error puts Copy first, "Try again" quiet', () => {
+  const failed = (cause: string, step = 1, steps = 2) => installCard({ status: 'off', team: null, install: { phase: 'failed', ari: steps === 1, step, steps, tail: ['x'], cause: cause as never } })!
+  const p = failed('permission')
+  assert.deepEqual([p.kind, p.tone, p.title, p.body, p.copyFirst, p.button], ['failed', 'warning', '⚠ Install failed at step 1/2',
+    'No permission for global npm installs. Run the commands in your terminal.', true, { text: 'Try again', act: 'start', quiet: true }])
+  assert.deepEqual(p.commands, ['npm i -g agent-run-inspector', 'ari service install --no-open'])
+  assert.deepEqual(p.tail, ['x'])
+  const n = failed('network')
+  assert.deepEqual([n.body, n.copyFirst, n.button?.quiet], ["Couldn't reach the npm registry.", false, false])
+  assert.equal(failed('timeout').body, 'Step 1 took more than 3 min.')
+  assert.equal(failed('timeout', 2).body, 'Step 2 took more than 1 min.')
+  assert.equal(failed('timeout', 1, 1).body, 'Step 1 took more than 1 min.', 'ari there: its one step is the service')
+  assert.deepEqual([failed('service', 2).title, failed('service', 2).body], ['⚠ Install failed at step 2/2', 'ari service install failed.'])
+  assert.equal(failed('noanswer', 2).body, "Installed, but Agent Run Inspector didn't answer within 30 s.")
+  assert.equal(installCard({ status: 'ok', team: null, install: { phase: 'failed', ari: true, step: 1, steps: 1, cause: 'service' } }), null, 'ARI answers after all: no card')
+})
+
+test('install card, node/npm missing: neutral, no Install button, the commands with Copy and "Check again"', () => {
+  const c = installCard({ status: 'missing', team: null, install: { phase: 'nonode', ari: false } })!
+  assert.deepEqual([c.kind, c.tone, c.title, c.body, c.button, c.check], ['nonode', 'neutral', "Node.js and npm weren't found",
+    'Install Node.js 18+ (nodejs.org, nvm or Homebrew), then run:', undefined, true])
+  assert.deepEqual(c.commands, ['npm i -g agent-run-inspector', 'ari service install --no-open'])
+})
+
+test('install card, done: "Connected to Agent Run Inspector" for 1.5 s, then none (the team draws)', () => {
+  const s = { status: 'ok' as const, team: null, install: { phase: 'done' as const, ari: true, at: NOW } }
+  assert.deepEqual([installCard(s, NOW + 100)?.kind, installCard(s, NOW + 100)?.title], ['done', 'Connected to Agent Run Inspector'])
+  assert.equal(CONNECTED_MS, 1_500)
+  assert.equal(installCard(s, NOW + CONNECTED_MS), null)
 })

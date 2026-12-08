@@ -31,8 +31,33 @@ button:focus-visible { outline: 2px solid var(--orca-ring, var(--ink)); outline-
 .box { border: 1px solid var(--edge); background: var(--soft); border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; }
 .box b { display: block; font-weight: 600; font-size: 12.5px; } .box span { color: var(--mute); font-size: 12px; }
 .box.warning { background: none; border-color: color-mix(in srgb, var(--warn) 70%, transparent); }
+/* the "Install ARI" card (the Designer's five states): one accent each, the button solid --ink */
+.card { display: grid; gap: 8px; padding: 10px; transition: opacity .15s; }
+.card.fade { opacity: 0; }
+.card b { display: flex; justify-content: space-between; gap: 8px; }
+.card b i { font: normal 11px var(--mono); color: var(--mute); }
+.card .s { color: var(--mute); font-size: 12px; } .card .f { color: var(--dim); }
+.card b span, .card .ok span { color: inherit; font-size: inherit; }
+.card .lbl { font: 11px var(--mono); color: var(--mute); }
+.btn { justify-self: start; height: 28px; padding: 0 12px; border-radius: 6px; border: 0; background: var(--ink); color: var(--bg); font-size: 12.5px; font-weight: 500; cursor: pointer; }
+.btn.q { background: none; color: var(--ink); border: 1px solid var(--edge); }
+.btn[aria-disabled="true"] { opacity: .45; cursor: default; }
+.cmd { position: relative; background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; padding: 6px 8px; font: 11px/1.5 var(--mono); white-space: pre; overflow-x: auto; }
+.cmd .d { color: var(--dim); user-select: none; }
+.cmd.out { color: var(--mute); height: 66px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+.cmd.out div { overflow: hidden; text-overflow: ellipsis; }
+.cp { position: absolute; top: 4px; right: 6px; font: 11px var(--orca-font-sans, system-ui, sans-serif); color: var(--mute); background: var(--bg); border: 0; padding: 1px 2px; cursor: pointer; }
+.cp:hover { text-decoration: underline; }
+.card .lk { justify-self: start; font-size: 12px; color: var(--mute); }
+.pbar { height: 3px; background: var(--edge); border-radius: 2px; position: relative; overflow: hidden; }
+.pbar span { position: absolute; top: 0; bottom: 0; left: 0; }
+.pbar .pd { background: var(--run); }
+.pbar .ps { overflow: hidden; }
+.pbar .ps::after { content: ""; position: absolute; top: 0; bottom: 0; width: 30%; background: var(--run); animation: slide 1.2s ease-in-out infinite; }
+@keyframes slide { from { left: -30%; } to { left: 100%; } }
+.ok { display: flex; gap: 6px; align-items: center; font-size: 12.5px; font-weight: 600; } .ok em { color: var(--run); font-style: normal; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .empty { text-align: center; padding: 30px 10px; color: var(--mute); font-size: 12.5px; display: grid; gap: 6px; justify-items: center; }
-.empty .hint { font-size: 12px; }
 .link { border: 0; background: none; padding: 0; color: var(--ink); text-decoration: underline; cursor: pointer; }
 .frozen { opacity: .45; }
 .frozen .tip { animation: none; }
@@ -159,6 +184,10 @@ button.back { width: 26px; height: 26px; border-radius: 6px; border: 1px solid v
 .st-needs_you { box-shadow: inset 0 0 0 1.5px var(--question); } .st-working { background: #e0894a; }
 .st-planned { border: 1.4px solid var(--dim); } .st-done { background: var(--reply); } .st-canceled { background: var(--dim); }
 
-@media (prefers-reduced-motion: reduce) { .tip, .pulse, .st.beat i { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .tip, .pulse, .st.beat i { animation: none; }
+  .pbar .ps::after { animation: none; left: 0; width: 100%; opacity: .35; } /* the step without the sliding stripe */
+  .card { transition: none; }
+}
 .past .tip { display: none; }
 :root.paused * { animation-play-state: paused !important; }

@@ -17,7 +17,7 @@
 import type { Lanes, Request, Team, TeamState, TeamWindow } from './protocol'
 import { countsOf, summary } from './text'
 import { axisKeep, barLayout, chainPaths, circled, cleanTitle, clearLabels, fitText, foldX, homeOf, keepFocus, laneRows, laneTaken, textW, waitLayout } from './lane-layout.js'
-import { ago, BAR, BCW, busyOf, cardOf, focusAfter, hm, ITEM_STATUS, LANE_GAP, laneArgs, laneTop, lastHourOf, listAfter, liveWindow, nameColW, nameIn, nameRows, OPEN_SHOWN, openGroups, openRequests, openTail, pageTo, problemOf, retryShown, ROW, SPAN, STATE_WORDS, storyOf, waitAt, windowLabel } from './view'
+import { ago, BAR, CONNECTED_MS, installCard, type Card, BCW, busyOf, cardOf, focusAfter, hm, ITEM_STATUS, LANE_GAP, laneArgs, laneTop, lastHourOf, listAfter, liveWindow, nameColW, nameIn, nameRows, OPEN_SHOWN, openGroups, openRequests, openTail, pageTo, problemOf, retryShown, ROW, SPAN, STATE_WORDS, storyOf, waitAt, windowLabel } from './view'
 
 const SVG = 'http://www.w3.org/2000/svg'
 const HEAD = 18; const DIVIDER = 14 // px (the Designer's rules; a row, its bars and lanes: view.ts ROW, BAR, LANE_GAP)
@@ -25,7 +25,6 @@ const CW = 6.2 // px a character of the axis and "waiting on …" (textW; a bar'
 const RESIZE_MS = 120 // a panel being resized is drawn again once it rests
 const PAINT_MS = 5_000
 const WHEEL = 120 // sideways scroll that turns a page
-const INSTALL = 'https://github.com/th-yong/agent-run-inspector#readme'
 const MARK: Record<string, string> = { handoff: '▸', question: '?', status: '·', reply: '↩' }
 const KIND: Record<string, string> = { handoff: 'Handoff', question: 'Question' }
 
@@ -68,6 +67,81 @@ const openButton = (s?: string) => {
 // ---- main screen: problem box, summary, pager, lanes, sheet, open list ----
 const box = el('div', 'box'); const boxTitle = el('b'); const boxBody = el('span'); box.append(boxTitle, boxBody)
 const empty = el('div', 'empty')
+
+// ---- the "Install ARI" card (view.ts installCard): one card, its parts kept so focus stays on them ----
+const card = el('div', 'box card'); card.hidden = true
+const cardHead = el('b'); const cardTitle = el('span'); const cardStep = el('i'); cardHead.append(cardTitle, cardStep)
+const cardOk = el('div', 'ok'); const okMark = el('em', '', '✓'); const okText = el('span'); cardOk.append(okMark, okText)
+const cardBody = el('div', 's'); const cardFaint = el('span', 'f')
+const pbar = el('div', 'pbar'); const pDone = el('span', 'pd'); const pSeg = el('span', 'ps'); pbar.append(pDone, pSeg)
+const cardLabel = el('div', 'lbl')
+const tail = el('div', 'cmd out')
+const cardBtn = el('button', 'btn'); cardBtn.type = 'button'
+const cmds = el('div', 'cmd'); const copy = el('button', 'cp', 'Copy'); copy.type = 'button'; const cmdLines = el('div')
+cmds.append(copy, cmdLines)
+const check = el('button', 'link lk', 'Check again'); check.type = 'button'
+const say = el('div', 'sr'); say.setAttribute('role', 'status'); say.setAttribute('aria-live', 'polite') // the step and the result only
+let shown: Card | null = null
+let fading: ReturnType<typeof setTimeout> | undefined
+let doneTimer: ReturnType<typeof setTimeout> | undefined
+let copied: ReturnType<typeof setTimeout> | undefined
+cardBtn.addEventListener('click', () => {
+  if (cardBtn.getAttribute('aria-disabled') === 'true' || shown?.button?.act !== 'start') return
+  cardBtn.setAttribute('aria-disabled', 'true') // the worker runs it once anyway
+  void orca.plugin.request('install.start').catch(() => {})
+})
+copy.addEventListener('click', async () => {
+  let ok = false
+  try { ok = (await orca.plugin.request('install.copy', { ari: Boolean(state.install?.ari) })).ok } catch { /* below */ }
+  if (!ok) { getSelection()?.selectAllChildren(cmdLines); return } // ponytail: no clipboard: the lines selected, for ⌘C
+  copy.textContent = 'Copied'; clearTimeout(copied)
+  copied = setTimeout(() => { copy.textContent = 'Copy' }, 1_500)
+})
+check.addEventListener('click', () => void orca.plugin.request('install.check').catch(() => {}))
+
+function paintCard(s: TeamState): void {
+  const c = installCard(s)
+  const was = shown; shown = c
+  clearTimeout(doneTimer)
+  if (c?.kind === 'done') doneTimer = setTimeout(() => paint(), Math.max(0, (s.install?.at ?? 0) + CONNECTED_MS - Date.now()))
+  if (!c) {
+    if (was?.kind === 'done' && !card.hidden && !reduced()) { card.classList.add('fade'); fading = setTimeout(() => { card.hidden = true; card.classList.remove('fade') }, 150) }
+    else if (!fading) card.hidden = true
+    if (was && was.kind !== 'done') say.textContent = ''
+    return
+  }
+  clearTimeout(fading); fading = undefined; card.classList.remove('fade')
+  card.hidden = false
+  card.className = `box card ${c.tone}`
+  cardTitle.textContent = c.title; cardStep.textContent = c.stepOf ?? ''
+  okText.textContent = c.title
+  cardBody.replaceChildren(c.body ?? '', ...(c.faint ? [' ', cardFaint] : [])); cardFaint.textContent = c.faint ? `· ${c.faint}` : ''
+  if (c.progress) {
+    pDone.style.width = `${c.progress.from}%`; pSeg.style.left = `${c.progress.from}%`; pSeg.style.width = `${c.progress.to - c.progress.from}%`
+  }
+  cardLabel.textContent = c.label ?? ''
+  tail.replaceChildren(...(c.tail ?? []).map((l) => el('div', '', l)))
+  if (c.button) {
+    cardBtn.textContent = c.button.text
+    cardBtn.classList.toggle('q', c.button.quiet)
+    if (c.button.act) cardBtn.removeAttribute('aria-disabled'); else cardBtn.setAttribute('aria-disabled', 'true')
+  }
+  if (c.commands) {
+    cmdLines.replaceChildren(...c.commands.map((l) => { const d = el('div'); d.append(el('span', 'd', '$ '), l); return d }))
+  }
+  const parts: El[] = c.kind === 'done' ? [cardOk]
+    : c.kind === 'running' ? [cardHead, pbar, cardLabel, tail, cardBtn]
+    : c.kind === 'failed' ? [cardHead, cardBody, tail, ...(c.copyFirst ? [cmds, cardBtn] : [cardBtn, cmds])]
+    : c.kind === 'nonode' ? [cardHead, cardBody, cmds, check]
+    : [cardHead, cardBody, cardBtn, cmds]
+  if (parts.length !== card.children.length - 1 || parts.some((p, i) => card.children[i] !== p)) card.replaceChildren(...parts, say)
+  // what a screen reader hears: the step and the result, never each output line
+  const words = c.kind === 'running' ? `Installing, step ${c.stepOf}` : c.kind === 'idle' ? '' : c.kind === 'failed' ? `${c.title.slice(2)}. ${c.body}` : c.title
+  if (say.textContent !== words) say.textContent = words
+  if (was?.kind !== c.kind) { // the new primary control (none while running: the button keeps focus, locked)
+    if (c.kind === 'failed') (c.copyFirst ? copy : cardBtn).focus()
+  }
+}
 const live = el('div', 'live') // what goes .45 and still when the data is old
 const sum = el('div', 'sum'); const sumText = el('b'); const sumAge = el('span'); sum.append(sumText, sumAge)
 const pager = el('div', 'pager')
@@ -94,7 +168,7 @@ sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-label', 'Request 
 const openHead = el('h4'); const openList = el('div', 'list'); const showAll = el('button', 'more'); showAll.type = 'button'
 const nothing = el('div', 'none', 'Nothing open')
 live.append(sum, pager, lanes, noneText, sheet, openHead, openList, showAll, nothing, openButton())
-main.append(box, empty, live)
+main.append(box, card, empty, live)
 
 let all = false // "Show all N" pressed
 showAll.addEventListener('click', () => { all = true; paint() })
@@ -554,6 +628,7 @@ function listRow(q: Request, from: string, to: string, now: number): HTMLButtonE
 
 function paint(): void {
   const s = state
+  paintCard(s)
   const p = problemOf(s)
   box.hidden = !p
   if (p) {
@@ -563,12 +638,8 @@ function paint(): void {
     boxBody.replaceChildren(before, ...(p.mono ? [el('code', '', p.mono), after] : []))
     boxBody.hidden = !p.body
   }
-  empty.hidden = s.status !== 'missing' && !(s.status === 'loading' && !s.team)
-  if (s.status === 'missing') {
-    const a = el('button', 'link', 'How to install ↗'); a.type = 'button'
-    a.addEventListener('click', () => void orca.shell?.openExternal(INSTALL).catch(() => {}))
-    empty.replaceChildren(el('div', '', "Agent Run Inspector isn't installed"), el('div', 'hint', 'Install it (npm i -g agent-run-inspector), then run: ari service install'), a)
-  } else if (s.status === 'loading') empty.replaceChildren(el('div', '', 'Loading the team…'))
+  empty.hidden = !(s.status === 'loading' && !s.team)
+  if (s.status === 'loading') empty.replaceChildren(el('div', '', 'Loading the team…'))
   const team = s.team
   live.hidden = !team?.lanes || s.status === 'missing' || s.status === 'update'
   if (live.hidden || !team) return

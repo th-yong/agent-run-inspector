@@ -10,22 +10,28 @@ Needs ARI 0.27.0 or later running as a service (`ari service install`, macOS).
 
 ## What it can reach
 
-Orca's approval screen lists only `storage:own` (the last team, shown while ARI is off). The plugin also runs a Node worker, and that worker does exactly two things outside Orca:
+Orca's approval screen lists only `storage:own` (the last team, shown while ARI is off). The plugin also runs a Node worker, and that worker does these things outside Orca:
 
 1. Reads `~/.config/agent-run-inspector/service.json` (`$XDG_CONFIG_HOME/agent-run-inspector/service.json` when that is set): ARI's port and token. The token stays in the worker's memory. It is never logged, stored, or sent to the panel, except in the one-time sign-in link a press on "Open" hands to your browser.
 2. Sends `GET /api/team`, `GET /api/team?from=&to=` when you page to an earlier window (and, to tell an old ARI from a wrong token, `GET /api/meta`) to that port on `127.0.0.1`, with the token as `Authorization: Bearer`.
 
-No other files, no other network.
+3. To find npm and ari: looks along its PATH (files only). When neither is there and ARI isn't running, the card's first showing in the panel asks your login shell once (`$SHELL -lc`, a fixed `command -v npm` and `command -v ari`, 5 s at most); "Check again" asks it again. That lookup only reads; npm and ari never run before a press.
+4. Only after a press on "Install ARI" or "Try again": runs `npm i -g agent-run-inspector` (skipped when `ari` is installed), then `ari service install --no-open`, each by absolute path with fixed arguments, no shell and no sudo, at most 3 min and 1 min. Their output is redacted (tokens, the sign-in link, your home folder) before the panel shows its last 4 lines.
+5. Only after a press on "Copy": runs `/usr/bin/pbcopy` with those commands.
+
+Beyond what those commands do themselves (npm reaches its registry): no other files, no other network, and no install before a press.
 
 ## States
 
 | ARI | Panel | Status bar |
 |---|---|---|
 | Running | The team, the last hour's requests | `3 working · ○2 pending` (`· Needs you` when one does) |
-| Not answering (2 s) | "Agent Run Inspector isn't running", the last team dimmed | `ARI off` |
-| No `service.json` | "Agent Run Inspector isn't installed" | `ARI not installed` |
+| Not answering (2 s) | "Agent Run Inspector isn't running" with "Install ARI" and the commands it runs, the last team dimmed | `ARI off` |
+| No `service.json` | "Agent Run Inspector isn't installed" with "Install ARI" and the commands it runs | `ARI not installed` |
 | Token refused twice | "Can't sign in to Agent Run Inspector" | `ARI sign-in` |
 | Older than 0.27.0 | "Update Agent Run Inspector to 0.27.0+" | `ARI update` |
+
+After a press the same card shows the run: the step (1/2, 2/2), a bar and the last 4 output lines; then "✓ Connected" for 1.5 s and the team, or where it failed and why, with "Try again" and Copy (on a permission error Copy comes first: run the commands in your terminal; the plugin never elevates or changes npm's prefix). When neither npm nor ari is found it says so, with the commands, Copy and "Check again".
 
 It asks every 15 s while the panel is open and every 2 min otherwise (for the status bar); while ARI does not answer, after 10 s, 30 s, then every 60 s. Pressing the status bar item shows or hides the right sidebar (Orca has no command that opens one plugin's panel).
 

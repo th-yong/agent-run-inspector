@@ -1,6 +1,12 @@
 // Words both the status bar (worker) and the panel use.
 import type { Team, TeamState } from './protocol'
 
+/** "Install ARI"'s two steps' time limits. */
+export const STEP_MS = { npm: 180_000, service: 60_000 }
+/** The commands it runs, as the card shows and Copy copies them (install.ts runs them as argument arrays). */
+export const COMMANDS = { npm: 'npm i -g agent-run-inspector', service: 'ari service install --no-open' }
+export const commandsOf = (ari: boolean) => (ari ? [COMMANDS.service] : [COMMANDS.npm, COMMANDS.service])
+
 export const MIN_ARI = '0.27.0' // the first Agent Run Inspector whose GET /api/team has the bars and each bot's run and items
 
 /** ARI's counts with `working` as the lanes show it: open handoffs to a bot whose agent runs. An ARI before 0.27.3
