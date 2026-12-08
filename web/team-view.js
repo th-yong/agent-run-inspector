@@ -1,25 +1,28 @@
-// Team view: swimlanes. One row per bot, an hour left to right (now at the right edge while live). Each request
-// (handoff, question) is a bar on the row of the bot doing it, labelled with its work's name (every bar of one work
-// reads the same; the sender is the dot at its start): open, it is filled in that bot's colour, runs to now and says
-// its age; closed, it turns grey. The asker's row says "waiting on Dev" while it waits. Every other message is a faint
-// dot. No legend: the words say it.
-// Picking a work (a click or Enter on a bar, or its chip above the lanes) numbers its bars ①②… by send time, joins
-// them with elbow lines, dims every other bar and tells its steps under the lanes. The same bar or chip again, Esc or
-// a click on empty lane space clears it; it stays while paging as long as the work is in the window. No request.
-// Earlier time: drag the lanes right, swipe or scroll sideways, or ‹ ›. Only the window landed on is fetched and
-// drawn; the one left is dropped. A past window is still: no timer, no pulse.
-// A bar's detail card: pointing at a bar (150 ms) or focusing it opens one card with the request's whole life, from
-// what the window brought (no request of its own); a click or Enter pins it and picks its work (Tab then goes into
-// the card), Esc closes both. Only one at a time.
-// Real traffic (R1–R6): a closed request is a box as wide as its words (" · 3m" when it took a minute or more), only
-// an open one runs to now; an hour's idle stretches (6 min with no message) fold to 28 px ("⋯14m"); a row's crowd past
-// two lanes and a 60 px push folds into "+N", which lists them in the card.
-// Motion: live, the time area is drawn again once a second, moving only what moved (a box by its transform); an open
-// bar's tip pulses a few times. Nothing runs on a hidden tab, under the Work view or in the past; reduced motion repaints every 5 s, still.
+// Team view: swimlanes. One row per bot, time left to right on one continuous strip, now at its right end. Each
+// request (handoff, question) is a box on the row of the bot doing it, labelled with its work's name (every box of one
+// work reads the same; the sender is the dot at its start), as wide as its words (at most 170 px) whether it is open or
+// closed: its width says nothing of how long it took. Open, it is tinted in that bot's colour with a border, a tick at
+// its right end (pulsing while that bot is at work) and its age (" · 4h", warn from an hour); closed, it is grey. The
+// asker's row says "waiting on Dev" while now is in view. Every other message is a faint dot. No legend: the words say it.
+// Picking a work (a click or Enter on a box, or its chip above the lanes) numbers its boxes ①②… by send time, joins
+// them with elbow lines, dims every other box and tells its steps under the lanes. The same box or chip again, Esc or
+// a click on empty lane space clears it. No request.
+// Earlier time: scroll sideways (wheel, trackpad, a drag, ‹ ›, ← →); End or "Back to now →" goes back. Only at the
+// right end is it live (it follows now); scrolled back, nothing moves under the pointer and no timer runs. Hours come
+// an hour at a time (team-strip.js): the one before is asked for once the scroll nears the loaded range's left end,
+// at most 3 are kept, and only boxes near the visible range are drawn.
+// A box's detail card: pointing at a box (150 ms) or focusing it opens one card with the request's whole life, from
+// what the loaded hours brought (no request of its own); a click or Enter pins it and picks its work (Tab then goes
+// into the card), Esc closes both. Only one at a time.
+// Real traffic (R1–R6): idle stretches (6 min with no message) fold to 28 px ("⋯14m"), across hours too; a row's
+// crowd past two lanes and a 60 px push folds into "+N", which lists them in the card.
+// Motion: live, the strip is laid out again once a second, moving only what moved (a box by its transform). Nothing
+// runs on a hidden tab, under the Work view or scrolled back; reduced motion repaints every 5 s and the ticks stay still.
 import { S } from './strings.js';
 import { cardOf, laneModel } from './team-model.js';
 import { ago, botDot, botColor, W_MS } from './bot-calls.js';
-import { axisKeep, barLayout, chainPaths, circled, cleanTitle, clearLabels, fitText, foldX, homeOf, keepFocus, laneRows as rowsOf, laneTaken, nameBeside, textW, waitLayout } from './lane-layout.js';
+import { axisKeep, barLayout, chainPaths, circled, cleanTitle, clearLabels, fitText, homeOf, keepFocus, laneRows as rowsOf, laneTaken, nameBeside, textW, waitLayout } from './lane-layout.js';
+import { addLive, addSlot, atStart, trim, clock, day, liveFrom, liveOnly, mergeParts, openNow, range, rangeText, roundTimes, stripAxis, tickStep, timeAt, trimLive, wantEarlier, wantLater } from './team-strip.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const el = (tag, cls, text) => { const n = document.createElement(tag); n.className = cls; if (text !== undefined) n.textContent = text; return n; };
@@ -27,23 +30,17 @@ const svgEl = (tag, attrs = {}, parent) => { const n = document.createElementNS(
 const reduced = () => Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 const ROW = 60; const HEAD = 26; const DIVIDER = 22; // px: a bot's row, the axis labels, a gap above another team
 const BAR = 15; const LANE_GAP = 4; const CW = 6.4; // px: a bar's height, between its two lanes, a label character
-const BAR_MAX = 170; const DRIFT = 60; const CHIP_MAX = 230; // px: a closed box at most, how far a box is pushed before "+N", a chip at most
+const BAR_MAX = 170; const DRIFT = 60; const CHIP_MAX = 230; // px: a box at most, how far a box is pushed before "+N", a chip at most
 const MIN_W = Math.ceil(18 + 4 * CW); // px: a box shrunk near now keeps 3 characters and "…" (fitText's least)
 const NARROW = 560; // px: a Team panel narrower takes the plugin's measures (a 96 px name column, boxes 96 px, 30 px drift)
-const WHEEL = 120; // sideways scroll that turns a page
+const WAIT_W = 150; // px: "waiting on …" at most, then cut with …
 const CARD_W = 320; const CARD_GAP = 8; const OPEN_MS = 150; const CLOSE_MS = 120; // the detail card
-const two = (n) => String(n).padStart(2, '0');
-const clock = (t) => { const d = new Date(t); return `${two(d.getHours())}:${two(d.getMinutes())}`; };
 
 /** Row centres: the axis first, then the rows, a gap above another team's first row. */
 export const laneRows = (rows) => rowsOf(rows, { row: ROW, head: HEAD, divider: DIVIDER });
 
-/** The window a page turn lands on: `d` hours earlier (1), later (-1) or now (0) from the one ending at `base`.
- *  Infinity is live: now, and any window that would still overlap the last hour (a past page left open a while). */
-export function pageTo(base, d, now) {
-  const to = base - d * W_MS;
-  return d === 0 || to > now - W_MS ? Infinity : to;
-}
+/** An open box's tail: its age, " · 4h"; `warn` from an hour (an ask that has waited long). */
+export const openAge = (q, now) => ({ tail: ` · ${ago(Math.max(0, now - q.at))}`, warn: now - q.at >= W_MS });
 
 /**
  * Where the detail card goes, relative to the view (`root`): as wide as CARD_W or the view less 8 px a side, at its
@@ -61,7 +58,7 @@ export function placeCard({ bar, root, lanes, h, vh, vw = Infinity }) {
 
 /**
  * An open bar while live: "working 14m" with its tip pulsing when the bot it went to is at work (its row's line 2
- * says running), else "to answer · 14m" and a still tip. A past hour: "open at 15:20", no tip (`rm` aside).
+ * says running), else "to answer · 14m" and a still tip. Scrolled back (not live): its age only, no pulse.
  */
 // A bar whose label didn't fit (or lost to another) still says it: its <title> is the label, so hover shows it
 export const droppedTitle = (b, q, drop) => (!b.text || drop.has(`${b.id}:text`) ? q.label : null);
@@ -116,23 +113,23 @@ export function cardTab({ at, shift, pinned, hasButton, hasNext }) {
   if (at === 'bar') return !shift && hasButton ? 'button' : null;
   return shift ? 'bar' : hasNext ? 'next' : null;
 }
-
 /**
- * @param {{ onWork, onOpen, canOpenWork?, fetchWindow? }} o fetchWindow({ from, to }): a past window's
+ * @param {{ onWork, onOpen, canOpenWork?, fetchWindow? }} o fetchWindow({ from, to }): an earlier hour's
  *   { lanes: laneModel's shape (rows with `sid`), first } from GET /api/team?from=&to=
  */
 export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetchWindow = null }) {
   const root = el('div', 'team-view');
   const names = el('div', 'tl-names');
-  const time = el('div', 'tl-time');
-  const stage = el('div', 'tl-stage'); // what a drag moves
+  const time = el('div', 'tl-time'); time.tabIndex = 0; time.setAttribute('aria-label', S.team.lanes); // ← → and End scroll it
+  const stage = el('div', 'tl-stage'); // as wide as the loaded hours: what scrolls
   const svg = svgEl('svg', { class: 'tl-svg' });
   const hide = { 'aria-hidden': 'true' }; // only the bars are for a screen reader: buttons that open their card
-  const gFold = svgEl('g', hide, svg); const gAxis = svgEl('g', hide, svg); const gDots = svgEl('g', hide, svg); const gWait = svgEl('g', hide, svg);
+  const gFold = svgEl('g', hide, svg); const gAxis = svgEl('g', hide, svg); const gDots = svgEl('g', hide, svg);
   const gChain = svgEl('g', hide, svg); const gBars = svgEl('g', {}, svg); // the picked work's connectors, under its bars
-  const gLeft = svgEl('g', hide, svg); // an open bar's words left of it: over any box they cross (the bar's own label says them)
-  const gWaitText = svgEl('g', hide, svg); // "waiting on …" over any bar it crosses
-  const glow = el('div', 'tl-glow'); // the pulsing tips: HTML boxes (an animated SVG element repaints its whole SVG)
+  const gLeft = svgEl('g', hide, svg); // a picked step's number left of its box when its words didn't fit
+  const gWaitText = svgEl('g', {}, svg); // "waiting on …": a button over any bar it crosses
+  const gEdge = svgEl('g', {}, svg); // the loaded range's left end: loading, Retry, start of history
+  const glow = el('div', 'tl-glow'); // the open boxes' ticks: HTML boxes (an animated SVG element repaints its whole SVG)
   stage.append(svg, glow); time.append(stage);
   const other = el('div', 'team-other');
   const empty = el('div', 'team-empty', S.team.empty);
@@ -144,27 +141,29 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
   const sMain = el('div', 'tl-s-main'); sMain.setAttribute('aria-live', 'polite');
   const sWrap = el('div', 'tl-s-wrap'); sWrap.append(sMain); story.append(sWrap);
   root.append(chips, names, time, story, other, empty, card);
-  // the pager sits in the flow's head, where a legend would be
+  // the pager sits in the flow's head, where a legend would be: ‹ range [Back to now →] ›
   const pager = el('div', 'team-pager');
   const earlier = el('button', 'tl-page', '‹'); earlier.type = 'button'; earlier.setAttribute('aria-label', S.team.earlier);
   const label = el('span', 'tl-window num');
   const toNow = el('button', 'tl-now', S.team.toNow); toNow.type = 'button';
   const later = el('button', 'tl-page', '›'); later.type = 'button'; later.setAttribute('aria-label', S.team.later);
-  const retry = el('button', 'tl-now tl-retry', S.team.retry); retry.type = 'button'; retry.hidden = true;
-  label.tabIndex = -1; // where focus goes when Retry, having worked, hides
-  pager.append(earlier, label, retry, toNow, later);
+  label.tabIndex = -1;
+  pager.append(earlier, label, toNow, later);
 
-  let live = null; let model = null; // live: the newest poll's model; model: the one drawn (live, or a past window's)
+  let sessions = null; let liveM = null; // the newest poll's sessions, and the live part's model from them
+  let strip = liveOnly(); // the loaded hours (team-strip.js)
+  let model = null; // the loaded hours merged: what is drawn
+  let lay = null; // the strip laid out: axis, boxes, "+N" (paintTime); drawn near the visible range only
+  let follow = true; // at the right end while live: follows now
   let ys = []; let height = 0; let shown = false;
-  let past = null; // { from, to } while a past window is shown
-  let first = null; // the oldest time ARI has a record for (a past window's answer says)
-  let busy = false; // a window is being fetched: one at a time, then the last one landed on if it moved meanwhile
+  let busy = false; let loading = null; let failed = null; // an hour being fetched (one at a time); the one that failed
   let timer = null; let ticks = 0;
   const nameRows = new Map(); const dividers = new Map();
-  const pulses = new Map(); // request id -> its tip box
+  const pulses = new Map(); // request id -> its tick box
   let picked = null; // the picked work's id
   let folded = new Map(); const mores = new Map(); // request id -> its "+N" box's key; that key -> the request ids in it
   let listing = null; // the "+N" box whose list the card shows
+  let visIds = new Set(); // the requests drawn in the visible range: their works are the chips
 
   function nameRow(r) {
     let n = nameRows.get(r.name);
@@ -205,8 +204,8 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
   }
 
   // The time area keeps its elements by key and only moves what moved (a bar's end, its age): rebuilding the whole
-  // SVG each second cost layout and style for every element. Layers keep dots under waits under bars, waiting text on top.
-  const kept = new Map(); let used = new Set(); let axisKey = '';
+  // SVG each second cost layout and style for every element. Layers keep dots under bars, waiting text on top.
+  const kept = new Map(); let used = new Set();
   function at(layer, key, tag, attrs, text) {
     let n = kept.get(key);
     if (!n) { n = svgEl(tag, {}, layer); kept.set(key, n); }
@@ -215,144 +214,178 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     if (text !== undefined && n.textContent !== text) n.textContent = text;
     return n;
   }
-  function dropTime() { // a window left: nothing of it stays
+  function dropTime() { // the hours left: nothing of them stays
     closeCard();
     for (const n of kept.values()) n.remove();
-    kept.clear(); axisKey = '';
+    kept.clear(); lay = null;
     for (const b of pulses.values()) b.remove();
     pulses.clear();
   }
 
-  function paintTime() {
+  /** The strip laid out (`lay`): its axis at a fixed px a ms (the view's width an hour of activity), every box and
+   *  "+N". The scroll keeps its place by a time: what was in the middle stays there (or the right end, following). */
+  function layout() {
     const narrow = root.clientWidth > 0 && root.clientWidth < NARROW;
     if (root.classList.contains('narrow') !== narrow) root.classList.toggle('narrow', narrow); // before measuring: it narrows the names
-    const w = time.clientWidth;
-    if (!w) return;
-    const { from, to, live } = model.window;
-    const L = 4; const R = w - 10;
-    // time to x, idle stretches folded: every x below (boxes, dots, waits, connectors, the axis) comes from this one
-    const fx = foldX([...model.requests.flatMap((q) => [q.at, q.end ?? q.at]), ...model.dots.map((d) => d.at)], { from, to, left: L, right: R });
-    const X = fx.x;
+    const vw = time.clientWidth;
+    if (!vw) return;
+    const anchor = lay && !follow ? timeAt(lay.X, lay.from, lay.to, time.scrollLeft + vw / 2) : null;
+    const { from, to } = model.window; const now = Date.now();
+    const k = (vw - 14) / W_MS;
+    const times = [...model.requests.flatMap((q) => [q.at, q.end ?? q.at]), ...model.dots.map((d) => d.at)];
+    const w0 = stripAxis(times, { from, to, k }).width;
+    const L = Math.max(4, vw - 10 - w0); // fewer than a view's worth: kept at the right, now at its edge
+    const fx = stripAxis(times, { from, to, k, left: L });
+    const X = fx.x; const R = L + fx.width; const W = R + 10;
     const y = new Map(model.rows.map((r, i) => [r.name, ys[i]]));
-    const none = Boolean(model.failed) || (!model.requests.length && !model.dots.length);
-    const key = `${w} ${height} ${ys.join()} ${none} ${model.failed} ${live}`;
-    if (key !== axisKey) { // the hairlines change with the size and the rows
-      axisKey = key;
-      svg.setAttribute('width', w); svg.setAttribute('height', height); svg.setAttribute('viewBox', `0 0 ${w} ${height}`);
-      gAxis.replaceChildren();
-      for (const c of ys) svgEl('line', { x1: L, x2: R, y1: c + ROW / 2, y2: c + ROW / 2, class: 'tl-hair' }, gAxis);
-      if (none) svgEl('text', { x: (L + R) / 2, y: (HEAD + height) / 2, class: 'tl-none', 'text-anchor': 'middle' }, gAxis).textContent = model.failed ? S.team.pastFailed : live ? S.team.empty : S.team.emptyPast;
-    }
-    used = new Set();
-    // the axis: a band with "⋯14m" for each fold, a line and the time at each active stretch's start, now at the end
-    const last = fx.folds.at(-1)?.b === to ? fx.folds.at(-1) : null; // idle up to the end: its "⋯14m" goes left of the band, clear of now
-    fx.folds.forEach((f, i) => {
-      at(gFold, `f:${i}`, 'rect', { x: f.x0 + 2, y: HEAD - 6, width: Math.max(0, f.x1 - f.x0 - 4), height: height - HEAD + 6, rx: 3, class: 'tl-fold' });
-    });
-    // the texts over the axis: "now" always, a time 40 px after the last one, a fold's "⋯14m" only where nothing else is
-    const endT = live ? S.team.now : clock(to); const ticks = [{ kind: 'end', x0: R - textW(endT, CW), x1: R, key: 'end', x: R, end: true, text: endT }];
-    fx.starts.forEach((st, i) => {
-      if (st.x > L + 1) at(gFold, `g:${i}`, 'line', { x1: st.x, x2: st.x, y1: HEAD - 6, y2: height, class: 'tl-grid' });
-      const x = Math.max(L, st.x); const text = clock(st.t); const tw = textW(text, CW);
-      ticks.push({ kind: 'time', x0: x, x1: x + tw, key: `s:${i}`, x, text });
-    });
-    fx.folds.forEach((f, i) => {
-      const text = S.team.idle(Math.round(f.idle / 60e3)); const tw = textW(text, CW);
-      const x = f === last ? f.x0 - 2 : (f.x0 + f.x1) / 2; // idle up to the end: its "⋯14m" goes left of the band
-      ticks.push({ kind: 'fold', x0: f === last ? x - tw : x - tw / 2, x1: f === last ? x : x + tw / 2, key: `f:${i}:t`, x, end: f === last, text, fold: true });
-    });
-    axisKeep(ticks).forEach((k, i) => {
-      const t = ticks[i]; if (!k) return;
-      at(gFold, t.key, 'text', { x: t.x, y: HEAD - 10, class: `tl-tick${t.fold ? ' tl-fold-t' : ''}`, 'text-anchor': t.end ? 'end' : t.fold ? 'middle' : 'start' }, t.text);
-    });
-    const rm = reduced() || !live;
-    for (const d of model.dots) {
-      if (!y.has(d.from) || d.at < from) continue;
-      const dot = at(gDots, `d:${d.id}`, 'circle', { cx: X(d.at), cy: y.get(d.from) + ROW / 2 - 5, r: 1.6, class: 'tl-dot' });
-      at(dot, `d:${d.id}:t`, 'title', {}, d.title);
-    }
     const byId = new Map(model.requests.map((q) => [q.id, q]));
-    // an open bar says its age while live; a past hour is frozen, so it says it was still open at the hour's end
-    const openTail = (q) => (live ? ago(Math.max(0, to - q.at)) : S.team.openAt(clock(to)));
     const inWork = (q) => picked != null && q.work === picked;
-    const shownReqs = model.requests.filter((q) => (q.end == null || q.end >= from) && y.has(q.to) && y.has(q.from)).map((q) => {
+    const open = new Map(); // id -> its age's tail, while open now
+    // a request sent before the loaded range has no box yet (it comes with its hour); its work's chip and "waiting on" still say it
+    const shownReqs = model.requests.filter((q) => q.at >= from && y.has(q.to) && y.has(q.from)).map((q) => {
       const label = inWork(q) ? `${circled(q.step)} ${q.label}` : q.label;
-      return { ...q, label: q.end == null ? `${label} · ${openTail(q)}` : label, tail: q.end != null && q.end - q.at >= 60e3 ? ` · ${dur(q.end - q.at)}` : '',
-        ...(inWork(q) ? { mark: circled(q.step) } : {}) }; // in a "+N", its box makes room for the step's number
+      const mark = inWork(q) ? { mark: circled(q.step) } : {}; // in a "+N", its box makes room for the step's number
+      if (!openNow(q, now)) return { ...q, label, tail: q.end - q.at >= 60e3 ? ` · ${dur(q.end - q.at)}` : '', ...mark };
+      const age = openAge(q, now); open.set(q.id, age);
+      return { ...q, label, end: q.at, tail: age.tail, ...mark }; // as wide as its words, like a closed box: the age goes first when cut
     });
     const laid = barLayout(shownReqs, { x: X, left: L, right: R, cw: CW, maxW: narrow ? 96 : BAR_MAX, drift: narrow ? 30 : DRIFT, minW: MIN_W, keep: true });
     const bars = laid.bars.map((b) => (b.text || !inWork(byId.get(b.id)) ? b : { ...b, text: circled(byId.get(b.id).step), place: 'left' })); // a picked step keeps its number
-    folded = new Map(laid.more.flatMap((m) => m.ids.map((id) => [id, `m:${m.row}:${m.ids[0]}`])));
-    // Every label's box first: open work and "waiting on …" always win; a closed bar's text that would cross one (or
-    // sit within a few px of another closed label) is not drawn, its card still says it. Widths are estimated.
-    const boxes = []; const box = (x0, x1, y0, y1, win, what) => boxes.push({ x0, x1, y0, y1, win, what });
-    // a bar on a row's lower lane under "waiting on …" (an open one ends at now, where it sits): the text goes under its line instead
+    const topOf = (row, lane) => y.get(row) - BAR - LANE_GAP / 2 + lane * (BAR + LANE_GAP);
+    // "waiting on …" at the asker's row's right end (now), text only; a bar on the lower lane under it: it goes under the line
     const waits = [];
-    for (const wt of waitLayout(model.requests, { x: X, left: L })) {
-      if (!y.has(wt.row)) continue;
+    for (const wt of waitLayout(model.requests.filter((q) => openNow(q, now)), { x: X, left: L })) {
+      if (!y.has(wt.row) || !strip.live) continue;
       const yw = y.get(wt.row) + ROW / 2 - 9;
-      const text = fitText(S.team.waitingOn(wt.names.map((n) => nameBeside(model.rows, wt.row, n)).join(', ')), Math.min(R - L - 4, Math.max(R - Math.min(...wt.lines.map((l) => l.x0)) - 6, 150)), CW);
+      const text = fitText(S.team.waitingOn(wt.names.map((n) => nameBeside(model.rows, wt.row, n)).join(', ')), Math.min(R - L - 4, WAIT_W), CW);
       const tw = textW(text, CW);
       const yt = text && laneTaken([...bars, ...laid.more], wt.row, 1, R - 4 - tw, R - 4) ? yw + 11 : yw - 4;
-      if (text) box(R - 4 - tw, R - 4, yt - 9, yt + 3, true);
-      waits.push({ wt, yw, yt, text, tw });
+      if (text) waits.push({ row: wt.row, id: wt.lines.at(-1).id, yt, text, tw });
     }
-    const topOf = (row, lane) => y.get(row) - BAR - LANE_GAP / 2 + lane * (BAR + LANE_GAP);
+    // every label's box: "waiting on …" and the picked work's always win; a closed box's text that would cross one (or
+    // sit within a few px of another label) is not drawn, its card still says it. Widths are estimated.
+    const boxes = []; const box = (x0, x1, y0, y1, win, what) => boxes.push({ x0, x1, y0, y1, win, what });
+    for (const w of waits) box(R - 4 - w.tw, R - 4, w.yt - 9, w.yt + 3, true);
     const geo = bars.map((b) => {
-      const q = byId.get(b.id);
-      const top = topOf(q.to, b.lane);
-      if (b.open) box(b.x0, b.x1, top, top + BAR, true); // open work wins over closed labels near it
+      const q = byId.get(b.id); const top = topOf(q.to, b.lane);
       const w = textW(b.text + b.tail, CW);
-      if (b.text) box(b.place === 'left' ? b.x0 - 5 - w : b.x0 + 14, b.place === 'left' ? b.x0 - 5 : b.x0 + 14 + w, top, top + BAR, b.open || inWork(q), { b, k: 'text' });
+      if (b.text) box(b.place === 'left' ? b.x0 - 5 - w : b.x0 + 14, b.place === 'left' ? b.x0 - 5 : b.x0 + 14 + w, top, top + BAR, open.has(b.id) || inWork(q), { b, k: 'text' });
       return top;
     });
     const drop = new Set();
-    clearLabels(boxes).forEach((k, i) => { if (!k && boxes[i].what) drop.add(`${boxes[i].what.b.id}:${boxes[i].what.k}`); });
-    for (const { wt, yw, yt, text, tw } of waits) {
-      for (const l of wt.lines) at(gWait, `w:${l.id}`, 'line', { x1: l.x0, x2: R, y1: yw, y2: yw, class: 'tl-wait', 'data-l': l.id });
-      if (text) { // an opaque box behind the words: a connector passes behind them
-        at(gWaitText, `wb:${wt.row}`, 'rect', { x: R - 6 - tw, y: yt - 10, width: tw + 4, height: 13, class: 'tl-wt-back' });
-        at(gWaitText, `wt:${wt.row}`, 'text', { x: R - 4, y: yt, class: 'tl-wt', 'text-anchor': 'end' }, text);
+    clearLabels(boxes).forEach((kp, i) => { if (!kp && boxes[i].what) drop.add(`${boxes[i].what.b.id}:${boxes[i].what.k}`); });
+    folded = new Map(laid.more.flatMap((m) => m.ids.map((id) => [id, `m:${m.row}:${m.ids[0]}`])));
+    lay = { from, to, k, L, R, W, X, fx, y, byId, bars, more: laid.more, geo, drop, open, waits, topOf, none: Boolean(!model.requests.length && !model.dots.length) };
+    svg.setAttribute('width', W); svg.setAttribute('height', height); svg.setAttribute('viewBox', `0 0 ${W} ${height}`);
+    stage.style.width = `${W}px`; stage.style.height = `${height}px`;
+    time.scrollLeft = follow ? W - vw : anchor != null ? X(anchor) - vw / 2 : time.scrollLeft;
+  }
+
+  // Draw what is near the visible range (half a view each side) from `lay`: a scroll moves no box, it only adds the
+  // ones coming into view and drops the ones gone far out of it.
+  function draw() {
+    if (!lay) return;
+    const { L, R, X, fx, y, byId, bars, geo, drop, open, from, to } = lay;
+    const sl = time.scrollLeft; const vw = time.clientWidth;
+    const near = (x0, x1) => x1 >= sl - vw / 2 && x0 <= sl + 1.5 * vw;
+    const seen = (x0, x1) => x1 >= sl && x0 <= sl + vw;
+    const live = strip.live; const now = Date.now();
+    const inWork = (q) => picked != null && q.work === picked;
+    used = new Set();
+    for (const [i, c] of ys.entries()) at(gAxis, `h:${i}`, 'line', { x1: L, x2: R, y1: c + ROW / 2, y2: c + ROW / 2, class: 'tl-hair' });
+    if (lay.none) at(gAxis, 'none', 'text', { x: sl + vw / 2, y: (HEAD + height) / 2, class: 'tl-none', 'text-anchor': 'middle' }, live ? S.team.empty : S.team.emptyPast);
+    // the axis: a band with "⋯14m" for each fold, a line and the time at each round time, now (or the end) at the end
+    fx.folds.forEach((f, i) => { if (near(f.x0, f.x1)) at(gFold, `f:${i}:${f.a}`, 'rect', { x: f.x0 + 2, y: HEAD - 6, width: Math.max(0, f.x1 - f.x0 - 4), height: height - HEAD + 6, rx: 3, class: 'tl-fold' }); });
+    const endT = live ? S.team.now : clock(to);
+    const tk = [{ kind: 'end', x0: R - textW(endT, CW), x1: R, key: 'end', x: R, anchor: 'end', text: endT }];
+    // the loaded range's left end: loading the hour before, it failed (Retry), or the start of ARI's records
+    const edge = loading && loading.to <= from ? S.team.loading(clock(loading.from), clock(loading.to))
+      : failed && failed.to <= from ? S.team.loadFailed(clock(failed.from), clock(failed.to)) : atStart(strip, now) ? S.team.start : null;
+    if (edge) {
+      const cls = loading ? 'tl-edge load' : failed ? 'tl-edge fail' : 'tl-edge start';
+      at(gEdge, 'e:l', 'line', { x1: L, x2: L, y1: HEAD - 16, y2: height, class: cls });
+      const tw = textW(edge, CW * 0.9); tk.push({ kind: 'end', x0: L, x1: L + 6 + tw + (failed && !loading ? textW(S.team.retry, CW) + 6 : 0), key: 'e:t', skip: true });
+      at(gEdge, 'e:t', 'text', { x: L + 5, y: HEAD - 10, class: `${cls} tl-edge-t` }, edge);
+      if (failed && !loading) {
+        at(gEdge, 'e:r', 'text', { x: L + 5 + tw + 6, y: HEAD - 10, class: 'tl-edge-retry', role: 'button', tabindex: 0 }, S.team.retry);
       }
     }
-    const tips = new Set();
+    const step = tickStep(lay.k);
+    for (const r of roundTimes(from, to, step)) {
+      const f = fx.folds.find((g) => g.a < r.t && r.t < g.b);
+      if (f && !r.midnight) continue; // inside a fold: its band, no time
+      const x = f ? f.x1 : X(r.t);
+      if (!near(x - 60, x + 60)) continue;
+      if (r.midnight) { // a full-height line and the date, the only bold label
+        at(gFold, `m:${r.t}`, 'line', { x1: x, x2: x, y1: HEAD - 16, y2: height, class: 'tl-midnight' });
+        const text = day(r.t); tk.push({ kind: 'end', x0: x + 3, x1: x + 3 + textW(text, CW), key: `t:${r.t}`, x: x + 3, anchor: 'start', text, date: true });
+      } else {
+        if (x > L + 1) at(gFold, `g:${r.t}`, 'line', { x1: x, x2: x, y1: HEAD - 6, y2: height, class: 'tl-grid' });
+        const text = clock(r.t); tk.push({ kind: 'time', x0: x + 3, x1: x + 3 + textW(text, CW), key: `t:${r.t}`, x: x + 3, anchor: 'start', text });
+      }
+    }
+    fx.folds.forEach((f, i) => {
+      if (!near(f.x0, f.x1)) return;
+      const text = S.team.idle(Math.round(f.idle / 60e3)); const tw = textW(text, CW);
+      const last = f.b === to; const x = last ? f.x0 - 2 : (f.x0 + f.x1) / 2; // idle up to the end: its "⋯14m" goes left of the band
+      tk.push({ kind: 'fold', x0: last ? x - tw : x - tw / 2, x1: last ? x : x + tw / 2, key: `f:${i}:${f.a}:t`, x, anchor: last ? 'end' : 'middle', text, fold: true });
+    });
+    tk.sort((a, b) => a.x0 - b.x0);
+    axisKeep(tk).forEach((kp, i) => {
+      const t = tk[i]; if (!kp || t.skip) return;
+      at(gFold, t.key, 'text', { x: t.x, y: HEAD - 10, class: `tl-tick${t.fold ? ' tl-fold-t' : ''}${t.date ? ' tl-date' : ''}`, 'text-anchor': t.anchor }, t.text);
+    });
+    for (const d of model.dots) {
+      if (!y.has(d.from) || d.at < from) continue;
+      const cx = X(d.at); if (!near(cx, cx)) continue;
+      const dot = at(gDots, `d:${d.id}`, 'circle', { cx, cy: y.get(d.from) + ROW / 2 - 5, r: 1.6, class: 'tl-dot' });
+      at(dot, `d:${d.id}:t`, 'title', {}, d.title);
+    }
+    const ids = new Set(); // drawn in the visible range: the chips
+    const tips = new Set(); const rm = reduced();
     bars.forEach((b, i) => {
-      const q = byId.get(b.id);
+      if (!near(b.x0, b.x1)) return;
+      const q = byId.get(b.id); const o = open.get(b.id);
+      if (seen(b.x0, b.x1)) ids.add(q.id);
       const top = geo[i]; const mid = BAR / 2; const k = `b:${q.id}`;
       // a <title> only when the label was dropped (the card is the tooltip otherwise); a screen reader always gets the label first
-      const ob = b.open ? openBar(q, model.rows, !!live, openTail(q)) : null;
+      const ob = o ? openBar(q, model.rows, live, o.tail.slice(3)) : null;
       // placed by its transform (the one attribute a tick changes); what is in it is drawn from its own left end
-      const g = at(gBars, k, 'g', { class: `tl-bar k-${q.kind}${b.open ? ' open' : ''}${q.id === cardId ? ' hot' : ''}${inWork(q) ? ' in' : ''}`, 'data-l': q.id, role: 'button', tabindex: 0,
+      const g = at(gBars, k, 'g', { class: `tl-bar k-${q.kind}${o ? ' open' : ''}${q.id === cardId ? ' hot' : ''}${inWork(q) ? ' in' : ''}`, 'data-l': q.id, role: 'button', tabindex: 0,
         transform: `translate(${b.x0} ${top})`,
         'aria-label': `${q.label} · ` + S.team.barTitle(q.from, q.to, S.team.card.kind[q.kind], q.subject, clock(q.at), ob?.state ?? null, q.expired),
         'aria-pressed': String(inWork(q)) });
       at(g, `${k}:u`, 'rect', { width: b.x1 - b.x0, height: BAR, rx: 4, class: 'tl-back' }); // opaque: a connector passes behind
       const rect = at(g, `${k}:r`, 'rect', { width: b.x1 - b.x0, height: BAR, rx: 4 });
       // CSSOM, not a style attribute: the app's CSP (default-src 'self') drops inline style attributes
-      const fill = b.open ? `color-mix(in srgb, ${botColor(q.to)} 30%, transparent)` : '';
-      if (rect.style.fill !== fill) { rect.style.fill = fill; rect.style.stroke = b.open ? botColor(q.to) : ''; }
+      const fill = o ? `color-mix(in srgb, ${botColor(q.to)} 18%, transparent)` : '';
+      if (rect.style.fill !== fill) { rect.style.fill = fill; rect.style.stroke = o ? botColor(q.to) : ''; }
       if (b.dot) { const dot = at(g, `${k}:d`, 'circle', { cx: 7, cy: mid, r: 3 }); if (!dot.style.fill) dot.style.fill = botColor(q.from); }
       const tip = droppedTitle(b, q, drop);
       if (tip) at(g, `${k}:t`, 'title', {}, `${tip} · ${clock(q.at)}`);
       else {
         if (b.place === 'left') { const lw = textW(b.text, CW); at(gLeft, `${k}:Lb`, 'rect', { x: b.x0 - 7 - lw, y: top, width: lw + 4, height: BAR, class: 'tl-left-back' }); } // a connector passes behind
         const t = b.place === 'left' ? at(gLeft, `${k}:L`, 'text', { x: b.x0 - 5, y: top + mid + 4, 'text-anchor': 'end', class: `tl-bt on halo${inWork(q) ? ' in' : ''}`, 'data-l': q.id })
-          : at(g, `${k}:l`, 'text', { x: 14, y: mid + 4, class: `tl-bt${b.open ? ' on' : ''}` });
-        if (t.firstChild?.nodeValue !== b.text || t.childNodes.length !== (b.tail ? 2 : 1)) { // the label, then " · 3m" faint
+          : at(g, `${k}:l`, 'text', { x: 14, y: mid + 4, class: `tl-bt${o ? ' on' : ''}` });
+        const tc = `tl-tail${o?.warn ? ' warn' : ''}`;
+        if (t.firstChild?.nodeValue !== b.text || t.childNodes.length !== (b.tail ? 2 : 1) || (b.tail && (t.lastChild.textContent !== b.tail || t.lastChild.getAttribute('class') !== tc))) { // the label, then " · 3m" faint
           t.replaceChildren(b.text);
-          if (b.tail) { const ts = svgEl('tspan', { class: 'tl-tail' }, t); ts.textContent = b.tail; }
+          if (b.tail) { const ts = svgEl('tspan', { class: tc }, t); ts.textContent = b.tail; }
         }
       }
-      if (ob?.tip && !rm) { // the tip at now: a few pulses when the request first shows, then still; none for an idle bot
+      if (o) { // the tick inside its right end: pulsing a few times while its bot is at work (live), else still
         tips.add(q.id);
         if (!pulses.has(q.id)) { const p = el('span', 'tl-cap'); p.style.background = botColor(q.to); pulses.set(q.id, p); glow.append(p); }
-        const p = pulses.get(q.id); p.style.left = `${R - 3}px`; p.style.top = `${top}px`;
+        const p = pulses.get(q.id); p.style.left = `${b.x1 - 4}px`; p.style.top = `${top + 1.5}px`;
+        p.classList.toggle('pulse', Boolean(ob?.tip) && !rm);
       }
     });
     // a row's crowd: one "+N" box, a press lists them in the card
     const crowdSteps = []; // the picked work's steps in a "+N": their connectors end at that box
-    for (const m of laid.more) {
-      const k = `m:${m.row}:${m.ids[0]}`; const top = topOf(m.row, m.lane);
+    for (const m of lay.more) {
+      if (!near(m.x0, m.x1)) continue;
+      const k = `m:${m.row}:${m.ids[0]}`; const top = lay.topOf(m.row, m.lane);
+      if (seen(m.x0, m.x1)) for (const id of m.ids) ids.add(id);
       const steps = m.ids.map((id) => byId.get(id)).filter(inWork); // the picked steps in it: full strength, "+4 ③④"
       const text = crowdText(m.ids.length, steps);
       const mw = Math.max(m.x1 - m.x0, textW(text, CW) + 12);
@@ -364,17 +397,27 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
       at(g, `${k}:t`, 'title', {}, m.ids.map((id) => { const q = byId.get(id); return `${clock(q.at)} ${q.from} → ${q.to} · ${cleanTitle(q.subject)}`; }).join('\n'));
       mores.set(k, m.ids);
     }
+    // "waiting on …" only while now is in view: a "now" fact over past time misleads (the row's line 2 still says it)
+    if (seen(R - 1, R)) {
+      for (const w of lay.waits) {
+        const t = at(gWaitText, `wt:${w.row}`, 'text', { x: R - 4, y: w.yt, class: 'tl-wt', 'text-anchor': 'end', role: 'button', tabindex: 0, 'data-w': w.id }, w.text);
+        t.setAttribute('aria-label', w.text);
+      }
+    }
     svg.classList.toggle('picking', picked != null);
     if (picked != null) { // the picked work's steps, joined in order
       const mine = bars.flatMap((b, i) => { const q = byId.get(b.id); return inWork(q) ? [{ ...b, step: q.step, from: q.from, to: q.to, y: geo[i] + BAR / 2, y0: geo[i], y1: geo[i] + BAR }] : []; });
       for (const c of chainPaths([...mine, ...crowdSteps])) at(gChain, `c:${c.id}`, 'path', { d: c.d, class: 'tl-chain' });
     }
+    for (const q of model.requests) if (openNow(q, now)) ids.add(q.id); // open work anywhere loaded: its chip leads
+    visIds = ids;
     for (const [k, n] of kept) if (!used.has(k)) { n.remove(); kept.delete(k); }
     for (const k of mores.keys()) if (!used.has(k)) mores.delete(k);
     for (const [id, p] of pulses) if (!tips.has(id)) { p.remove(); pulses.delete(id); }
     if (listing) { if (mores.has(listing)) fillList(); else closeCard(); }
-    else if (cardId) { if (bars.some((b) => b.id === cardId) || folded.has(cardId)) fillCard(); else closeCard(); }
+    else if (cardId) { if (kept.has(`b:${cardId}`) || (folded.has(cardId) && kept.has(folded.get(cardId)))) fillCard(); else closeCard(); }
   }
+  function paintTime() { layout(); draw(); }
 
   // ---- the detail card: one at a time, anchored to its bar, filled from the window's model ----
   let cardId = null; let pinned = false; let openT = 0; let closeT = 0; let cardKey = '';
@@ -551,12 +594,12 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     if (w.end != null && w.steps.some((st) => !st.expired)) kids.push(el('div', 'tl-s-end', T.back(name(w.from), clock(w.end))));
     keepFocus(sMain, () => sMain.replaceChildren(...kids)); // a step just clicked keeps focus
   }
-  // the works of the window as chips over the lanes, one per work, open ones first, then the newest, on one row: the
+  // the works of the visible range (and every open one loaded) as chips over the lanes, one per work, open ones first, then the newest, on one row: the
   // rest behind "+N". A broadcast says how many it went to ("→5"); with two projects or more each says its own, faint
   let allChips = false; let chipsKey = '';
   function paintChips() {
     const seen = new Set(); const ws = [];
-    for (const q of model.requests) if (!seen.has(q.work) && model.works?.[q.work]) { seen.add(q.work); ws.push(model.works[q.work]); }
+    for (const q of model.requests) if (visIds.has(q.id) && !seen.has(q.work) && model.works?.[q.work]) { seen.add(q.work); ws.push(model.works[q.work]); }
     ws.sort((a, b) => (a.end == null ? 0 : 1) - (b.end == null ? 0 : 1) || b.at - a.at);
     const width = root.clientWidth;
     const projects = new Set(ws.map((w) => w.project).filter(Boolean)).size > 1;
@@ -574,7 +617,11 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
       // the name is cut by CSS (max-width, ellipsis); the receiver count and project stay whole after it
       b.append(el('span', 'tl-chip-t', w.name), ...extra(w).map((x) => el('span', 'tl-chip-n', x)));
       b.title = [w.name, ...extra(w)].join(' · '); b.dataset.f = w.id; b.setAttribute('aria-pressed', String(w.id === picked));
-      b.addEventListener('click', () => { closeCard(); pick(picked === w.id ? null : w.id); });
+      b.addEventListener('click', () => { // an open work's chip scrolls to its newest open box too
+        closeCard(); const on = picked !== w.id; pick(on ? w.id : null);
+        const q = on && w.end == null ? model.requests.findLast((r) => r.work === w.id && openNow(r, Date.now())) : null;
+        if (q) scrollToReq(q.id);
+      });
       return b;
     });
     if (n < ws.length || allChips) {
@@ -586,15 +633,17 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     chips.classList.toggle('all', allChips);
     keepFocus(chips, () => chips.replaceChildren(...kids)); // Enter or Esc on a chip keeps it focused
   }
-
-  function paintPager() {
-    const isLive = !past;
-    const failed = !isLive && model?.failed && model.window.to === past.to; // a failed hour says so here, not like an empty one
-    label.textContent = isLive ? S.team.live(Math.round(W_MS / 60e3)) : (failed ? S.team.pastFailedWin : S.team.past)(clock(past.from), clock(past.to));
-    retry.hidden = !failed;
-    toNow.hidden = isLive; later.disabled = isLive;
-    earlier.disabled = !fetchWindow || (first != null && (past?.from ?? Date.now() - W_MS) <= first);
-    root.classList.toggle('past', !isLive);
+  /** The header: the visible range ("13:52–now · live", "13:52–14:52 · past"), ‹ off at the start of history, › and
+   *  "Back to now →" only scrolled back. */
+  function paintHead() {
+    const vw = time.clientWidth; const sl = time.scrollLeft;
+    if (lay && vw) {
+      const a = timeAt(lay.X, lay.from, lay.to, Math.max(lay.L, sl)); const b = timeAt(lay.X, lay.from, lay.to, Math.min(lay.R, sl + vw));
+      label.textContent = rangeText(a, b, follow, Date.now());
+    } else label.textContent = rangeText(Date.now() - W_MS, Date.now(), true, Date.now());
+    toNow.hidden = follow; later.disabled = follow;
+    earlier.disabled = !fetchWindow || (atStart(strip, Date.now()) && sl <= (lay?.L ?? 0) + 1);
+    root.classList.toggle('past', !follow);
   }
 
   function show(next) {
@@ -604,95 +653,133 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     names.hidden = time.hidden = !has; empty.hidden = has;
     other.replaceChildren(); other.hidden = !model.external.length;
     if (model.external.length) other.append(el('span', '', S.team.other), ...model.external.map((name) => el('span', 'team-external', name)));
-    if (picked != null && !model.requests.some((q) => q.work === picked)) picked = null; // the work is not in this window
-    paintPager();
+    if (picked != null && !model.requests.some((q) => q.work === picked)) picked = null; // the work is not in the loaded hours
     if (has && !document.hidden) { paintNames(); paintTime(); paintStory(); paintChips(); } else story.hidden = chips.hidden = true;
-  }
-  /** The live model at `now`: the poll's requests and dots, the window slid to now (the poll recomputes the rest). */
-  function paint(now = Date.now()) {
-    if (!shown || past || !live) return;
-    show({ ...live, window: { from: now - W_MS, to: now, live: true } });
+    paintHead();
   }
   const withSid = (m) => ({ ...m, rows: m.rows.map((r) => ({ ...r, sid: r.sid ?? r.session?.id })) });
+  /** The live part again from the newest poll: from the seam once an earlier hour is in, else the last hour. */
+  function liveModel(now) { liveM = sessions ? withSid(laneModel(sessions, now, { from: liveFrom(strip, now) })) : null; }
+  /** The loaded hours merged and drawn again (the live part slid to `now`). */
+  function paint(now = Date.now()) {
+    if (!shown || !liveM) return;
+    if (follow) strip = trimLive(strip, now);
+    if (lay && time.clientWidth) { // past 3 hours, the far ones a view or more out of view go (twice the prefetch's half view: no back and forth)
+      const sl = time.scrollLeft; const vw = time.clientWidth;
+      const a = sl - vw > lay.L ? timeAt(lay.X, lay.from, lay.to, sl - vw) : -Infinity; const b = sl + 2 * vw < lay.R ? timeAt(lay.X, lay.from, lay.to, sl + 2 * vw) : Infinity;
+      strip = trim(strip, a, b, now);
+    }
+    if (!strip.live) follow = false;
+    const { from, to } = range(strip, now);
+    const parts = [...strip.past.map((p) => p.model), ...(strip.live ? [liveM] : [])];
+    const m = mergeParts(parts, { from, to, live: strip.live }, now);
+    show({ ...m, rows: liveM.rows });
+    check();
+  }
 
-  /** Earlier (`d` 1), later (-1) or now (0): fetch that one window and draw only it. */
-  async function go(d) {
-    if (d > 0 && earlier.disabled) return;
+  // ---- the hours: the one before is fetched once the scroll nears the loaded range's left end (half a view), the
+  // one after likewise once the live part was dropped; one fetch at a time, never the same hour twice at once, and a
+  // failed hour only again by Retry ----
+  const same = (a, b) => a && b && a.from === b.from && a.to === b.to;
+  let lastLoad = { slot: null, at: 0 }; // an hour just fetched is not fetched again within 5 s (a guard against back and forth)
+  const again = (s) => same(s, failed) || (same(s, lastLoad.slot) && Date.now() - lastLoad.at < 5e3);
+  function check() {
+    if (!fetchWindow || busy || !lay || document.hidden) return;
+    const sl = time.scrollLeft; const vw = time.clientWidth; const now = Date.now();
+    if (lay.L > sl - vw / 2) { const s = wantEarlier(strip, now); if (s && !again(s)) { void load(s); return; } }
+    if (!strip.live && lay.R < sl + 1.5 * vw) {
+      const s = wantLater(strip, now);
+      if (s === 'live') { strip = addLive(strip); liveModel(now); paint(now); return; } else if (s && !again(s)) void load(s);
+    }
+  }
+  async function load(slot) {
+    busy = true; loading = slot; failed = null; lastLoad = { slot, at: Date.now() }; draw();
+    await new Promise((r) => setTimeout(r)); // a task between fetches: the page keeps answering while hours chain in
+    let got = null;
+    try { got = await fetchWindow(slot); } catch { /* the left end says it failed, with Retry */ }
+    busy = false; loading = null;
+    if (!shown) return;
+    if (!got?.lanes) { failed = slot; draw(); paintHead(); return; }
     const now = Date.now();
-    return open(pageTo(past?.to ?? now, d, now));
+    const n = addSlot({ ...strip, first: got.first ?? strip.first }, { ...slot, model: withSid(got.lanes) }, now);
+    strip = n ?? { ...strip, first: got.first ?? strip.first }; // not next to the range any more (back to now meanwhile): dropped
+    if (n) liveModel(now); // the seam may be new
+    paint(now);
   }
-  /** The window ending at `to` (now or later: live). */
-  async function open(to) {
-    dropTime();
-    if (to >= Date.now() - 1000) { past = null; paintPager(); paint(); run(); return; }
-    // ponytail: a past window is fetched again each time it is landed on; no cache, as the spec asks
-    past = { from: to - W_MS, to };
-    stop(); paintPager();
-    if (busy) return; // fast swipes: the fetch under way finishes, then only the window landed on last is asked for
-    busy = true;
-    try {
-      for (let want = past; want; want = past !== want ? past : null) {
-        let got = null;
-        try { got = await fetchWindow(want); } catch { /* drawn as a failed window below */ }
-        if (past !== want) continue; // moved on (or back to now) meanwhile
-        first = got?.first ?? first;
-        show(withSid(got?.lanes ?? { window: { ...want, live: false }, rows: model?.rows ?? [], requests: [], dots: [], external: [], failed: true }));
-      }
-    } finally { busy = false; }
+  gEdge.addEventListener('click', (e) => { if (e.target.closest?.('.tl-edge-retry')) { failed = null; check(); } });
+  gEdge.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('.tl-edge-retry')) { e.preventDefault(); failed = null; check(); } });
+
+  /** Scroll to a request's box (a chip, "waiting on …"): its middle in the middle of the view. */
+  function scrollToReq(id) {
+    const b = lay?.bars.find((x) => x.id === id) ?? lay?.more.find((m) => m.ids.includes(id));
+    if (!b) return;
+    time.scrollTo({ left: (b.x0 + b.x1) / 2 - time.clientWidth / 2, behavior: reduced() ? 'auto' : 'smooth' });
   }
-  earlier.addEventListener('click', () => void go(1));
-  later.addEventListener('click', () => void go(-1));
-  toNow.addEventListener('click', () => void go(0));
-  retry.addEventListener('click', async () => {
-    if (!past) return;
-    await open(past.to);
-    // it worked, so Retry is gone: focus would fall to the page; ‹ (or the hour's label) keeps the place
-    if (retry.hidden && document.activeElement !== retry && (document.activeElement === document.body || !document.activeElement)) (earlier.disabled ? label : earlier).focus();
+  /** "waiting on …": picks the newest open request's work and scrolls to its box. */
+  function waitPick(id) {
+    const q = model?.requests.find((r) => r.id === id); if (!q) return;
+    closeCard(); picked = null; pick(q.work); scrollToReq(id);
+  }
+  gWaitText.addEventListener('click', (e) => { const id = e.target.closest?.('[data-w]')?.dataset.w; if (id && !moved) waitPick(id); });
+  gWaitText.addEventListener('keydown', (e) => { const id = e.target.closest?.('[data-w]')?.dataset.w; if (id && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); waitPick(id); } });
+
+  function backToNow() {
+    if (strip.live) { follow = true; time.scrollTo({ left: time.scrollWidth, behavior: reduced() ? 'auto' : 'smooth' }); run(); paintHead(); return; }
+    dropTime(); strip = { ...liveOnly(), first: strip.first }; failed = null; follow = true;
+    liveModel(Date.now()); paint(); run();
+  }
+  const page = (d) => time.scrollBy({ left: d * time.clientWidth, behavior: reduced() ? 'auto' : 'smooth' });
+  earlier.addEventListener('click', () => page(-1));
+  later.addEventListener('click', () => page(1));
+  toNow.addEventListener('click', backToNow);
+  time.addEventListener('keydown', (e) => { // the lanes focused (or a box in them): ← → half a view, End back to now
+    if (e.target.closest?.('[data-w], .tl-edge-retry')) return;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); page(e.key === 'ArrowLeft' ? -0.5 : 0.5); } else if (e.key === 'End') { e.preventDefault(); backToNow(); }
   });
-  // drag the lanes right for earlier time, left for later: they follow at half speed, a sixth of the width turns the page
-  let drag = null; let moved = false; // moved: the press was a drag, so its click picks nothing
+  // a scroll: follow only at the right end while live; draw what came near, the header and chips, then maybe fetch
+  let frame = 0;
+  time.addEventListener('scroll', () => {
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      if (!lay) return;
+      const f = strip.live && time.scrollLeft >= time.scrollWidth - time.clientWidth - 2;
+      if (f !== follow) { follow = f; if (f) { run(); paint(); return; } stop(); }
+      draw(); paintHead(); paintChips(); check();
+    });
+  }, { passive: true });
+  // a mouse drags the lanes (touch and trackpads scroll them natively); a drag picks nothing
+  let drag = null; let moved = false;
   time.addEventListener('pointerdown', (e) => {
     moved = false;
-    if (e.button !== 0 || !fetchWindow) return;
+    if (e.button !== 0) return;
     if (!barAt(e.target) && !moreAt(e.target)) closeCard(); // a press beside the bars closes even a pinned card
-    drag = { x: e.clientX, dx: 0 }; // captured only once it moves: a plain click must still land on its bar
+    if (e.pointerType === 'mouse') drag = { x: e.clientX, sl: time.scrollLeft, dx: 0 }; // captured only once it moves: a plain click must still land on its bar
   });
   time.addEventListener('pointermove', (e) => {
     if (!drag) return;
     drag.dx = e.clientX - drag.x;
     if (Math.abs(drag.dx) > 3 && !time.hasPointerCapture?.(e.pointerId)) time.setPointerCapture?.(e.pointerId);
-    stage.style.transform = Math.abs(drag.dx) > 3 ? `translateX(${drag.dx * 0.5}px)` : '';
+    if (Math.abs(drag.dx) > 3) time.scrollLeft = drag.sl - drag.dx;
   });
-  const endDrag = () => {
-    if (!drag) return;
-    const { dx } = drag; drag = null; stage.style.transform = ''; moved = Math.abs(dx) > 3;
-    const turn = time.clientWidth / 6;
-    if (dx > turn) void go(1); else if (dx < -turn && past) void go(-1);
-  };
+  const endDrag = () => { if (drag) { moved = Math.abs(drag.dx) > 3; drag = null; } };
   time.addEventListener('pointerup', endDrag); time.addEventListener('pointercancel', endDrag);
-  let wheel = 0;
-  time.addEventListener('wheel', (e) => {
-    if (!fetchWindow || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
-    e.preventDefault(); wheel += e.deltaX;
-    if (wheel < -WHEEL) { wheel = 0; void go(1); } else if (wheel > WHEEL) { wheel = 0; if (past) void go(-1); }
-  }, { passive: false });
 
   function tick() { ticks += 1; if (reduced() && ticks % 5) return; paint(); }
-  function run() { if (!timer && shown && !past && !document.hidden) timer = setInterval(tick, 1000); }
+  function run() { if (!timer && shown && follow && !document.hidden) timer = setInterval(tick, 1000); }
   function stop() { clearInterval(timer); timer = null; }
   const onVisible = () => { root.classList.toggle('paused', document.hidden); if (document.hidden) stop(); else { run(); paint(); } };
   document.addEventListener('visibilitychange', onVisible);
 
-  function update(sessions, now = Date.now()) {
-    live = withSid(laneModel(sessions, now));
-    shown = true;
-    if (past) return; // a past window stays as it was fetched
-    paint(now); // a poll on a hidden tab draws nothing (show checks)
+  function update(next, now = Date.now()) {
+    sessions = next; shown = true;
+    liveModel(now);
+    paint(now); // a poll on a hidden tab draws nothing (show checks); scrolled back, what is seen keeps its place
     run();
   }
   return {
     el: root, legend: pager, update,
-    close() { shown = false; stop(); if (past) { past = null; dropTime(); paintPager(); } }, // the Work view is shown: nothing runs; back on Team it is live
+    close() { shown = false; stop(); dropTime(); strip = { ...liveOnly(), first: strip.first }; follow = true; failed = null; }, // the Work view is shown: nothing runs; back on Team it is live
     destroy() { stop(); document.removeEventListener('visibilitychange', onVisible); root.remove(); pager.remove(); },
   };
 }

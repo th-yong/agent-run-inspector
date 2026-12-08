@@ -28,6 +28,7 @@ export const WEB_FILES = [
   'team-model.js',
   'team-view.js',
   'lane-layout.js',
+  'team-strip.js',
   'card.js',
   'format.js',
   'graph-layout.js',

@@ -27,7 +27,7 @@ test('Team bars: an opaque backing under every bar (web and plugin), kept opaque
   assert.match(plugin, /\.svg \.bar rect\.back \{ fill: var\(--bg\)/);
   assert.match(css, /\.picking \.tl-bar:not\(\.in\) > :not\(\.tl-back\) \{ opacity/);
   assert.match(plugin, /\.picking \.bar:not\(\.in\) > :not\(\.back\) \{ opacity/);
-  assert.match(css, /\.tl-wt-back \{ fill: var\(--panel\)/, '"waiting on …" has an opaque box too');
+  assert.doesNotMatch(css, /tl-wt-back/, '"waiting on …": a halo, no box (Designer, continuous scroll)');
   // the plugin's "waiting on …": a --bg stroke behind its letters (halo), no box over the folded bands
   assert.doesNotMatch(plugin, /wt-back/);
   assert.match(readFileSync(new URL('../plugin/src/panel.ts', import.meta.url), 'utf8'), /class: 'wt halo'/);
