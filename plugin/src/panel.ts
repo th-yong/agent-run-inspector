@@ -121,6 +121,17 @@ copy.addEventListener('click', async () => {
 check.addEventListener('click', () => void orca.plugin.request('install.check').catch(() => {}))
 
 /** A command's words, each kept whole when it wraps: never "agent-" / "inspector". */
+/** The note: its lead, one path a line (a break only after a / or a .), then how to remove it. */
+function paintNote(n: Card['note']) {
+  if (!n) { cardNote.replaceChildren(); return }
+  const path = (p: string) => {
+    const bits = p.split(/(?<=[/.])/)
+    if (bits.length > 1 && bits.at(-2)!.endsWith('.')) bits.push(bits.pop()!.replace(/^/, bits.pop()!)) // "service.json" whole, never ".json" alone
+    const d = el('div', 'p'); d.append(...bits.flatMap((x, i) => [...(i ? [el('wbr')] : []), el('span', 'w', x)])); return d
+  }
+  const rm = el('div', 'rm', 'To remove: '); rm.append(el('code', '', n.remove[0]), ', then ', el('code', '', n.remove[1]))
+  cardNote.replaceChildren(el('div', '', n.lead), ...n.paths.map(path), rm)
+}
 function whole(l: string) { return l.split(' ').flatMap((w, i) => [...(i ? [' '] : []), el('span', 'w', w)]) }
 
 function paintCard(s: TeamState): void {
@@ -143,7 +154,7 @@ function paintCard(s: TeamState): void {
   if (c.progress) {
     pDone.style.width = `${c.progress.from}%`; pSeg.style.left = `${c.progress.from}%`; pSeg.style.width = `${c.progress.to - c.progress.from}%`
   }
-  cardLabel.replaceChildren(...whole(c.label ?? '')); cardNote.textContent = c.note ?? ''
+  cardLabel.replaceChildren(...whole(c.label ?? '')); paintNote(c.note)
   tail.replaceChildren(...(c.tail ?? []).map((l) => el('div', '', l)))
   if (c.button) {
     cardBtn.textContent = c.button.text

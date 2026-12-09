@@ -203,7 +203,7 @@ const lastData = (s: TeamState, now: number) => (s.team ? `Last data ${ago(now -
 export type Card = {
   kind: 'idle' | 'running' | 'failed' | 'nonode' | 'done'; tone: 'neutral' | 'warning'; title: string; stepOf?: string
   body?: string; faint?: string; label?: string; progress?: { from: number; to: number }; tail?: string[]
-  button?: { text: string; act: 'start' | null; quiet: boolean }; commands?: string[]; copyFirst?: boolean; check?: boolean; note?: string
+  button?: { text: string; act: 'start' | null; quiet: boolean }; commands?: string[]; copyFirst?: boolean; check?: boolean; note?: typeof LEAVES
 }
 /** The card for this state, or null (ARI answers: the team, or problemOf's box for sign-in and update). */
 export function installCard(s: TeamState, now = Date.now()): Card | null {

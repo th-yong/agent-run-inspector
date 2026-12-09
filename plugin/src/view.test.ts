@@ -333,8 +333,8 @@ test('install card, not running: "Install ARI" and the two commands it would run
   assert.equal(c.faint, 'Last data 5m ago')
   assert.equal(c.tone, 'neutral')
   // what stays outside Orca and how to remove it, on every card before a press
-  for (const w of ['remove this plugin', 'io.github.th-yong.agent-run-inspector.plist', '.login.plist', '~/Applications/Agent Run Inspector.app',
-    '~/.config/agent-run-inspector/service.json', '~/Library/Logs/agent-run-inspector.log', 'ari service uninstall', 'npm uninstall -g agent-run-inspector']) assert.ok(c.note!.includes(w), w)
+  for (const w of ['remove this plugin', 'io.github.th-yong.agent-run-inspector.plist', '.login.plist', 'LaunchAgents', '~/Applications/Agent Run Inspector.app',
+    '~/.config/agent-run-inspector/service.json', '~/Library/Logs/agent-run-inspector.log', 'ari service uninstall', 'npm uninstall -g agent-run-inspector']) assert.ok([c.note!.lead, ...c.note!.paths, ...c.note!.remove].join(' ').includes(w), w)
   assert.deepEqual(installCard({ status: 'off', team: null, install: { phase: 'idle', ari: true } })!.commands, ['ari service install --no-open --no-dock'])
   assert.equal(installCard({ status: 'missing', team: null })!.title, "Agent Run Inspector isn't installed", 'no service file: the same card')
   for (const status of ['ok', 'signin', 'update', 'loading'] as const) assert.equal(installCard({ status, team }), null, status)
@@ -355,7 +355,7 @@ test('install card, installing: the step of the two, its half of the bar, 4 outp
 test('install card, failed: the cause in a line, the output, "Try again" and Copy; a permission error puts Copy first, "Try again" quiet', () => {
   const failed = (cause: string, step = 1, steps = 2) => installCard({ status: 'off', team: null, install: { phase: 'failed', ari: steps === 1, step, steps, tail: ['x'], cause: cause as never } })!
   const p = failed('permission')
-  assert.ok(p.note?.includes('ari service uninstall'), 'a failed card says it too')
+  assert.ok(p.note?.remove.includes('ari service uninstall'), 'a failed card says it too')
   assert.deepEqual([p.kind, p.tone, p.title, p.body, p.copyFirst, p.button], ['failed', 'warning', '⚠ Install failed at step 1/2',
     'No permission for global npm installs. Run the commands in your terminal.', true, { text: 'Try again', act: 'start', quiet: true }])
   assert.deepEqual(p.commands, ['npm i -g --ignore-scripts agent-run-inspector@0.33.3', 'ari service install --no-open --no-dock'])
@@ -372,7 +372,7 @@ test('install card, failed: the cause in a line, the output, "Try again" and Cop
 
 test('install card, node/npm missing: neutral, no Install button, the commands with Copy and "Check again"', () => {
   const c = installCard({ status: 'missing', team: null, install: { phase: 'nonode', ari: false } })!
-  assert.ok(c.note?.includes('ari service uninstall'), 'and the no-Node card')
+  assert.ok(c.note?.remove.includes('ari service uninstall'), 'and the no-Node card')
   assert.deepEqual([c.kind, c.tone, c.title, c.body, c.button, c.check], ['nonode', 'neutral', "Node.js and npm weren't found",
     'Install Node.js 18+ (nodejs.org, nvm or Homebrew), then run:', undefined, true])
   assert.deepEqual(c.commands, ['npm i -g --ignore-scripts agent-run-inspector@0.33.3', 'ari service install --no-open --no-dock'])

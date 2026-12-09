@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Orca plugin: the card's commands (and the running step's label, now the exact command) wrap at their spaces, under themselves past the "$ ", clear of Copy: at 320 px the longer npm line was cut, scrolling sideways, or split as "agent-" / "inspector".
+- Orca plugin: the card's note is in `--mute` (4.6:1 light, 5.7:1 dark; `--dim` was 2.7:1 and 3.5:1), still 11 px, and split into a lead line, one path a line in mono (breaking only after a `/` or a `.`, an extension kept with its name, never at a hyphen), then the two remove commands.
 - Orca plugin: `docs/screenshots/plugin-install-{idle,failed,nonode,running}-dark.png` are re-shot; `plugin-install-missing-{dark,light}.png` are new (the card at 2×).
 
 ## [0.33.2] - 2026-12-08

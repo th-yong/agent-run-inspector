@@ -10,7 +10,12 @@ export const ARI_VERSION = '0.33.3'
  *  install scripts, so --ignore-scripts takes nothing from it; --no-dock: the service install leaves the Dock alone. */
 export const COMMANDS = { npm: `npm i -g --ignore-scripts agent-run-inspector@${ARI_VERSION}`, service: 'ari service install --no-open --no-dock' }
 /** What the service install leaves outside Orca, kept when this plugin is removed; the card and README say it. */
-export const LEAVES = 'Kept outside Orca, even if you remove this plugin: two LaunchAgents, ~/Library/LaunchAgents/io.github.th-yong.agent-run-inspector.plist and .login.plist; ~/Applications/Agent Run Inspector.app; ~/.config/agent-run-inspector/service.json; ~/Library/Logs/agent-run-inspector.log and ari-reports/. To remove: ari service uninstall, then npm uninstall -g agent-run-inspector.'
+export const LEAVES = {
+  lead: 'Stays on your Mac after you remove this plugin:',
+  paths: ['~/Library/LaunchAgents/io.github.th-yong.agent-run-inspector.plist', '~/Library/LaunchAgents/io.github.th-yong.agent-run-inspector.login.plist',
+    '~/Applications/Agent Run Inspector.app', '~/.config/agent-run-inspector/service.json', '~/Library/Logs/agent-run-inspector.log', '~/Library/Logs/ari-reports/'],
+  remove: ['ari service uninstall', 'npm uninstall -g agent-run-inspector']
+}
 export const commandsOf = (ari: boolean) => (ari ? [COMMANDS.service] : [COMMANDS.npm, COMMANDS.service])
 
 export const MIN_ARI = '0.27.0' // the first Agent Run Inspector whose GET /api/team has the bars and each bot's run and items
