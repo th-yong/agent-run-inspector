@@ -10,13 +10,13 @@ Needs ARI 0.27.0 or later running as a service (`ari service install`, macOS).
 
 ## What it can reach
 
-Orca's approval screen lists only `storage:own` (the last team, shown while ARI is off). The plugin also runs a Node worker, and that worker does these things outside Orca:
+Orca's approval screen lists only `storage:own` (the last team, shown while ARI is off, and the paired version whose "Update available" line you dismissed with ×; nothing else, no browser storage). The plugin also runs a Node worker, and that worker does these things outside Orca:
 
 1. Reads `~/.config/agent-run-inspector/service.json` (`$XDG_CONFIG_HOME/agent-run-inspector/service.json` when that is set): ARI's port and token. The token stays in the worker's memory. It is never logged, stored, or sent to the panel, except in the one-time sign-in link a press on "Open" hands to your browser.
 2. Sends `GET /api/team`, `GET /api/team?from=&to=` (an hour) when you scroll to earlier time (and, to tell an old ARI from a wrong token, `GET /api/meta`) to that port on `127.0.0.1`, with the token as `Authorization: Bearer`.
 
 3. To find npm and ari: looks along its PATH (files only). When neither is there and ARI isn't running, the card's first showing in the panel asks your login shell once (`$SHELL -lc`, a fixed `command -v npm` and `command -v ari`, 5 s at most); "Check again" asks it again. That lookup only reads; npm and ari never run before a press.
-4. Only after a press on "Install ARI" or "Try again": runs `npm i -g --ignore-scripts agent-run-inspector@0.33.5` (skipped when `ari` is installed), then `ari service install --no-open --no-dock`, each by absolute path with fixed arguments, no shell and no sudo, at most 3 min and 1 min. The version is exact: this release's ARI, the same repo commit (`ARI_VERSION` in `src/text.ts`; a test fails when it isn't the repo's `package.json` version), never `latest`. ARI has no dependencies and no install scripts, so `--ignore-scripts` changes nothing in it. `--no-dock` leaves your Dock alone (no `com.apple.dock` edit, no `killall Dock`). Their output is redacted (tokens, the sign-in link, your home folder) before the panel shows its last 4 lines.
+4. Only after a press on "Install ARI" or "Try again": runs `npm i -g --ignore-scripts agent-run-inspector@0.33.6` (skipped when `ari` is installed), then `ari service install --no-open --no-dock`, each by absolute path with fixed arguments, no shell and no sudo, at most 3 min and 1 min. The version is exact: this release's ARI, the same repo commit (`ARI_VERSION` in `src/text.ts`; a test fails when it isn't the repo's `package.json` version), never `latest`. ARI has no dependencies and no install scripts, so `--ignore-scripts` changes nothing in it. `--no-dock` leaves your Dock alone (no `com.apple.dock` edit, no `killall Dock`). Their output is redacted (tokens, the sign-in link, your home folder) before the panel shows its last 4 lines.
 5. Only after a press on "Copy": runs `/usr/bin/pbcopy` with those commands.
 
 Beyond what those commands do themselves (npm reaches its registry): no other files, no other network, and no install before a press.
@@ -48,6 +48,7 @@ rm -rf ~/Library/Logs/agent-run-inspector.log ~/Library/Logs/ari-reports   # the
 | No `service.json` | "Agent Run Inspector isn't installed" with "Install ARI" and the commands it runs | `ARI not installed` |
 | Token refused twice | "Can't sign in to Agent Run Inspector" | `ARI sign-in` |
 | Older than 0.27.0 | "Update Agent Run Inspector to 0.27.0+" | `ARI update` |
+| 0.27.0 or newer, older than the paired version (`ARI_VERSION`) | The team, under one quiet line "Update available: 0.30.1 → 0.33.6" (yours → the paired one). "Show" opens the two commands to copy (the same as "Install ARI": `npm i -g --ignore-scripts agent-run-inspector@<ARI_VERSION>`, then `ari service install --no-open --no-dock`); nothing runs them for you. × hides it until the next paired version | As running |
 
 After a press the same card shows the run: the step (1/2, 2/2), a bar and the last 4 output lines; then "✓ Connected" for 1.5 s and the team, or where it failed and why, with "Try again" and Copy (on a permission error Copy comes first: run the commands in your terminal; the plugin never elevates or changes npm's prefix). When neither npm nor ari is found it says so, with the commands, Copy and "Check again".
 

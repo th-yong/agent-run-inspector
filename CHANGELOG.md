@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.6] - 2026-12-09
+
+### Added
+
+- Orca plugin (0.7.6): when ARI is 0.27.0 or newer but older than the version the plugin pairs with (`ARI_VERSION`), the team still shows, under one quiet line: "Update available: 0.30.1 → 0.33.6" (11 px, muted, no fill or accent, one line at 320 px; when the line would overflow, measured, "available" goes first). "Show" (`aria-expanded`) opens the same commands and Copy as the install card, `npm i -g --ignore-scripts agent-run-inspector@0.33.6` then `ari service install --no-open --no-dock`; no button runs them. × ("Dismiss update notice", 24 px) hides it, leaves focus on the summary, until the paired version changes; the worker keeps that in `storage:own` (key `dismissed`), the panel uses no browser storage. Below 0.27.0 the blocking "Update Agent Run Inspector to 0.27.0+" box is unchanged. Versions are compared as semver (a prerelease before its release; anything else shows no notice).
+- Orca plugin: the made-up team (`plugin/src/fake.ts`) reports `ARI_VERSION`, so screenshots show no notice.
+- "Install ARI" installs `agent-run-inspector@0.33.6` (`ARI_VERSION`, kept equal to `package.json`'s).
+
 ## [0.33.5] - 2026-12-09
 
 ### Changed
@@ -846,7 +854,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.5...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.6...HEAD
+[0.33.6]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.5...v0.33.6
 [0.33.5]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.4...v0.33.5
 [0.33.4]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.3...v0.33.4
 [0.33.3]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.2...v0.33.3

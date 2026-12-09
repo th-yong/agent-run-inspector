@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as main from './worker'
 import { fakeTeam } from './fake'
+import { ARI_VERSION } from './text'
 
 const TOKEN = 'test-token-0123456789'
 let cleanup: (() => Promise<void>)[] = []
@@ -60,6 +61,18 @@ test('ok: sends the Bearer token without Origin, hands the team on, and keeps th
   assert.deepEqual(r.host.data().storage.last, team, 'the last team is kept for when ARI is off')
   assert.deepEqual(r.worker.refusals, [])
   await r.done()
+})
+
+test('× on "Update available": kept in storage:own, so it stays hidden across refreshes and a restart', async () => {
+  const team = { ...fakeTeam(), version: '0.30.1' }
+  const r = await run({ token: TOKEN }, () => [200, JSON.stringify(team)])
+  assert.equal(r.state.dismissed, undefined)
+  await r.worker.request('update.dismiss')
+  assert.equal(r.host.data().storage.dismissed, ARI_VERSION)
+  assert.equal((await r.worker.request('team.get')).dismissed, ARI_VERSION)
+  const again = await mountWorker(main, { host: mockHost({ storage: { dismissed: ARI_VERSION } }) })
+  cleanup.push(async () => { await again.deactivate() })
+  assert.equal((await again.request('team.get')).dismissed, ARI_VERSION, 'read back at start')
 })
 
 test('the open link signs in once and names the run; it is the only answer with the token', async () => {

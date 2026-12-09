@@ -1,5 +1,6 @@
 // Made-up team data for tests and screenshots: never real bots or subjects.
 import type { Lanes, Request, Team, Work } from './protocol'
+import { ARI_VERSION } from './text'
 
 const M = 60_000
 const HUE: Record<string, number> = { Lead: 0, Planner: 1, Dev: 2, Reviewer: 3, QA: 4, Designer: 5 }
@@ -86,7 +87,7 @@ export function fakeTeam(now = Date.now(), mail = 3): Team {
   })
   const kinds = ['handoff', 'question', 'status', 'reply'] as const
   return {
-    version: '0.29.0',
+    version: ARI_VERSION, // the paired one: no update notice
     at: now - 4_000,
     bots: [
       bot('demo Reviewer', 'demo', 'Waiting on demo Dev: fix the empty state', { lineKind: 'waiting', items: { open: 2, needsYou: 1 },

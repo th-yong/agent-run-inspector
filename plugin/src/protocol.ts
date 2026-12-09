@@ -87,8 +87,9 @@ export type InstallCause = 'permission' | 'network' | 'timeout' | 'npm' | 'servi
  *  the last 4 output lines, redacted. */
 export type Install = { phase: 'idle' | 'running' | 'failed' | 'nonode' | 'done'; ari: boolean; step?: number; steps?: number; tail?: string[]; cause?: InstallCause; at?: number }
 
-/** What the panel draws: the status and the last team ARI sent (kept while it is off); `ariVersion`: the old ARI's, with update. */
-export type TeamState = { status: Status; team: Team | null; ariVersion?: string; install?: Install }
+/** What the panel draws: the status and the last team ARI sent (kept while it is off); `ariVersion`: the old ARI's, with update;
+ *  `dismissed`: the paired ARI_VERSION whose "Update available" line × hid (kept in storage:own). */
+export type TeamState = { status: Status; team: Team | null; ariVersion?: string; install?: Install; dismissed?: string }
 
 declare module 'orca' {
   interface PluginRequests {
@@ -107,6 +108,8 @@ declare module 'orca' {
     'install.check': { output: null }
     /** "Copy": the commands (`ari`: only the service one) to the clipboard, through /usr/bin/pbcopy. */
     'install.copy': { input: { ari: boolean }; output: { ok: boolean } }
+    /** × on "Update available": hides it until the paired version changes (storage:own, key `dismissed`). */
+    'update.dismiss': { output: null }
   }
   interface PluginPanelEvents {
     'team.changed': TeamState
