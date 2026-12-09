@@ -218,3 +218,39 @@ button.back { width: 26px; height: 26px; border-radius: 6px; border: 1px solid v
 }
 .past .tip.pulsing { animation: none; } /* scrolled back: the ticks stay, still */
 :root.paused * { animation-play-state: paused !important; }
+
+/* this computer's load (the Designer's, 2026-12-09): one 11px mono line under the summary, labels --mute, numbers --ink,
+   15 min sparklines in --line grey; LOAD from 20: only its label, number and graph --warn. A tap: the sheet below */
+:root { --line: color-mix(in srgb, var(--mute) 75%, transparent); }
+.res { display: flex; align-items: center; width: calc(100% + 8px); margin: -6px -4px 6px; padding: 3px 4px; border: 0; border-radius: 6px; background: none;
+  font: 11px var(--mono); color: var(--mute); white-space: nowrap; overflow: hidden; cursor: pointer; text-align: left; }
+.res:hover { background: var(--soft); }
+.res .rg { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+.res .sep { font-style: normal; color: var(--dim); margin: 0 4px 0 3px; }
+.res b { color: var(--ink); font-weight: 500; }
+.res .sp { fill: none; stroke: var(--line); stroke-width: 1.2; stroke-linejoin: round; margin-left: 2px; }
+.res .warn .k, .res .warn b { color: var(--warn); } .res .warn .sp { stroke: var(--warn); }
+.res .more { margin-left: auto; padding-left: 4px; color: var(--dim); font-size: 9px; }
+.res.ns .sp { display: none; } .res.nm .r-mem { display: none; } /* panel.ts fitRes: the graphs go first, then MEM */
+.scrim { position: fixed; inset: 0; background: color-mix(in srgb, var(--bg) 55%, transparent); z-index: 10; }
+.rsheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 11; max-height: 85vh; overflow-y: auto; background: var(--bg); border-top: 1px solid var(--edge);
+  border-radius: 12px 12px 0 0; padding: 12px; box-shadow: 0 -6px 20px rgb(0 0 0 / .12); }
+.rsheet .rh { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.rsheet .rh b { font-weight: 600; } .rsheet .rh .mono { flex: 1; text-align: center; font-size: 11px; color: var(--mute); }
+.rsheet .x { width: 24px; height: 24px; border: 1px solid var(--edge); border-radius: 6px; background: none; color: var(--mute); cursor: pointer; padding: 0; line-height: 1; }
+.graphs { outline: none; touch-action: none; } .graphs:focus-visible { box-shadow: 0 0 0 2px var(--orca-ring, var(--ink)); border-radius: 4px; }
+.gr { margin-bottom: 8px; }
+.gl { display: flex; justify-content: space-between; font-size: 11px; color: var(--mute); margin-bottom: 3px; } .gl span:last-child { color: var(--ink); }
+.gs { display: block; background: var(--soft); border-radius: 3px; }
+.gline { fill: none; stroke: var(--line); stroke-width: 1.4; stroke-linejoin: round; } .ga { fill: var(--line); fill-opacity: .12; stroke: none; }
+.gref { stroke: var(--warn); stroke-opacity: .7; stroke-dasharray: 3 3; stroke-width: 1; }
+.gr.warn .gline { stroke: var(--warn); } .gr.warn .ga { fill: var(--warn); }
+.gp { stroke: var(--ink); stroke-opacity: .6; stroke-width: 1; } .gk { fill: var(--bg); stroke: var(--ink); stroke-width: 1.2; }
+.gx { display: flex; justify-content: space-between; font-size: 10px; color: var(--dim); margin: -4px 0 10px; }
+.bh { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
+.bl { display: grid; }
+.br { display: flex; justify-content: space-between; gap: 8px; align-items: center; width: 100%; border: 0; background: none; padding: 3px 0; font-size: 12px; text-align: left; cursor: pointer; border-radius: 4px; }
+.br:hover { background: var(--soft); }
+.br .n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.br .s { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; } .br .working { color: var(--run); } .br .waiting { color: var(--ink); } .br .idle { color: var(--mute); }
+.bt-team { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .04em; margin: 6px 0 2px; }

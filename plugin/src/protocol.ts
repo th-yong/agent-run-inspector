@@ -87,16 +87,31 @@ export type InstallCause = 'permission' | 'network' | 'timeout' | 'npm' | 'servi
  *  the last 4 output lines, redacted. */
 export type Install = { phase: 'idle' | 'running' | 'failed' | 'nonode' | 'done'; ari: boolean; step?: number; steps?: number; tail?: string[]; cause?: InstallCause; at?: number }
 
+/** GET /api/system of ARI 0.33.7+ (src/server/system.js there): this computer's load, sampled when asked. `cpu` and
+ *  `mem.used` are 0..1 (null: no reading yet), `load` the 1, 5 and 15 min averages; `history`: the last 15 minutes. */
+export type System = {
+  t: number
+  cpu: number | null
+  cores: number
+  load: number[]
+  mem: { total: number; used: number | null }
+  history: { t: number; cpu: number; mem: number | null; load: number }[]
+}
+
 /** What the panel draws: the status and the last team ARI sent (kept while it is off); `ariVersion`: the old ARI's, with update;
- *  `dismissed`: the paired ARI_VERSION whose "Update available" line × hid (kept in storage:own). */
-export type TeamState = { status: Status; team: Team | null; ariVersion?: string; install?: Install; dismissed?: string }
+ *  `dismissed`: the paired ARI_VERSION whose "Update available" line × hid (kept in storage:own); `system`: this computer's
+ *  load, asked only while a panel shows (absent when ARI has no /api/system, or no panel shows). */
+export type TeamState = { status: Status; team: Team | null; ariVersion?: string; install?: Install; dismissed?: string; system?: System }
 
 declare module 'orca' {
   interface PluginRequests {
     /** The worker's current state; asks ARI at once if the worker has not yet. */
     'team.get': { output: TeamState }
-    /** Held open while a panel shows (answered after ~100 s or when the panel closes): ARI is asked every 15 s meanwhile. */
+    /** Held open while a panel shows (answered after ~100 s or when the panel closes): ARI is asked every 15 s meanwhile,
+     *  for the team and for this computer's load (GET /api/system, never without a watch). */
     'team.watch': { output: null }
+    /** The panel's page was hidden: every held watch is answered now, so no /api/system is asked until one comes back. */
+    'team.unwatch': { output: null }
     /** One earlier hour from ARI (the strip's hour before or after what is loaded); null when ARI does not answer. The
      *  panel keeps at most 3 hours and drops the far one. */
     'team.window': { input: { from: number; to: number }; output: TeamWindow | null }

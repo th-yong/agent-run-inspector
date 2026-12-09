@@ -1,4 +1,5 @@
-// Asks the running Agent Run Inspector (ARI) for GET /api/team and hands the answer to the panel and the status bar.
+// Asks the running Agent Run Inspector (ARI) for GET /api/team and hands the answer to the panel and the status bar;
+// while a panel shows (a team.watch is held), GET /api/system too: this computer's CPU, memory and load, for the panel.
 // It touches two things outside Orca: ARI's service file (port and token, read here, kept in memory only) and
 // ARI's port on 127.0.0.1. The token is never logged, stored, or sent to a panel (ari.openUrl's link aside).
 // After a press on "Install ARI" it also runs ARI's two install commands (install.ts), and "Copy" runs pbcopy.
@@ -7,7 +8,7 @@ import http from 'node:http'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
-import type { Install, Status, Team, TeamState, TeamWindow } from './protocol'
+import type { Install, Status, System, Team, TeamState, TeamWindow } from './protocol'
 import { ARI_VERSION, commandsOf, statusBarText } from './text'
 import { install, io, lookup, onPath, serviceToken } from './install'
 
@@ -88,6 +89,26 @@ export async function ask(): Promise<{ status: Status; team?: Team; ariVersion?:
   }
 }
 
+const num = (x: unknown) => typeof x === 'number' && Number.isFinite(x)
+const numOrNull = (x: unknown) => x === null || num(x)
+/** GET /api/system?since=0 (the last 15 min): this computer's load, or undefined. An ARI before 0.33.7 turns the header
+ *  away (401) or has no such route: no resource line, never a sign-in or update state. */
+export async function askSystem(): Promise<System | undefined> {
+  const svc = readService()
+  if (!svc) return undefined
+  try {
+    const r = await get(svc.port, '/api/system?since=0', { authorization: `Bearer ${svc.token}` })
+    if (r.status !== 200) return undefined
+    const s = JSON.parse(r.body) as System
+    const ok = num(s.t) && numOrNull(s.cpu) && num(s.cores) && Array.isArray(s.load) && s.load.length === 3 && s.load.every(num) &&
+      s.mem && num(s.mem.total) && numOrNull(s.mem.used) && Array.isArray(s.history) &&
+      s.history.every((h) => h && num(h.t) && num(h.cpu) && numOrNull(h.mem) && num(h.load))
+    return ok ? { t: s.t, cpu: s.cpu, cores: s.cores, load: s.load, mem: { total: s.mem.total, used: s.mem.used }, history: s.history.map(({ t, cpu, mem, load }) => ({ t, cpu, mem, load })) } : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export default function activate(orca: OrcaWorkerApi): void {
   let state: TeamState = { status: 'loading', team: null, install: { phase: 'idle', ari: Boolean(onPath('ari')) } }
   let installing: Promise<void> | null = null
@@ -99,6 +120,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   let watchers = 0
   let running: Promise<void> | null = null
   let stopped = false
+  const held = new Set<() => void>() // the watches open now
 
   const loaded = orca.storage.get(LAST).then((last) => {
     if (last && typeof last === 'object' && !state.team) state = { ...state, team: last as unknown as Team }
@@ -128,7 +150,9 @@ export default function activate(orca: OrcaWorkerApi): void {
       await loaded
       const r = await ask()
       offs = r.status === 'off' ? offs + 1 : 0
-      state = { status: r.status, team: r.team ?? state.team, ...(r.ariVersion ? { ariVersion: r.ariVersion } : {}), install: state.install, ...(state.dismissed ? { dismissed: state.dismissed } : {}) } // off, sign-in or update: the last team stays
+      // the load only while a panel shows (watchers read now: team.get may have started this ask before the watch came)
+      const system = r.status === 'ok' && watchers ? await askSystem() : undefined
+      state = { status: r.status, team: r.team ?? state.team, ...(r.ariVersion ? { ariVersion: r.ariVersion } : {}), install: state.install, ...(state.dismissed ? { dismissed: state.dismissed } : {}), ...(system ? { system } : {}) } // off, sign-in or update: the last team stays
       publish()
       if (state.status !== 'off' && state.status !== 'missing') looked = false // the card went: its next showing looks again
       else if (watchers) detectSoon()
@@ -152,10 +176,17 @@ export default function activate(orca: OrcaWorkerApi): void {
     watchers += 1
     if (watchers === 1) void refresh() // a panel opened: now, then every PANEL_MS
     await new Promise<void>((resolve) => {
-      const t = setTimeout(resolve, WATCH_MS)
-      signal.addEventListener('abort', () => { clearTimeout(t); resolve() }, { once: true })
+      const done = () => { clearTimeout(t); held.delete(done); resolve() }
+      const t = setTimeout(done, WATCH_MS)
+      held.add(done) // deactivate lets go of it too
+      signal.addEventListener('abort', done, { once: true })
     })
     watchers -= 1
+    return null
+  })
+
+  orca.panels.handle('team.unwatch', async () => {
+    for (const done of [...held]) done() // a page still shown watches again within a second
     return null
   })
 
@@ -217,7 +248,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   }))
 
   void refresh()
-  stops.add(() => { stopped = true; clearTimeout(timer) })
+  stops.add(() => { stopped = true; clearTimeout(timer); for (const done of [...held]) done() })
 }
 
 const stops = new Set<() => void>() // one per activate (tests run several in one process)

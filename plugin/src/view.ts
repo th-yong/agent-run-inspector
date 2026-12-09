@@ -1,5 +1,5 @@
 // What the panel shows, as data (pure: no DOM), so `orca plugin test` reads it in Node. src/panel.ts draws it.
-import type { Install, Lanes, Request, Team, TeamState, Work } from './protocol'
+import type { Install, Lanes, Request, System, Team, TeamState, Work } from './protocol'
 import { ARI_VERSION, COMMANDS, commandsOf, LEAVES, MIN_ARI, STEP_MS } from './text'
 import { circled, cleanTitle, textW, type BarIn } from './lane-layout.js'
 import { openNow, rangeText, timeAt } from './team-strip.js'
@@ -280,3 +280,54 @@ export function lastHourOf(team: Team, name: string, now = Date.now()) {
 
 /** The status mark of a work item, as the Work view marks it. */
 export const ITEM_STATUS: Record<string, string> = { needs_you: 'Needs you', working: 'In progress', planned: 'Planned', done: 'Done', canceled: 'Canceled' }
+
+// ---- this computer's load (GET /api/system): one line under the summary, a sheet of three 15 min graphs ----
+export const RES_SPAN = 15 * 60_000 // ARI keeps 15 minutes
+export const LOAD_WARN = 20 // the owner's line: from a 1 min load of 20, no new worker or measurement
+const pctText = (v: number | null) => (v == null ? '—' : `${Math.round(v * 100)}%`) // no reading: "—", as Home
+/** The line's three values, as ARI Home's sticky bar writes them; `warn`: LOAD in the warn colour. */
+export function resLine(s: System) {
+  return { cpu: pctText(s.cpu), mem: pctText(s.mem.used), load: s.load[0].toFixed(1), warn: s.load[0] >= LOAD_WARN }
+}
+/** The LOAD graphs' top: the cores or the peak (as Home), but never under 25, so the dashed 20 stays in the plot. */
+export const loadMax = (s: System) => Math.max(25, s.cores, Math.ceil(Math.max(0, ...s.history.map((h) => h.load)) * 1.15))
+export type ResKey = 'cpu' | 'mem' | 'load'
+/** The 15 min series of one value: [t, v] with v a fraction of the graph's top (0..1); a reading of null is left out. */
+export function resPoints(s: System, k: ResKey): [number, number][] {
+  const max = k === 'load' ? loadMax(s) : 1
+  return s.history.filter((h) => h.t > s.t - RES_SPAN && h[k] != null).map((h) => [h.t, Math.min(1, h[k]! / max)])
+}
+/** An SVG path of `pts` in a w × h box over the 15 min to `end` (no axis, no grid); `area`: closed to the bottom for a fill. */
+export function resPath(pts: [number, number][], end: number, w: number, h: number, area = false): string {
+  if (!pts.length) return ''
+  const x = (t: number) => (((t - (end - RES_SPAN)) / RES_SPAN) * w).toFixed(1)
+  const y = (v: number) => (h - 1 - v * (h - 2)).toFixed(1)
+  const d = pts.map(([t, v], i) => `${i ? 'L' : 'M'}${x(t)} ${y(v)}`).join(' ')
+  return area ? `${d} L${x(pts.at(-1)![0])} ${h} L${x(pts[0][0])} ${h} Z` : d
+}
+/** A value as its graph's label says it: "41%", "9.1". */
+export const resValue = (k: ResKey, v: number | null) => (k === 'load' ? (v ?? 0).toFixed(1) : pctText(v))
+
+export type BotState = { name: string; label: string; color: number; state: 'working' | 'waiting' | 'idle'; text: string }
+/** The sheet's bot list: working (its agent runs: the tool it is in), waiting (on whom), idle (anything else: a result,
+ *  an item, "To answer"), in /api/team's order; `counts` for the header. Names as the open list says them (openGroups):
+ *  under team headers when two teams or more (`team` null: one, no header), short within their team. */
+export function botStates(team: Team) {
+  const rows = team.lanes?.rows ?? []
+  const teams = [...new Set(team.bots.map((b) => b.team))]
+  const many = teams.length > 1
+  const state = (b: Team['bots'][number]): BotState => {
+    const t = many ? b.team : null
+    const base = { name: b.name, label: nameIn(rows, t, b.name), color: b.color }
+    if (b.lineKind === 'running') return { ...base, state: 'working', text: b.line }
+    if (b.lineKind === 'waiting') {
+      const on = /^Waiting on (.+?):/.exec(b.line)?.[1]
+      return { ...base, state: 'waiting', text: on ? `waiting on ${nameIn(rows, t, on)}` : 'waiting' }
+    }
+    return { ...base, state: 'idle', text: 'idle' }
+  }
+  const groups = many ? teams.map((t) => ({ team: t as string | null, bots: team.bots.filter((b) => b.team === t).map(state) })) : [{ team: null, bots: team.bots.map(state) }]
+  const all = groups.flatMap((g) => g.bots)
+  const n = (k: BotState['state']) => all.filter((b) => b.state === k).length
+  return { groups, counts: { working: n('working'), waiting: n('waiting'), idle: n('idle') } }
+}

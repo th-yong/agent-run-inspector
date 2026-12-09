@@ -8,7 +8,7 @@ import { PUBLIC_FILES, serveStatic } from './static.js';
 const HOST = '127.0.0.1'; // fixed on purpose: not configurable
 const DEFAULT_WEB_DIR = fileURLToPath(new URL('../../web', import.meta.url));
 
-const BEARER_PATHS = new Set(['/api/team', '/api/meta']);
+const BEARER_PATHS = new Set(['/api/team', '/api/meta', '/api/system']); // all GET, read-only: what the Orca plugin reads
 export const CSP = "default-src 'self'; img-src 'self' data:; connect-src 'self'";
 
 function plain(res, status, text, extra = {}) {

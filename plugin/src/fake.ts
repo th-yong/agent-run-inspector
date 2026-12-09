@@ -1,5 +1,5 @@
 // Made-up team data for tests and screenshots: never real bots or subjects.
-import type { Lanes, Request, Team, Work } from './protocol'
+import type { Lanes, Request, System, Team, Work } from './protocol'
 import { ARI_VERSION } from './text'
 
 const M = 60_000
@@ -113,4 +113,14 @@ export function fakeTeam(now = Date.now(), mail = 3): Team {
     counts: { working: 1, pending: 3, needsYou: 1 },
     lanes: fakeLanes(now)
   }
+}
+
+/** This computer's last 15 minutes, made up: a sample every 15 s, smooth waves; `hot`: a 1 min load over 20. */
+export function fakeSystem(now = Date.now(), hot = false): System {
+  const history = Array.from({ length: 60 }, (_, i) => {
+    const t = now - (59 - i) * 15_000
+    return { t, cpu: 0.3 + 0.12 * Math.sin(i / 3) + 0.05 * Math.sin(i * 1.7), mem: 0.6 + 0.02 * Math.sin(i / 7), load: (hot ? 19 : 8) + 2 * Math.sin(i / 5) + (hot ? i / 20 : 0) }
+  })
+  const last = history.at(-1)!
+  return { t: now, cpu: last.cpu, cores: 12, load: [last.load, last.load * 0.9, last.load * 0.8], mem: { total: 32 * 2 ** 30, used: last.mem }, history }
 }
