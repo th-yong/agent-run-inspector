@@ -10,7 +10,7 @@ Needs ARI 0.27.0 or later running as a service (`ari service install`, macOS).
 
 ## What it can reach
 
-Orca's approval screen lists only `storage:own` (the last team, shown while ARI is off). The plugin also runs a Node worker, and that worker does these things outside Orca:
+Orca's approval screen lists only `storage:own` (the last team, shown while ARI is off, and the paired version whose "Update available" line you dismissed with ×; nothing else, no browser storage). The plugin also runs a Node worker, and that worker does these things outside Orca:
 
 1. Reads `~/.config/agent-run-inspector/service.json` (`$XDG_CONFIG_HOME/agent-run-inspector/service.json` when that is set): ARI's port and token. The token stays in the worker's memory. It is never logged, stored, or sent to the panel, except in the one-time sign-in link a press on "Open" hands to your browser.
 2. Sends `GET /api/team`, `GET /api/team?from=&to=` (an hour) when you scroll to earlier time (and, to tell an old ARI from a wrong token, `GET /api/meta`) to that port on `127.0.0.1`, with the token as `Authorization: Bearer`.

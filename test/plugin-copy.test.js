@@ -31,3 +31,9 @@ test("the plugin's Install ARI pins this release: plugin/src/text.ts ARI_VERSION
   const readme = readFileSync(new URL('../plugin/README.md', import.meta.url), 'utf8');
   assert.deepEqual([...new Set(readme.match(/agent-run-inspector@[\d.]+/g))], [`agent-run-inspector@${version}`]);
 });
+
+test('the plugin panel keeps no state in localStorage: an opaque-origin plugin frame throws on it (#178 review); × goes to the worker', () => {
+  const panel = readFileSync(new URL('../plugin/src/panel.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(panel, /localStorage|sessionStorage|indexedDB/);
+  assert.match(panel, /request\('update\.dismiss'\)/);
+});

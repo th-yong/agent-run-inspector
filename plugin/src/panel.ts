@@ -123,8 +123,7 @@ copy.addEventListener('click', () => void copyCommands(copy, cmdLines, Boolean(s
 check.addEventListener('click', () => void orca.plugin.request('install.check').catch(() => {}))
 
 // ---- the "Update available" strip (view.ts updateNotice): one quiet line, the commands behind Show, × per paired version ----
-const DISMISSED = 'ari-update-dismissed' // the ARI_VERSION whose notice was dismissed
-const dismissed = () => { try { return localStorage.getItem(DISMISSED) === ARI_VERSION } catch { return false } }
+let gone = '' // the ARI_VERSION × hid in this panel, before the worker's state says so (no browser storage: an opaque-origin frame throws on it)
 const upd = el('div', 'upd'); upd.hidden = true
 const updLine = el('div', 'ul'); const updText = el('span', 'ut')
 const updShow = el('button', 'link us', 'Show'); updShow.type = 'button'; updShow.setAttribute('aria-expanded', 'false')
@@ -137,7 +136,10 @@ updShow.addEventListener('click', () => {
   const open = updCmds.hidden
   updCmds.hidden = !open; updShow.textContent = open ? 'Hide' : 'Show'; updShow.setAttribute('aria-expanded', String(open))
 })
-updX.addEventListener('click', () => { try { localStorage.setItem(DISMISSED, ARI_VERSION) } catch { /* hidden for this panel only */ } upd.hidden = true }) // no animation: nothing under it jumps twice
+updX.addEventListener('click', () => { // no animation: nothing under it jumps twice
+  gone = ARI_VERSION; upd.hidden = true
+  void orca.plugin.request('update.dismiss').catch(() => {}) // the worker keeps it (storage:own)
+})
 updCopy.addEventListener('click', () => void copyCommands(updCopy, updLines, false))
 
 /** A command's words, each kept whole when it wraps: never "agent-" / "inspector". */
@@ -815,7 +817,7 @@ function paint(): void {
   const team = s.team
   live.hidden = !team?.lanes || s.status === 'missing' || s.status === 'update'
   const n = live.hidden ? null : updateNotice(s)
-  upd.hidden = !n || dismissed()
+  upd.hidden = !n || gone === ARI_VERSION
   if (n && `${n.from}>${n.to}` !== updKey) {
     updKey = `${n.from}>${n.to}`
     updText.replaceChildren('Update', el('span', 'av', ' available'), ': ', el('code', '', n.from), ' → ', el('code', '', n.to))

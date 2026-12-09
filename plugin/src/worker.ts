@@ -8,7 +8,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
 import type { Install, Status, Team, TeamState, TeamWindow } from './protocol'
-import { commandsOf, statusBarText } from './text'
+import { ARI_VERSION, commandsOf, statusBarText } from './text'
 import { install, io, lookup, onPath, serviceToken } from './install'
 
 export const PANEL_MS = 15_000 // while a panel shows: the server recomputes at most every 15 s anyway
@@ -19,6 +19,7 @@ const TIMEOUT_MS = 2_000
 const BODY_MAX = 512 * 1024
 const WATCH_MS = 100_000
 const LAST = 'last' // storage: the last team ARI sent, shown while it is off
+const DISMISSED = 'dismissed' // storage: the ARI_VERSION whose "Update available" line was dismissed
 const WINDOW_MAX_MS = 6 * 60 * 60_000 // the longest window ARI's /api/team?from=&to= answers
 
 type Service = { port: number; token: string }
@@ -101,6 +102,8 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   const loaded = orca.storage.get(LAST).then((last) => {
     if (last && typeof last === 'object' && !state.team) state = { ...state, team: last as unknown as Team }
+  }).catch(() => {}).then(() => orca.storage.get(DISMISSED)).then((d) => {
+    if (typeof d === 'string') state = { ...state, dismissed: d }
   }).catch(() => {})
 
   function publish(): void {
@@ -125,13 +128,19 @@ export default function activate(orca: OrcaWorkerApi): void {
       await loaded
       const r = await ask()
       offs = r.status === 'off' ? offs + 1 : 0
-      state = { status: r.status, team: r.team ?? state.team, ...(r.ariVersion ? { ariVersion: r.ariVersion } : {}), install: state.install } // off, sign-in or update: the last team stays
+      state = { status: r.status, team: r.team ?? state.team, ...(r.ariVersion ? { ariVersion: r.ariVersion } : {}), install: state.install, ...(state.dismissed ? { dismissed: state.dismissed } : {}) } // off, sign-in or update: the last team stays
       publish()
       if (state.status !== 'off' && state.status !== 'missing') looked = false // the card went: its next showing looks again
       else if (watchers) detectSoon()
     })().finally(() => { running = null; schedule() })
     return running
   }
+
+  orca.panels.handle('update.dismiss', async () => {
+    state = { ...state, dismissed: ARI_VERSION }; publish()
+    await orca.storage.set(DISMISSED, ARI_VERSION).catch(() => {}) // ponytail: not kept, it comes back next start
+    return null
+  })
 
   orca.panels.handle('team.get', async () => {
     if (state.status === 'loading') await refresh()

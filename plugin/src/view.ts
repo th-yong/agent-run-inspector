@@ -217,7 +217,7 @@ export function compareVersions(a: string, b: string): number | null {
 export type UpdateNotice = { from: string; to: string; commands: string[] }
 export function updateNotice(s: TeamState): UpdateNotice | null {
   const v = s.status === 'ok' ? s.team?.version : null
-  if (typeof v !== 'string') return null
+  if (typeof v !== 'string' || s.dismissed === ARI_VERSION) return null
   const min = compareVersions(v, MIN_ARI); const paired = compareVersions(v, ARI_VERSION)
   return min != null && min >= 0 && paired != null && paired < 0 ? { from: v, to: ARI_VERSION, commands: [COMMANDS.npm, COMMANDS.service] } : null
 }

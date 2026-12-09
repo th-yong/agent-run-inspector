@@ -31,6 +31,8 @@ test('update notice: only between MIN_ARI and the paired version; the two comman
   assert.equal(updateNotice({ status: 'update', team: { ...fakeTeam(), version: '0.24.0' }, ariVersion: '0.24.0' }), null, 'too old: problemOf')
   assert.equal(updateNotice({ status: 'off', team: { ...fakeTeam(), version: '0.30.1' } }), null, 'off: the install card')
   assert.equal(updateNotice({ status: 'ok', team: fakeTeam() }), null, 'the fake team is the paired one')
+  assert.equal(updateNotice({ status: 'ok', team: { ...fakeTeam(), version: '0.30.1' }, dismissed: ARI_VERSION }), null, '× hid it for this paired version')
+  assert.equal(updateNotice({ status: 'ok', team: { ...fakeTeam(), version: '0.30.1' }, dismissed: '0.33.0' })?.to, ARI_VERSION, 'an older dismiss: shown again')
   assert.equal(problemOf({ status: 'update', team: null, ariVersion: '0.26.1' })?.title, `Update Agent Run Inspector to ${MIN_ARI}+`, 'the blocking box is unchanged')
   assert.equal(COMMANDS.npm, `npm i -g --ignore-scripts agent-run-inspector@${ARI_VERSION}`)
   assert.equal(COMMANDS.service, 'ari service install --no-open --no-dock')
