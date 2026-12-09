@@ -9,7 +9,7 @@ node build.mjs ../../plugin/src h 2>/dev/null
 python3 srv.py "$D" & SRV=$!; trap 'kill $SRV' EXIT; sleep 1
 RH='const R = (e) => { if (!e) return null; const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round) }; const all = (s) => [...d.querySelectorAll(s)];'
 ./shoot.sh dark.png dark 320 1400 "$RH out = { lanes: R(d.querySelector('.lanes')), list: R(d.querySelector('.list')) }"
-./shoot.sh sheet.png dark 320 600 "$RH d.documentElement.style.scrollbarWidth = 'none'; await wait(300); click(all('g.bar.k-question.open')[0]); await wait(800); d.scrollingElement.scrollTop = 9999; await wait(300); d.scrollingElement.scrollTop += Math.floor(all('line.base')[3].getBoundingClientRect().top) - 21; await wait(300); out = { dev: R(all('line.base')[3]), sheet: R(d.querySelector('.sheet')) }"
+./shoot.sh sheet.png dark 320 600 "$RH d.documentElement.style.scrollbarWidth = 'none'; await wait(300); click(all('g.bar.k-question.open')[0]); await wait(800); d.scrollingElement.scrollTop = 9999; await wait(300); d.scrollingElement.scrollTop += Math.floor(all('line.base')[3].getBoundingClientRect().top) - 1; await wait(300); out = { dev: R(all('line.base')[3]), sheet: R(d.querySelector('.sheet')) }"
 ./shoot.sh bot.png dark 320 1400 "$RH click(all('button.name')[4]); await wait(800); d.activeElement?.blur(); out = { detail: R(d.querySelector('.detail')) }"
 ./shoot.sh inst-dark.png 'dark%26missing' 320 1400 "$RH out = { card: R(d.querySelector('.box.card')) }"
 ./shoot.sh inst-light.png missing 320 1400 "$RH out = { card: R(d.querySelector('.box.card')) }"
