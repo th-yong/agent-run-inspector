@@ -39,11 +39,17 @@ button:focus-visible { outline: 2px solid var(--orca-ring, var(--ink)); outline-
 .card .s { color: var(--mute); font-size: 12px; } .card .f { color: var(--dim); }
 .card b span, .card .ok span { color: inherit; font-size: inherit; }
 .card .lbl { font: 11px var(--mono); color: var(--mute); }
+.card .nt { color: var(--mute); font-size: 11px; line-height: 1.4; overflow-wrap: break-word; } /* what stays outside Orca: --mute, 4.6:1 light, 5.7:1 dark */
+.card .nt .p { font: 11px/1.4 var(--mono); padding-left: 3ch; text-indent: -2ch; } /* a wrapped path hangs under itself */
+.card .nt .rm { margin-top: 4px; } .card .nt code { font: 11px var(--mono); }
 .btn { justify-self: start; height: 28px; padding: 0 12px; border-radius: 6px; border: 0; background: var(--ink); color: var(--bg); font-size: 12.5px; font-weight: 500; cursor: pointer; }
 .btn.q { background: none; color: var(--ink); border: 1px solid var(--edge); }
 .btn[aria-disabled="true"] { opacity: .45; cursor: default; }
 .cmd { position: relative; background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; padding: 6px 8px; font: 11px/1.5 var(--mono); white-space: pre; overflow-x: auto; }
 .cmd .d { color: var(--dim); user-select: none; }
+.cmd:not(.out) > div > div { white-space: pre-wrap; padding-left: 2ch; text-indent: -2ch; } /* a long command wraps at its spaces, under itself past its "$ " */
+.cmd:not(.out) > div > div:first-child { margin-right: 40px; } /* clear of Copy */
+.cmd .w, .card .lbl .w, .card .nt .w, .card .nt code { white-space: nowrap; }
 .cmd.out { color: var(--mute); height: 66px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
 .cmd.out div { overflow: hidden; text-overflow: ellipsis; }
 .cp { position: absolute; top: 4px; right: 6px; font: 11px var(--orca-font-sans, system-ui, sans-serif); color: var(--mute); background: var(--bg); border: 0; padding: 1px 2px; cursor: pointer; }

@@ -16,10 +16,28 @@ Orca's approval screen lists only `storage:own` (the last team, shown while ARI 
 2. Sends `GET /api/team`, `GET /api/team?from=&to=` (an hour) when you scroll to earlier time (and, to tell an old ARI from a wrong token, `GET /api/meta`) to that port on `127.0.0.1`, with the token as `Authorization: Bearer`.
 
 3. To find npm and ari: looks along its PATH (files only). When neither is there and ARI isn't running, the card's first showing in the panel asks your login shell once (`$SHELL -lc`, a fixed `command -v npm` and `command -v ari`, 5 s at most); "Check again" asks it again. That lookup only reads; npm and ari never run before a press.
-4. Only after a press on "Install ARI" or "Try again": runs `npm i -g agent-run-inspector` (skipped when `ari` is installed), then `ari service install --no-open`, each by absolute path with fixed arguments, no shell and no sudo, at most 3 min and 1 min. Their output is redacted (tokens, the sign-in link, your home folder) before the panel shows its last 4 lines.
+4. Only after a press on "Install ARI" or "Try again": runs `npm i -g --ignore-scripts agent-run-inspector@0.33.3` (skipped when `ari` is installed), then `ari service install --no-open --no-dock`, each by absolute path with fixed arguments, no shell and no sudo, at most 3 min and 1 min. The version is exact: this release's ARI, the same repo commit (`ARI_VERSION` in `src/text.ts`; a test fails when it isn't the repo's `package.json` version), never `latest`. ARI has no dependencies and no install scripts, so `--ignore-scripts` changes nothing in it. `--no-dock` leaves your Dock alone (no `com.apple.dock` edit, no `killall Dock`). Their output is redacted (tokens, the sign-in link, your home folder) before the panel shows its last 4 lines.
 5. Only after a press on "Copy": runs `/usr/bin/pbcopy` with those commands.
 
 Beyond what those commands do themselves (npm reaches its registry): no other files, no other network, and no install before a press.
+
+## What "Install ARI" leaves on your Mac
+
+The install card says this too, under the commands. These stay when you remove the plugin from Orca; the plugin itself writes none of them, the two commands above do:
+
+- npm's global `agent-run-inspector` package, with its `ari` and `agent-run-inspector` commands.
+- Two LaunchAgents, started at each login: `~/Library/LaunchAgents/io.github.th-yong.agent-run-inspector.plist` (the ARI server on `127.0.0.1`) and `~/Library/LaunchAgents/io.github.th-yong.agent-run-inspector.login.plist` (opens the app hidden, in the menu bar).
+- `~/Applications/Agent Run Inspector.app`, built on your Mac with `osacompile` and ad-hoc signed.
+- `~/.config/agent-run-inspector/service.json` (`$XDG_CONFIG_HOME/agent-run-inspector/` when set): the port and token, mode 0600.
+- `~/Library/Logs/agent-run-inspector.log`, and `~/Library/Logs/ari-reports/` for a crash report.
+
+To remove them:
+
+```sh
+ari service uninstall                 # stops the server; removes both LaunchAgents, service.json and the app
+npm uninstall -g agent-run-inspector  # the ari command
+rm -rf ~/Library/Logs/agent-run-inspector.log ~/Library/Logs/ari-reports   # the log, if you want it gone too
+```
 
 ## States
 

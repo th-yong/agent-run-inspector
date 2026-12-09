@@ -6,6 +6,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.3] - 2026-12-09
+
+### Security
+
+- Orca plugin (0.7.3), for the Orca community directory's review (#166): "Install ARI" installs one exact version, this release's, never npm's `latest`: `npm i -g --ignore-scripts agent-run-inspector@0.33.3`. The version is `ARI_VERSION` in `plugin/src/text.ts`; a root test fails when it (or the one in `plugin/README.md`) isn't `package.json`'s, so a release can't forget it. `--ignore-scripts` changes nothing in ARI (no dependencies, no install scripts).
+- Orca plugin: its service step is `ari service install --no-open --no-dock`: a press never edits `com.apple.dock` or restarts the Dock.
+- Orca plugin: the install card (before a press, after a failure, and without Node) and `plugin/README.md` say what the install leaves outside Orca, kept when the plugin is removed: the two LaunchAgents, `~/Applications/Agent Run Inspector.app`, `~/.config/agent-run-inspector/service.json`, `~/Library/Logs/agent-run-inspector.log` (and `ari-reports/`), and how to remove them (`ari service uninstall`, `npm uninstall -g agent-run-inspector`).
+
+### Changed
+
+- Orca plugin: the card's commands (and the running step's label, now the exact command) wrap at their spaces, under themselves past the "$ ", clear of Copy: at 320 px the longer npm line was cut, scrolling sideways, or split as "agent-" / "inspector".
+- Orca plugin: the card's note is in `--mute` (4.6:1 light, 5.7:1 dark; `--dim` was 2.7:1 and 3.5:1), still 11 px, and split into a lead line, one path a line in mono (breaking only after a `/` or a `.`, an extension kept with its name, never at a hyphen), then the two remove commands.
+- Orca plugin: `docs/screenshots/plugin-install-{idle,failed,nonode,running}-dark.png` are re-shot; `plugin-install-missing-{dark,light}.png` are new (the card at 2×).
+
 ## [0.33.2] - 2026-12-08
 
 ### Changed
@@ -817,7 +831,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.2...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.3...HEAD
+[0.33.3]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.2...v0.33.3
 [0.33.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.1...v0.33.2
 [0.33.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.0...v0.33.1
 [0.33.0]: https://github.com/th-yong/agent-run-inspector/compare/v0.32.0...v0.33.0
