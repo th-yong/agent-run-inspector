@@ -138,9 +138,17 @@ updShow.addEventListener('click', () => {
 })
 updX.addEventListener('click', () => { // no animation: nothing under it jumps twice
   gone = ARI_VERSION; upd.hidden = true
+  sum.focus() // not the page body: the summary right under where it was
   void orca.plugin.request('update.dismiss').catch(() => {}) // the worker keeps it (storage:own)
 })
 updCopy.addEventListener('click', () => void copyCommands(updCopy, updLines, false))
+/** "available" goes when the line overflows, measured: version strings vary ("0.33.6-rc.1"). */
+function fitUpd() {
+  if (upd.hidden) return
+  upd.classList.remove('short')
+  if (updText.scrollWidth > updText.clientWidth) upd.classList.add('short')
+}
+new ResizeObserver(fitUpd).observe(upd)
 
 /** A command's words, each kept whole when it wraps: never "agent-" / "inspector". */
 /** The note: its lead, one path a line (a break only after a / or a .), then how to remove it. */
@@ -200,7 +208,7 @@ function paintCard(s: TeamState): void {
   }
 }
 const live = el('div', 'live') // what goes .45 and still when the data is old
-const sum = el('div', 'sum'); const sumText = el('b'); const sumAge = el('span'); sum.append(sumText, sumAge)
+const sum = el('div', 'sum'); sum.tabIndex = -1; const sumText = el('b'); const sumAge = el('span'); sum.append(sumText, sumAge) // focusable from script: where × leaves focus
 // the header: ‹ range [Now →] › (the Team view's, "Now →" for space)
 const pager = el('div', 'pager')
 const earlier = el('button', 'page', '‹'); earlier.type = 'button'; earlier.setAttribute('aria-label', 'Earlier')
@@ -823,6 +831,7 @@ function paint(): void {
     updText.replaceChildren('Update', el('span', 'av', ' available'), ': ', el('code', '', n.from), ' → ', el('code', '', n.to))
     updLines.replaceChildren(...n.commands.map((l) => { const d = el('div'); d.append(el('span', 'd', '$ '), ...whole(l)); return d }))
   }
+  fitUpd()
   if (live.hidden || !team) return
   live.classList.toggle('frozen', still())
   sumText.textContent = still() ? `Last known: ${summary(countsOf(team))}` : summary(countsOf(team))
