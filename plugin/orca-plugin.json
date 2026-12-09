@@ -2,10 +2,11 @@
   "manifestVersion": 2,
   "id": "agent-run-inspector-team",
   "name": "Agent Run Inspector Team",
-  "version": "0.7.3",
-  "description": "Which bot is doing what, and who handed what to whom: the Team view's bars from a running Agent Run Inspector.",
+  "version": "0.7.4",
+  "description": "See which bot is doing what, who asked whom, and what is still waiting, on one timeline in Orca's sidebar.",
   "license": "MIT",
   "repository": "https://github.com/th-yong/agent-run-inspector",
+  "icon": "assets/icon.png",
   "engines": {
     "orca": ">=1.4.248"
   },
@@ -14,20 +15,38 @@
   "main": "src/worker.ts",
   "cover": {
     "path": "assets/cover.webp",
-    "alt": "Team panel at 320 px, made-up bots: requests as named boxes on one timeline, an open question tinted with its age, idle time folded. Dark."
+    "alt": "Your bots' day, on one timeline: the Team panel on made-up bots, with a legend for done, open handoff, open question and waiting on."
   },
   "screenshots": [
     {
-      "path": "assets/cover.webp",
-      "alt": "Team panel at 320 px, made-up bots: requests as named boxes on one timeline, an open question tinted with its age, idle time folded. Dark.",
-      "caption": "The team's requests in the right sidebar",
-      "theme": "dark"
+      "path": "assets/2-lanes.webp",
+      "alt": "Team panel lanes on made-up bots, with notes on waiting on, an open question, +N, an open handoff and folded time.",
+      "caption": "Every ask sits on the bot that got it"
     },
     {
-      "path": "assets/screenshot-light.webp",
-      "alt": "Team panel at 320 px, made-up bots: requests as named boxes on one timeline, an open question tinted with its age, idle time folded. Light.",
-      "caption": "The team's requests in the right sidebar",
-      "theme": "light"
+      "path": "assets/3-tap-a-box.webp",
+      "alt": "A tapped open question in the Team panel: its sheet says who asked whom, that it is waiting, and when it was sent.",
+      "caption": "Tap a box to read the whole ask"
+    },
+    {
+      "path": "assets/4-at-a-glance.webp",
+      "alt": "The Team panel status line (1 working, 3 pending) and the list of requests still open, each with its age.",
+      "caption": "What is running, and what is still open"
+    },
+    {
+      "path": "assets/5-scroll-back.webp",
+      "alt": "The Team panel at 790 px in the light theme, scrolled back to the start of the loaded hours.",
+      "caption": "Scroll back through the day"
+    },
+    {
+      "path": "assets/6-install.webp",
+      "alt": "The install card in dark and light: Install ARI, the two commands, and what stays on your Mac.",
+      "caption": "Not running yet? Install it from the panel"
+    },
+    {
+      "path": "assets/7-bot-detail.webp",
+      "alt": "A bot's detail in the Team panel: what it is on, its work items and its last hour.",
+      "caption": "Tap a bot to see what it is on"
     }
   ],
   "contributes": {
