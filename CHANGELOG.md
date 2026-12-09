@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.5] - 2026-12-09
+
+### Changed
+
+- Orca plugin (0.7.5): the catalog images, with Designer's follow-ups from 0.33.4. Screenshot 7's line ("Its current step, its work items and what it sent or got in the last hour.") is on one line, and its ← button is shot without a focus ring. Screenshot 4 and the cover say "○2 pending", the two asks the open list shows (the harness's demo counts only; the panel is unchanged). Screenshot 2's "Folded time" note points at the "⋯25m" fold label on the axis. Screenshot 3 starts on a row line, the top of the Dev row. Screenshot 6 shows the new pinned version.
+- "Install ARI" installs `agent-run-inspector@0.33.5` (`ARI_VERSION`, kept equal to `package.json`'s).
+
 ## [0.33.4] - 2026-12-09
 
 ### Changed
@@ -839,7 +846,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.4...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.5...HEAD
+[0.33.5]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.4...v0.33.5
 [0.33.4]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.3...v0.33.4
 [0.33.3]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.2...v0.33.3
 [0.33.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.1...v0.33.2

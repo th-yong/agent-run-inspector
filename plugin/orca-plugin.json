@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "agent-run-inspector-team",
   "name": "Agent Run Inspector Team",
-  "version": "0.7.4",
+  "version": "0.7.5",
   "description": "See which bot is doing what, who asked whom, and what is still waiting, on one timeline in Orca's sidebar.",
   "license": "MIT",
   "repository": "https://github.com/th-yong/agent-run-inspector",
@@ -30,7 +30,7 @@
     },
     {
       "path": "assets/4-at-a-glance.webp",
-      "alt": "The Team panel status line (1 working, 3 pending) and the list of requests still open, each with its age.",
+      "alt": "The Team panel status line (1 working, 2 pending) and the list of requests still open, each with its age.",
       "caption": "What is running, and what is still open"
     },
     {
