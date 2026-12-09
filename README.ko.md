@@ -9,7 +9,7 @@
 
 Claude Code 와 Codex CLI 의 에이전트 실행(Orca 봇 포함)을 로컬 브라우저에서 실시간으로 보는 읽기 전용 도구입니다. 누가 누구를 불렀는지, 호출마다 비용이 얼마인지, 어디서 실패했는지 한눈에 봅니다.
 
-![데모: Home 에 이 컴퓨터의 부하와 "Add rate limiting to the login API" 실행이 실시간 흐름으로 보이고, orchestrator 아래 planner, backend-dev, test-writer 가 일하며 호출이 이벤트 스트림에 흘러갑니다. 실행을 열면 reviewer 가 끝나고 PR 이 열리는 에이전트 그래프가 보입니다](docs/demo.webp)
+![데모, 지어낸 데이터: Home 의 Work 뷰에 이 컴퓨터의 부하, 실행 중인 run, Orca 봇 여섯과 그 work item 이 보입니다. work item 카드, 그 Activity, 실행 중인 worker 가 있는 봇의 그래프와 호출 하나의 상세, Timeline 을 차례로 열고, Team 뷰에서 이전 시간으로 스크롤했다가 지금으로 돌아와 work 하나를 골라 단계를 봅니다. 마지막은 같은 일을 하는 Orca 사이드바 플러그인입니다](docs/demo.webp)
 
 ## Get started
 

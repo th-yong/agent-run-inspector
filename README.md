@@ -9,7 +9,7 @@ English | [한국어](README.ko.md)
 
 A local, read-only inspector for Claude Code and Codex CLI agent runs, Orca bots included: see who called whom, what each call cost and where it failed, live, in your browser.
 
-![Demo: Home shows this machine's load and the run "Add rate limiting to the login API" as a live flow: the orchestrator, then a planner, a backend developer and a test writer working, with their calls scrolling in the event stream; opening the run shows the agent graph as the reviewer finishes and a pull request is opened](docs/demo.webp)
+![Demo, made-up data: Home's Work view with this machine's load, a live run and six Orca bots with their work items; a work item's card, its Activity, the bot's graph with a running worker and one call's details, the Timeline; the Team view scrolled back to earlier hours and back to now, one work picked with its steps; the Orca sidebar plugin doing the same](docs/demo.webp)
 
 ## Get started
 
