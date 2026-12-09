@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.4] - 2026-12-09
+
+### Changed
+
+- Orca plugin (0.7.4): a new catalog page, from Designer's draft. The plugin has an icon (`assets/icon.png`, 512 px: three boxes on two lanes, closed, open handoff, open question, with a dotted "now" line). The cover (`assets/cover.webp`, 1600×1000) says "Your bots' day, on one timeline." with a legend of the box kinds, and six screenshots (1920×1200) say what each part does: the lanes with notes (waiting on, open question, +N, open handoff, folded time), a tapped box's sheet, the status line and the open list, scrolling back in light at 790 px, the install card in dark and light, and a bot's detail. The panel in them is the harness on made-up data (`plugin/src/fake.ts`), drawn at 3×, not enlarged; `scripts/plugin-store/make.sh` makes them all again.
+- Orca plugin: its catalog line is "See which bot is doing what, who asked whom, and what is still waiting, on one timeline in Orca's sidebar." The screenshots no longer carry a `theme`, so both themes see all six; `assets/screenshot-light.webp` is gone (the light panel is screenshot 4).
+- "Install ARI" installs `agent-run-inspector@0.33.4` (`ARI_VERSION`, kept equal to `package.json`'s).
+
 ## [0.33.3] - 2026-12-09
 
 ### Security
@@ -831,7 +839,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.3...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.4...HEAD
+[0.33.4]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.3...v0.33.4
 [0.33.3]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.2...v0.33.3
 [0.33.2]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.1...v0.33.2
 [0.33.1]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.0...v0.33.1

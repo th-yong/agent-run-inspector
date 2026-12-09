@@ -1,0 +1,7 @@
+# shoot.sh <out.png> <panel query> <w> <h> [JS run with d = panel document, click(el), wait(ms)]  -> 3x PNG (DPR 2 x scale 1.5) + <out>.json info
+S=$(cd "$(dirname "$0")" && pwd); OUT=$S/$1; Q=$2; W=$3; H=$4; X=${5:-}
+timeout 170 aside repl "const pg = await openTab('http://127.0.0.1:7461/shot.html?q=$Q&w=$W&h=$H'); await pg.waitForTimeout(2500);
+const info = await pg.evaluate(async () => { document.querySelectorAll('[id^=immersive-translate]').forEach((e) => e.remove()); const d = document.querySelector('iframe').contentDocument; const wait = (ms) => new Promise((ok) => setTimeout(ok, ms)); const click = (el) => el.dispatchEvent(new MouseEvent('click', { bubbles: true })); let out = null; $X; await wait(900); document.querySelectorAll('[id^=immersive-translate]').forEach((e) => e.remove()); return { dpr: devicePixelRatio, height: d.documentElement.scrollHeight, out, popup: !!document.querySelector('[id^=immersive-translate]') } });
+console.log('INFO', JSON.stringify(info)); const shotH = Math.min($H, info.height) * 1.5;
+const bb = await pg.screenshot({ clip: { x: 0, y: 0, width: $W * 1.5, height: shotH } }); console.log('B64', Buffer.from(bb).toString('base64')); await closeTab(pg)" > "$OUT.txt" 2>&1
+grep -E "INFO|rror" "$OUT.txt" | cut -c1-3000; grep '^INFO' "$OUT.txt" | cut -c6- > "$OUT.json"; grep '^B64' "$OUT.txt" | cut -c5- | base64 -d > "$OUT"; rm "$OUT.txt"; sips -g pixelWidth -g pixelHeight "$OUT" | tail -2 | awk '{printf "%s ", $2}'; echo

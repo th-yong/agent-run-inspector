@@ -143,7 +143,7 @@ test('a press: npm on PATH, npm i -g then ari service install by absolute path, 
   await t.worker.request('install.start')
   const s = await t.until((x) => x.install?.phase === 'done')
   assert.equal(s.status, 'ok')
-  assert.deepEqual(ran().filter((x) => !x.includes(' -lc ')), [`${npm} i -g --ignore-scripts agent-run-inspector@0.33.3`, `${join(t.bin, 'ari')} service install --no-open --no-dock`])
+  assert.deepEqual(ran().filter((x) => !x.includes(' -lc ')), [`${npm} i -g --ignore-scripts agent-run-inspector@0.33.4`, `${join(t.bin, 'ari')} service install --no-open --no-dock`])
   assert.ok(calls.every((c) => c.opts.shell === false && !c.file.includes('sudo')))
   assert.ok(calls.find((c) => c.file === npm)!.opts.env!.PATH!.startsWith(t.bin), 'npm\'s node is beside it')
   assert.equal(calls.find((c) => c.file === npm)!.opts.env!.ELECTRON_RUN_AS_NODE, undefined)
@@ -165,7 +165,7 @@ test('npm only in the login shell (nvm, Homebrew): found with $SHELL -lc, run by
   await t.worker.request('install.start')
   await t.until((x) => x.install?.phase === 'done')
   assert.deepEqual(calls[0].args, ['-lc', 'printf "npm=%s\\nari=%s\\n" "$(command -v npm)" "$(command -v ari)"'])
-  assert.deepEqual(ran().slice(1), [`${npm} i -g --ignore-scripts agent-run-inspector@0.33.3`, `${join(nvm, 'ari')} service install --no-open --no-dock`])
+  assert.deepEqual(ran().slice(1), [`${npm} i -g --ignore-scripts agent-run-inspector@0.33.4`, `${join(nvm, 'ari')} service install --no-open --no-dock`])
   assert.ok(calls[1].opts.env!.PATH!.startsWith(nvm))
 })
 
@@ -195,7 +195,7 @@ test('a permission error: failed at 1/2, "permission", the output redacted; no a
   assert.deepEqual([s.install?.cause, s.install?.step, s.install?.steps], ['permission', 1, 2])
   assert.equal(s.install?.tail?.length, 4)
   assert.ok(!JSON.stringify(s.install).includes('/Users/someone'))
-  assert.deepEqual(ran().filter((x) => !x.includes(' -lc ')), [`${npm} i -g --ignore-scripts agent-run-inspector@0.33.3`])
+  assert.deepEqual(ran().filter((x) => !x.includes(' -lc ')), [`${npm} i -g --ignore-scripts agent-run-inspector@0.33.4`])
   // "Try again" runs it again, once
   await t.worker.request('install.start')
   await t.until((x) => calls.filter((c) => c.file === npm).length === 2 && x.install?.phase === 'failed')
@@ -260,7 +260,7 @@ test('Copy: pbcopy by absolute path with the commands, nothing else', async () =
   assert.deepEqual(await t.worker.request('install.copy', { ari: false }), { ok: true })
   assert.deepEqual(await t.worker.request('install.copy', { ari: true }), { ok: true })
   assert.deepEqual(calls.map((c) => [c.file, c.args, c.stdin]), [
-    ['/usr/bin/pbcopy', [], 'npm i -g --ignore-scripts agent-run-inspector@0.33.3\nari service install --no-open --no-dock'], ['/usr/bin/pbcopy', [], 'ari service install --no-open --no-dock']])
+    ['/usr/bin/pbcopy', [], 'npm i -g --ignore-scripts agent-run-inspector@0.33.4\nari service install --no-open --no-dock'], ['/usr/bin/pbcopy', [], 'ari service install --no-open --no-dock']])
 })
 
 test('redact: colour codes, tokens, the sign-in link, the home folder; 4 lines', () => {

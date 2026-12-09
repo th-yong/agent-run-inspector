@@ -16,7 +16,7 @@ Orca's approval screen lists only `storage:own` (the last team, shown while ARI 
 2. Sends `GET /api/team`, `GET /api/team?from=&to=` (an hour) when you scroll to earlier time (and, to tell an old ARI from a wrong token, `GET /api/meta`) to that port on `127.0.0.1`, with the token as `Authorization: Bearer`.
 
 3. To find npm and ari: looks along its PATH (files only). When neither is there and ARI isn't running, the card's first showing in the panel asks your login shell once (`$SHELL -lc`, a fixed `command -v npm` and `command -v ari`, 5 s at most); "Check again" asks it again. That lookup only reads; npm and ari never run before a press.
-4. Only after a press on "Install ARI" or "Try again": runs `npm i -g --ignore-scripts agent-run-inspector@0.33.3` (skipped when `ari` is installed), then `ari service install --no-open --no-dock`, each by absolute path with fixed arguments, no shell and no sudo, at most 3 min and 1 min. The version is exact: this release's ARI, the same repo commit (`ARI_VERSION` in `src/text.ts`; a test fails when it isn't the repo's `package.json` version), never `latest`. ARI has no dependencies and no install scripts, so `--ignore-scripts` changes nothing in it. `--no-dock` leaves your Dock alone (no `com.apple.dock` edit, no `killall Dock`). Their output is redacted (tokens, the sign-in link, your home folder) before the panel shows its last 4 lines.
+4. Only after a press on "Install ARI" or "Try again": runs `npm i -g --ignore-scripts agent-run-inspector@0.33.4` (skipped when `ari` is installed), then `ari service install --no-open --no-dock`, each by absolute path with fixed arguments, no shell and no sudo, at most 3 min and 1 min. The version is exact: this release's ARI, the same repo commit (`ARI_VERSION` in `src/text.ts`; a test fails when it isn't the repo's `package.json` version), never `latest`. ARI has no dependencies and no install scripts, so `--ignore-scripts` changes nothing in it. `--no-dock` leaves your Dock alone (no `com.apple.dock` edit, no `killall Dock`). Their output is redacted (tokens, the sign-in link, your home folder) before the panel shows its last 4 lines.
 5. Only after a press on "Copy": runs `/usr/bin/pbcopy` with those commands.
 
 Beyond what those commands do themselves (npm reaches its registry): no other files, no other network, and no install before a press.
@@ -63,5 +63,7 @@ orca plugin dev watch .       # loads it into Orca (asks for approval)
 ```
 
 The panel is an HTML page (`src/panel.html`, `panel.ts`, `panel.css`); what it shows is `src/view.ts`, tested in Node. Its bar layout `src/lane-layout.js` and its strip of hours `src/team-strip.js` are ARI's `web/lane-layout.js` and `web/team-strip.js`, copied: edit those and run `npm run plugin:copy` at the repo root (a test fails when they differ).
+
+The catalog images (`assets/icon.png`, `cover.webp` and the six screenshots) come from `bash scripts/plugin-store/make.sh` at the repo root: the panel on `src/fake.ts` at 3× in Designer's frames (needs `aside`, Pillow and `rsvg-convert`).
 
 `orca plugin test` and `check` run the real worker, which reads your real `service.json` unless you set `XDG_CONFIG_HOME` to another folder first.

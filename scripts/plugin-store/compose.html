@@ -1,0 +1,142 @@
+<!doctype html><html><head><meta charset="utf-8"><title>ARI plugin catalog frames</title>
+<style>
+:root{--ink:#ecedef;--mute:#9a9ca3;--dim:#6c6e75;--edge:#2a2c31;--bg:#0e0f11;--run:#6fd08f;--warn:#d4a04a;
+ --lead:#e8a27c;--plan:#b4a7e8;--des:#e3a1bd;--rev:#93b9e3;--dev:#dcc56a;--qa:#8fd0a5}
+*{box-sizing:border-box}
+body{margin:0;background:#555;font-family:"Inter",-apple-system,BlinkMacSystemFont,"SF Pro Display",system-ui,sans-serif;color:var(--ink);display:grid;gap:40px;padding:40px;justify-content:center}
+.f{color:var(--ink);width:1600px;height:1000px;position:relative;overflow:hidden;border-radius:0;
+ background:radial-gradient(1200px 700px at 78% 40%,#1a1c21 0%,#121316 55%,var(--bg) 100%)}
+.f.light{--ink:#16171a;--mute:#5d6068;--dim:#8a8d94;--edge:#dfe0e4;background:radial-gradient(1200px 700px at 78% 40%,#ffffff 0%,#f4f5f7 60%,#eceef1 100%)}
+.eb{font:600 13px/1 ui-monospace,"SF Mono",Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--mute);display:flex;align-items:center;gap:10px}
+.eb img,.eb svg{width:28px;height:28px}
+h1{font-weight:650;font-size:76px;line-height:1.02;letter-spacing:-.035em;margin:22px 0 0}
+h2{font-weight:650;font-size:52px;line-height:1.06;letter-spacing:-.03em;margin:18px 0 0}
+p.sub{font-size:22px;line-height:1.5;color:var(--mute);margin:22px 0 0;max-width:560px}
+.lg{display:grid;grid-template-columns:auto 1fr;gap:16px 16px;margin-top:44px;align-items:center;font-size:17px}
+.lg i{display:block;width:54px;height:22px;border-radius:5px}
+.lg span{color:var(--ink)} .lg em{font-style:normal;color:var(--mute)}
+.shot{position:absolute;border-radius:16px;overflow:hidden;border:1px solid var(--edge);box-shadow:0 40px 90px -30px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.02)}
+.shot img{display:block;width:100%}
+.light .shot{box-shadow:0 40px 80px -36px rgba(20,24,40,.35)}
+.n{position:absolute;font-size:16px;line-height:1.4;width:300px}
+.n b{display:block;font-weight:600;color:var(--ink)} .n span{color:var(--mute)}
+svg.ln{position:absolute;inset:0;pointer-events:none}
+svg.ln path{fill:none;stroke:var(--dim);stroke-width:1}
+svg.ln circle{fill:var(--bg);stroke:var(--ink);stroke-width:1.5}
+.light svg.ln circle{fill:#fff}
+.lbl{position:absolute;top:24px;left:24px;font:12px ui-monospace,Menlo,monospace;color:#fff;background:#000a;padding:4px 8px;border-radius:4px;z-index:9}
+body.one{padding:0;display:block;background:#000}body.one .f{zoom:.75}body.one>*{display:none!important}body.one>.on{display:block!important}body.one .lbl{display:none}
+</style></head><body><script>addEventListener("DOMContentLoaded",()=>{const h=location.hash.slice(1);if(h){document.body.classList.add("one");document.getElementById(h).classList.add("on")}})</script>
+
+<!-- ICON 512 -->
+<div id="ic" style="display:flex;gap:40px;align-items:center;background:#1b1c1f;padding:40px;border-radius:12px">
+<svg id="icon" width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+ <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#23252b"/><stop offset="1" stop-color="#121316"/></linearGradient></defs>
+ <rect width="512" height="512" rx="112" fill="url(#g)"/>
+ <rect x="1" y="1" width="510" height="510" rx="111" fill="none" stroke="#ffffff" stroke-opacity=".08" stroke-width="2"/>
+ <!-- lanes -->
+ <g stroke="#ffffff" stroke-opacity=".07" stroke-width="3"><line x1="96" y1="196" x2="416" y2="196"/><line x1="96" y1="286" x2="416" y2="286"/></g>
+ <!-- now line -->
+ <line x1="392" y1="108" x2="392" y2="404" stroke="#ffffff" stroke-opacity=".22" stroke-width="4" stroke-dasharray="2 12" stroke-linecap="round"/>
+ <!-- closed bar -->
+ <rect x="96" y="134" width="170" height="40" rx="12" fill="#ffffff" fill-opacity=".16"/>
+ <circle cx="122" cy="154" r="9" fill="#e8a27c"/>
+ <!-- open handoff -->
+ <rect x="168" y="222" width="210" height="40" rx="12" fill="#dcc56a" fill-opacity=".22" stroke="#dcc56a" stroke-width="4"/>
+ <circle cx="194" cy="242" r="9" fill="#e8a27c"/>
+ <rect x="356" y="230" width="8" height="24" rx="3" fill="#dcc56a"/>
+ <!-- open question -->
+ <rect x="128" y="312" width="190" height="40" rx="12" fill="#e3a1bd" fill-opacity=".2" stroke="#e3a1bd" stroke-width="4" stroke-dasharray="12 8"/>
+ <circle cx="154" cy="332" r="9" fill="#b4a7e8"/>
+ <rect x="296" y="320" width="8" height="24" rx="3" fill="#e3a1bd"/>
+</svg>
+<div style="display:grid;gap:24px;justify-items:center">
+ <svg width="128" height="128"><use href="#icon" transform="scale(.25)"/></svg>
+ <svg width="64" height="64"><use href="#icon" transform="scale(.125)"/></svg>
+ <svg width="32" height="32"><use href="#icon" transform="scale(.0625)"/></svg>
+</div>
+</div>
+
+<!-- 1 COVER -->
+<div class="f" id="f1"><span class="lbl">cover · 1600×1000</span>
+ <div style="position:absolute;left:120px;top:150px;width:680px">
+  <div class="eb"><svg viewBox="0 0 512 512"><use href="#icon"/></svg>Agent Run Inspector · Team</div>
+  <h1>Your bots’ day,<br>on one timeline.</h1>
+  <p class="sub">Who is doing what, who asked whom, and what is still waiting, live in Orca’s sidebar.</p>
+  <div class="lg">
+   <i style="background:rgba(255,255,255,.14)"></i><span>Done <em>· took 3m</em></span>
+   <i style="background:rgba(220,197,106,.2);border:1.5px solid var(--dev)"></i><span>Handed off, still open</span>
+   <i style="background:rgba(227,161,189,.18);border:1.5px dashed var(--des)"></i><span>Asked a question, no reply yet</span>
+   <i style="display:flex;align-items:center;font:italic 15px system-ui;color:var(--mute);width:auto;height:auto;background:none">waiting on</i><span>Who this bot is waiting for</span>
+  </div>
+ </div>
+ <div class="shot" style="left:860px;top:120px;width:640px;height:740px"><img src="dark.png"></div>
+</div>
+
+<!-- 2 LANES -->
+<div class="f" id="f2"><span class="lbl">screenshot 1 · lanes</span>
+ <div style="position:absolute;left:120px;top:110px;width:390px">
+  <div class="eb">Team timeline</div>
+  <h2>Every ask sits on the bot that got it.</h2>
+  <p class="sub" style="font-size:20px">One row per bot. Each box is one request, as wide as its name, placed when it was sent.</p>
+ </div>
+ <div class="shot" style="left:560px;top:90px;width:640px;height:792px"><img src="dark.png" style="margin-top:-124px"></div>
+ <svg class="ln" viewBox="0 0 1600 1000"><path d="M1174 200 H1215 V202 H1240"/><circle cx="1174" cy="200" r="5"/><path d="M1168 328 H1215 V312 H1240"/><circle cx="1168" cy="328" r="5"/><path d="M1152 416 H1215 V422 H1240"/><circle cx="1152" cy="416" r="5"/><path d="M1168 448 H1215 V532 H1240"/><circle cx="1168" cy="448" r="5"/><path d="M1100 596 H1215 V642 H1240"/><circle cx="1100" cy="596" r="5"/></svg>
+ <div class="n" style="left:1255px;top:190px"><b>Waiting on</b><span>The asker’s row says who it waits for.</span></div>
+ <div class="n" style="left:1255px;top:300px"><b>Open question</b><span>Dashed, in the receiver’s colour, with a pulse at its edge.</span></div>
+ <div class="n" style="left:1255px;top:410px"><b>+N</b><span>More requests at the same moment. Tap to list them.</span></div>
+ <div class="n" style="left:1255px;top:520px"><b>Open handoff</b><span>Solid border. Its age turns amber after an hour.</span></div>
+ <div class="n" style="left:1255px;top:630px"><b>Folded time</b><span>“⋯8m” is a quiet stretch, squeezed so busy parts stay readable.</span></div>
+</div>
+
+<!-- 3 SHEET -->
+<div class="f" id="f3"><span class="lbl">screenshot 2 · tap a box</span>
+ <div style="position:absolute;left:120px;top:110px;width:560px">
+  <div class="eb">Details</div>
+  <h2>Tap a box to read the whole ask.</h2>
+  <p class="sub" style="font-size:20px">Who sent it, to whom, whether it is a handoff or a question, when it was sent and how long it has waited.</p>
+ </div>
+ <div class="shot" style="left:860px;top:90px;width:640px;height:808px"><img src="sheet.png" style="margin-top:0"></div>
+</div>
+
+<!-- 4 OPEN LIST -->
+<div class="f" id="f4"><span class="lbl">screenshot 3 · status + open list</span>
+ <div style="position:absolute;left:120px;top:110px;width:560px">
+  <div class="eb">At a glance</div>
+  <h2>What is running, and what is still open.</h2>
+  <p class="sub" style="font-size:20px">The top line counts working bots and pending asks. Below the lanes, every open request with its age.</p>
+ </div>
+ <div class="shot" style="left:860px;top:150px;width:640px;height:110px"><img src="dark.png" style="margin-top:-18px"></div>
+ <div class="shot" style="left:860px;top:300px;width:640px;height:390px"><img src="dark.png" style="margin-top:-730px"></div>
+</div>
+
+<!-- 5 SCROLL BACK (light) -->
+<div class="f light" id="f5"><span class="lbl">screenshot 4 · scroll back (light)</span>
+ <div style="position:absolute;left:120px;top:90px;width:1360px;display:flex;justify-content:space-between;align-items:end">
+  <div><div class="eb">Continuous scroll</div><h2>Scroll back through the day.</h2></div>
+  <p class="sub" style="font-size:20px;max-width:520px;margin:0">Older hours load as you scroll. “Back to now” returns to live. Works from a 320px sidebar to a wide panel.</p>
+ </div>
+ <div class="shot" style="left:120px;top:300px;width:1360px;height:580px"><img src="light790.png" style="width:1360px;margin-top:-55px"></div>
+</div>
+
+<!-- 6 INSTALL -->
+<div class="f" id="f6"><span class="lbl">screenshot 5 · install</span>
+ <div style="position:absolute;left:120px;top:110px;width:520px">
+  <div class="eb">Setup</div>
+  <h2>Not running yet? Install it from the panel.</h2>
+  <p class="sub" style="font-size:20px">One button runs the two steps, or copy them into your terminal. The card says what stays on your Mac and how to remove it.</p>
+ </div>
+ <div class="shot" style="left:720px;top:130px;width:400px;height:610px"><img src="inst-dark.png"></div>
+ <div class="shot" style="left:1150px;top:200px;width:400px;height:610px;border-color:#dfe0e4"><img src="inst-light.png"></div>
+</div>
+
+<!-- 7 BOT DETAIL -->
+<div class="f" id="f7"><span class="lbl">screenshot 6 · bot detail</span>
+ <div style="position:absolute;left:120px;top:110px;width:560px">
+  <div class="eb">Bot detail</div>
+  <h2>Tap a bot to see<br>what it is on.</h2>
+  <p class="sub" style="font-size:20px">Its current step, its work items and what it sent or got in the last hour.</p>
+ </div>
+ <div class="shot" style="left:860px;top:110px;width:640px;height:732px"><img src="bot.png" style="margin-top:-2px"></div>
+</div>
+</body></html>
