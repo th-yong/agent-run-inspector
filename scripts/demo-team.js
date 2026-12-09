@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// WARNING: writes into --home (bot folders, .claude/projects, orca/bot-items.sqlite): give it a new empty folder, never your real HOME.
 // README demo, part 2: a made-up Orca team in a fake HOME, so the real app shows the Work and Team views, a bot's
 // run, its worker and the worker's Orca work item. Six bots (shop-team-lead … shop-team-qa) trade requests over the
 // last three hours; Dev's worker "login-tests" keeps working (a tool call every few seconds) while this runs.
@@ -6,14 +7,23 @@
 //   Then, in the same <dir>: node scripts/demo-dev-project.js --out <dir>/.claude, and the server with only that HOME:
 //   env -i PATH="$PATH" HOME=<dir> ARI_ORCA_DIR=<dir>/orca node bin/cli.js --source claude --no-open --no-update-check
 // Only made-up data is written. Nothing is read from real run logs or Orca's files.
-import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { join } from 'node:path';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 const { values: opt } = parseArgs({ options: { home: { type: 'string' }, hold: { type: 'string' } } });
 if (!opt.home) throw new Error('--home <dir> is required');
 const HOME = opt.home;
+// Refuse the real HOME, and a folder whose .claude/projects holds anything but this demo's own runs.
+const real = (p) => { try { return realpathSync(p); } catch { return resolve(p); } };
+if (real(HOME) === real(homedir())) { console.error('demo-team: --home is your real home folder; give it a new empty folder'); process.exit(1); }
+const DEMO_PROJECTS = /^(-.*-orca-bots-shop-team-[a-z]+|-work-shop-worktrees-login-tests|-Users-dev-shop-api)$/;
+let found = [];
+try { found = readdirSync(join(HOME, '.claude', 'projects')); } catch { /* none yet */ }
+const other = found.filter((d) => !DEMO_PROJECTS.test(d));
+if (other.length) { console.error(`demo-team: ${join(HOME, '.claude', 'projects')} has ${other.length} folder(s) that are not this demo's; give --home a new empty folder`); process.exit(1); }
 const holdMs = (Number(opt.hold ?? 600) || 0) * 1000;
 const now = Date.now();
 const M = 60_000;
