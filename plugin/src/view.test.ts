@@ -328,7 +328,7 @@ test('install card, not running: "Install ARI" and the two commands it would run
   const team = fakeTeam(NOW)
   const c = installCard({ status: 'off', team, install: { phase: 'idle', ari: false } }, team.at + 5 * M)!
   assert.deepEqual(B(c), { kind: 'idle', title: "Agent Run Inspector isn't running", button: { text: 'Install ARI', act: 'start', quiet: false },
-    commands: ['npm i -g --ignore-scripts agent-run-inspector@0.33.5', 'ari service install --no-open --no-dock'] })
+    commands: ['npm i -g --ignore-scripts agent-run-inspector@0.33.6', 'ari service install --no-open --no-dock'] })
   assert.equal(c.body, 'Install it here, or run these yourself.')
   assert.equal(c.faint, 'Last data 5m ago')
   assert.equal(c.tone, 'neutral')
@@ -342,7 +342,7 @@ test('install card, not running: "Install ARI" and the two commands it would run
 
 test('install card, installing: the step of the two, its half of the bar, 4 output lines, the button locked', () => {
   const one = installCard({ status: 'off', team: null, install: { phase: 'running', ari: false, step: 1, steps: 2, tail: ['a', 'b'] } })!
-  assert.deepEqual([one.kind, one.stepOf, one.label, one.progress, one.tail], ['running', '1/2', 'npm i -g --ignore-scripts agent-run-inspector@0.33.5', { from: 0, to: 50 }, ['a', 'b']])
+  assert.deepEqual([one.kind, one.stepOf, one.label, one.progress, one.tail], ['running', '1/2', 'npm i -g --ignore-scripts agent-run-inspector@0.33.6', { from: 0, to: 50 }, ['a', 'b']])
   assert.deepEqual(one.button, { text: 'Installing…', act: null, quiet: false })
   assert.equal(one.commands, undefined, 'no Copy mid-run')
   const two = installCard({ status: 'off', team: null, install: { phase: 'running', ari: false, step: 2, steps: 2, tail: [] } })!
@@ -358,7 +358,7 @@ test('install card, failed: the cause in a line, the output, "Try again" and Cop
   assert.ok(p.note?.remove.includes('ari service uninstall'), 'a failed card says it too')
   assert.deepEqual([p.kind, p.tone, p.title, p.body, p.copyFirst, p.button], ['failed', 'warning', '⚠ Install failed at step 1/2',
     'No permission for global npm installs. Run the commands in your terminal.', true, { text: 'Try again', act: 'start', quiet: true }])
-  assert.deepEqual(p.commands, ['npm i -g --ignore-scripts agent-run-inspector@0.33.5', 'ari service install --no-open --no-dock'])
+  assert.deepEqual(p.commands, ['npm i -g --ignore-scripts agent-run-inspector@0.33.6', 'ari service install --no-open --no-dock'])
   assert.deepEqual(p.tail, ['x'])
   const n = failed('network')
   assert.deepEqual([n.body, n.copyFirst, n.button?.quiet], ["Couldn't reach the npm registry.", false, false])
@@ -375,7 +375,7 @@ test('install card, node/npm missing: neutral, no Install button, the commands w
   assert.ok(c.note?.remove.includes('ari service uninstall'), 'and the no-Node card')
   assert.deepEqual([c.kind, c.tone, c.title, c.body, c.button, c.check], ['nonode', 'neutral', "Node.js and npm weren't found",
     'Install Node.js 18+ (nodejs.org, nvm or Homebrew), then run:', undefined, true])
-  assert.deepEqual(c.commands, ['npm i -g --ignore-scripts agent-run-inspector@0.33.5', 'ari service install --no-open --no-dock'])
+  assert.deepEqual(c.commands, ['npm i -g --ignore-scripts agent-run-inspector@0.33.6', 'ari service install --no-open --no-dock'])
 })
 
 test('install card, done: "Connected to Agent Run Inspector" for 1.5 s, then none (the team draws)', () => {

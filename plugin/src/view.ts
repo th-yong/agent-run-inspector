@@ -1,6 +1,6 @@
 // What the panel shows, as data (pure: no DOM), so `orca plugin test` reads it in Node. src/panel.ts draws it.
 import type { Install, Lanes, Request, Team, TeamState, Work } from './protocol'
-import { COMMANDS, commandsOf, LEAVES, MIN_ARI, STEP_MS } from './text'
+import { ARI_VERSION, COMMANDS, commandsOf, LEAVES, MIN_ARI, STEP_MS } from './text'
 import { circled, cleanTitle, textW, type BarIn } from './lane-layout.js'
 import { openNow, rangeText, timeAt } from './team-strip.js'
 
@@ -193,6 +193,33 @@ export function problemOf(s: TeamState): Problem | null {
     default:
       return null
   }
+}
+
+/** Semver order of two versions: <0, 0 or >0; null when either is not one ("", "latest", "1.2"). A prerelease comes
+ *  before its release (0.33.6-rc.1 < 0.33.6); build metadata does not count. */
+export function compareVersions(a: string, b: string): number | null {
+  const re = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/
+  const x = re.exec(a.trim()); const y = re.exec(b.trim())
+  if (!x || !y) return null
+  for (let i = 1; i <= 3; i++) if (+x[i] !== +y[i]) return +x[i] - +y[i]
+  if (!x[4] || !y[4]) return x[4] ? -1 : y[4] ? 1 : 0
+  const p = x[4].split('.'); const q = y[4].split('.')
+  for (let i = 0; i < Math.min(p.length, q.length); i++) {
+    if (p[i] === q[i]) continue
+    const n = /^\d+$/.test(p[i]); const m = /^\d+$/.test(q[i])
+    return n && m ? +p[i] - +q[i] : n ? -1 : m ? 1 : p[i] < q[i] ? -1 : 1
+  }
+  return p.length - q.length
+}
+
+/** The quiet "Update available" strip over a working team: ARI is MIN_ARI or newer (else problemOf's box) but older
+ *  than the one this plugin pairs with. No button runs it: the two commands, to copy. */
+export type UpdateNotice = { from: string; to: string; commands: string[] }
+export function updateNotice(s: TeamState): UpdateNotice | null {
+  const v = s.status === 'ok' ? s.team?.version : null
+  if (typeof v !== 'string') return null
+  const min = compareVersions(v, MIN_ARI); const paired = compareVersions(v, ARI_VERSION)
+  return min != null && min >= 0 && paired != null && paired < 0 ? { from: v, to: ARI_VERSION, commands: [COMMANDS.npm, COMMANDS.service] } : null
 }
 
 export const CONNECTED_MS = 1_500 // "✓ Connected" shows this long, then the card fades and the team draws

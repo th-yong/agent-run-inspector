@@ -20,10 +20,10 @@
 // motion and a hidden page are still.
 // CSP rule as in ARI: no style attributes, only CSSOM (el.style.x).
 import type { Lanes, Request, Team, TeamState, TeamWindow } from './protocol'
-import { countsOf, summary } from './text'
+import { ARI_VERSION, countsOf, summary } from './text'
 import { axisKeep, barLayout, chainPaths, circled, cleanTitle, clearLabels, fitText, homeOf, keepFocus, laneRows, laneTaken, textW, waitLayout, type Bar, type More } from './lane-layout.js'
 import { addLive, addSlot, atStart, clock, day, liveFrom, liveOnly, mergeParts, openNow, range, roundTimes, stripAxis, tickStep, timeAt, trim, trimLive, wantEarlier, wantLater, type Strip } from './team-strip.js'
-import { ago, BAR, boxesOf, CONNECTED_MS, EDGE, edgeAt, installCard, type Card, BCW, type Measure, busyOf, cardOf, focusAfter, hm, ITEM_STATUS, labelText, LANE_GAP, laneArgs, laneTop, lastHourOf, listAfter, liveSince, liveWindow, nameColW, nameIn, nameRows, OPEN_SHOWN, openGroups, openRequests, problemOf, rangeLabel, ROW, SPAN, STATE_WORDS, storyOf, waitAt } from './view'
+import { ago, BAR, boxesOf, CONNECTED_MS, EDGE, edgeAt, installCard, type Card, BCW, type Measure, busyOf, cardOf, focusAfter, hm, ITEM_STATUS, labelText, LANE_GAP, laneArgs, laneTop, lastHourOf, listAfter, liveSince, liveWindow, nameColW, nameIn, nameRows, OPEN_SHOWN, openGroups, openRequests, problemOf, rangeLabel, ROW, updateNotice, SPAN, STATE_WORDS, storyOf, waitAt } from './view'
 
 const SVG = 'http://www.w3.org/2000/svg'
 const HEAD = 18; const DIVIDER = 14 // px (the Designer's rules; a row, its bars and lanes: view.ts ROW, BAR, LANE_GAP)
@@ -111,14 +111,34 @@ cardBtn.addEventListener('click', () => {
   cardBtn.setAttribute('aria-disabled', 'true') // the worker runs it once anyway
   void orca.plugin.request('install.start').catch(() => {})
 })
-copy.addEventListener('click', async () => {
+/** Copy: the worker puts the commands on the clipboard (`ari`: only the service step). */
+async function copyCommands(btn: HTMLButtonElement, lines: El, ari: boolean) {
   let ok = false
-  try { ok = (await orca.plugin.request('install.copy', { ari: Boolean(state.install?.ari) })).ok } catch { /* below */ }
-  if (!ok) { getSelection()?.selectAllChildren(cmdLines); return } // ponytail: no clipboard: the lines selected, for ⌘C
-  copy.textContent = 'Copied'; clearTimeout(copied)
-  copied = setTimeout(() => { copy.textContent = 'Copy' }, 1_500)
-})
+  try { ok = (await orca.plugin.request('install.copy', { ari })).ok } catch { /* below */ }
+  if (!ok) { getSelection()?.selectAllChildren(lines); return } // ponytail: no clipboard: the lines selected, for ⌘C
+  btn.textContent = 'Copied'; clearTimeout(copied)
+  copied = setTimeout(() => { btn.textContent = 'Copy' }, 1_500)
+}
+copy.addEventListener('click', () => void copyCommands(copy, cmdLines, Boolean(state.install?.ari)))
 check.addEventListener('click', () => void orca.plugin.request('install.check').catch(() => {}))
+
+// ---- the "Update available" strip (view.ts updateNotice): one quiet line, the commands behind Show, × per paired version ----
+const DISMISSED = 'ari-update-dismissed' // the ARI_VERSION whose notice was dismissed
+const dismissed = () => { try { return localStorage.getItem(DISMISSED) === ARI_VERSION } catch { return false } }
+const upd = el('div', 'upd'); upd.hidden = true
+const updLine = el('div', 'ul'); const updText = el('span', 'ut')
+const updShow = el('button', 'link us', 'Show'); updShow.type = 'button'; updShow.setAttribute('aria-expanded', 'false')
+const updX = el('button', 'ux', '×'); updX.type = 'button'; updX.setAttribute('aria-label', 'Dismiss update notice')
+const updCmds = el('div', 'cmd'); updCmds.id = 'upd-cmds'; updCmds.hidden = true; updShow.setAttribute('aria-controls', updCmds.id)
+const updCopy = el('button', 'cp', 'Copy'); updCopy.type = 'button'; const updLines = el('div')
+updCmds.append(updCopy, updLines); updLine.append(updText, updShow, updX); upd.append(updLine, updCmds)
+let updKey = ''
+updShow.addEventListener('click', () => {
+  const open = updCmds.hidden
+  updCmds.hidden = !open; updShow.textContent = open ? 'Hide' : 'Show'; updShow.setAttribute('aria-expanded', String(open))
+})
+updX.addEventListener('click', () => { try { localStorage.setItem(DISMISSED, ARI_VERSION) } catch { /* hidden for this panel only */ } upd.hidden = true }) // no animation: nothing under it jumps twice
+updCopy.addEventListener('click', () => void copyCommands(updCopy, updLines, false))
 
 /** A command's words, each kept whole when it wraps: never "agent-" / "inspector". */
 /** The note: its lead, one path a line (a break only after a / or a .), then how to remove it. */
@@ -205,7 +225,7 @@ sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-label', 'Request 
 const openHead = el('h4'); const openList = el('div', 'list'); const showAll = el('button', 'more'); showAll.type = 'button'
 const nothing = el('div', 'none', 'Nothing open')
 live.append(sum, pager, lanes, noneText, sheet, openHead, openList, showAll, nothing, openButton())
-main.append(box, card, empty, live)
+main.append(upd, box, card, empty, live)
 
 let all = false // "Show all N" pressed
 showAll.addEventListener('click', () => { all = true; paint() })
@@ -794,6 +814,13 @@ function paint(): void {
   if (s.status === 'loading') empty.replaceChildren(el('div', '', 'Loading the team…'))
   const team = s.team
   live.hidden = !team?.lanes || s.status === 'missing' || s.status === 'update'
+  const n = live.hidden ? null : updateNotice(s)
+  upd.hidden = !n || dismissed()
+  if (n && `${n.from}>${n.to}` !== updKey) {
+    updKey = `${n.from}>${n.to}`
+    updText.replaceChildren('Update', el('span', 'av', ' available'), ': ', el('code', '', n.from), ' → ', el('code', '', n.to))
+    updLines.replaceChildren(...n.commands.map((l) => { const d = el('div'); d.append(el('span', 'd', '$ '), ...whole(l)); return d }))
+  }
   if (live.hidden || !team) return
   live.classList.toggle('frozen', still())
   sumText.textContent = still() ? `Last known: ${summary(countsOf(team))}` : summary(countsOf(team))

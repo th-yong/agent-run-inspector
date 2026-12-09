@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "agent-run-inspector-team",
   "name": "Agent Run Inspector Team",
-  "version": "0.7.5",
+  "version": "0.7.6",
   "description": "See which bot is doing what, who asked whom, and what is still waiting, on one timeline in Orca's sidebar.",
   "license": "MIT",
   "repository": "https://github.com/th-yong/agent-run-inspector",
