@@ -13,7 +13,7 @@ for (const f of readdirSync(src)) {
 writeFileSync(`${out}/stub.js`, `const N0 = Date.now(), OFF = new Date(N0).setHours(17, 20, 0, 0) - N0; Date.now = ((n) => () => n() + OFF)(Date.now) // a fixed clock: 17:20 today
 const { fakeBusy, fakeLanes, fakeTeam } = await import('./fake.js')
 const M = 60_000, Q = new URLSearchParams(location.search), T0 = Date.now()
-const team = () => { const now = Date.now(); return { ...fakeTeam(now), lanes: fakeBusy(now) } }
+const team = () => { const now = Date.now(), t = fakeTeam(now); return { ...t, counts: { ...t.counts, pending: 2 }, lanes: fakeBusy(now) } } // pending = the 2 open asks the shot lists
 globalThis.orca = { shell: { openExternal() {} }, plugin: { on() {}, request: async (m, a) => {
   await new Promise((r) => setTimeout(r, 30))
   if (m === 'team.get') return Q.has('missing') ? { status: 'missing', team: null, install: { phase: 'idle', ari: false } } : { status: 'ok', team: team() }

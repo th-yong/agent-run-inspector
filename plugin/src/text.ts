@@ -5,7 +5,7 @@ import type { Team, TeamState } from './protocol'
 export const STEP_MS = { npm: 180_000, service: 60_000 }
 /** The exact Agent Run Inspector "Install ARI" installs: the repo's own version, released with this plugin (a test at
  *  the repo root fails when it isn't package.json's). Never a floating tag. */
-export const ARI_VERSION = '0.33.4'
+export const ARI_VERSION = '0.33.5'
 /** The commands it runs, as the card shows and Copy copies them (install.ts runs them as argument arrays). ARI has no
  *  install scripts, so --ignore-scripts takes nothing from it; --no-dock: the service install leaves the Dock alone. */
 export const COMMANDS = { npm: `npm i -g --ignore-scripts agent-run-inspector@${ARI_VERSION}`, service: 'ari service install --no-open --no-dock' }
