@@ -209,24 +209,22 @@ function paintCard(s: TeamState): void {
 }
 const live = el('div', 'live') // what goes .45 and still when the data is old
 const sum = el('div', 'sum'); sum.tabIndex = -1; const sumText = el('b'); const sumAge = el('span'); sum.append(sumText, sumAge) // focusable from script: where × leaves focus
-// ---- this computer's load (ARI 0.33.7+, only while this panel shows): one line, a tap opens three 15 min graphs ----
-const SPARK = { w: 30, h: 14 } // px, the Designer's (option D)
+// ---- this computer's load (ARI 0.33.7+, only while this panel shows): three tiles, a tap opens three 15 min graphs ----
+const SPARK = { w: 100, h: 16 } // the tile graph's viewBox: stretched to the tile (preserveAspectRatio none), 16 px tall
+const RES_NARROW = 180 // px of tiles (a panel of about 200): MEM goes, two columns
 const res = el('button', 'res'); res.type = 'button'; res.hidden = true; res.setAttribute('aria-haspopup', 'dialog')
 const resParts = (['cpu', 'mem', 'load'] as const).map((k) => {
   const g = el('span', `rg r-${k}`); const v = el('b')
-  const sp = svgEl('svg', { class: 'sp', width: SPARK.w, height: SPARK.h, viewBox: `0 0 ${SPARK.w} ${SPARK.h}`, 'aria-hidden': 'true' }) as SVGSVGElement
+  const sp = svgEl('svg', { class: 'sp', viewBox: `0 0 ${SPARK.w} ${SPARK.h}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' }) as SVGSVGElement
+  const ref = k === 'load' ? svgEl('line', { class: 'ref', x1: 0, x2: SPARK.w }, sp) : null // the dashed 20, from a load of 20
   const line = svgEl('path', {}, sp)
   g.append(el('span', 'k', k === 'mem' ? 'MEM' : k.toUpperCase()), v, sp)
   res.append(g)
-  return { k, g, v, line }
+  return { k, g, v, line, ref }
 })
-res.append(el('span', 'more', '▾'))
 res.addEventListener('click', () => openRes())
-function fitRes(): void { // the Designer's order: the graphs go first, then MEM (below ~220 px); CPU and LOAD stay
-  if (res.hidden) return
-  res.classList.remove('ns', 'nm')
-  if (res.scrollWidth > res.clientWidth) res.classList.add('ns')
-  if (res.scrollWidth > res.clientWidth) res.classList.add('nm')
+function fitRes(): void { // tiles shrink with the panel and keep their graphs; below about 200 px MEM goes (CPU and LOAD stay)
+  if (!res.hidden) res.classList.toggle('nm', res.clientWidth < RES_NARROW)
 }
 new ResizeObserver(fitRes).observe(res)
 function paintRes(sys: System | undefined): void {
@@ -238,6 +236,8 @@ function paintRes(sys: System | undefined): void {
     p.line.setAttribute('d', resPath(resPoints(sys, p.k), sys.t, SPARK.w, SPARK.h))
   }
   resParts[2].g.classList.toggle('warn', l.warn)
+  const ry = (SPARK.h - 1 - Math.min(1, LOAD_WARN / loadMax(sys)) * (SPARK.h - 2)).toFixed(1)
+  resParts[2].ref?.setAttribute('y1', ry); resParts[2].ref?.setAttribute('y2', ry)
   res.setAttribute('aria-label', `This computer: CPU ${l.cpu}, memory ${l.mem}, load ${l.load}. Show the last 15 minutes`)
   fitRes()
   if (!rsheet.hidden) fillRes()
