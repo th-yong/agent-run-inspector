@@ -133,11 +133,13 @@ test('Bearer: the right token without Origin is in; a wrong token, or any Origin
   assert.equal(await req('/api/team', { authorization: `Bearer ${srv.token}`, origin: 'http://evil.test' }), 403);
   assert.equal(await req('/api/team'), 401);
   assert.equal(await req('/api/meta', { authorization: `Bearer ${srv.token}` }), 200);
+  assert.equal(await req('/api/system', { authorization: `Bearer ${srv.token}` }), 200);
+  assert.equal(await req('/api/system', { authorization: 'Bearer nope' }), 401);
 });
 
-test('Bearer opens only GET /api/team and /api/meta: other routes and methods still need the cookie', async () => {
+test('Bearer opens only GET /api/team, /api/meta and /api/system: other routes and methods still need the cookie', async () => {
   for (const path of ['/api/sessions', '/api/live', '/api/roots', '/']) assert.equal(await req(path, { authorization: `Bearer ${srv.token}` }), 401, path);
-  assert.equal(await req('/api/team', { authorization: `Bearer ${srv.token}` }, 'POST'), 401);
+  for (const path of ['/api/team', '/api/system']) assert.equal(await req(path, { authorization: `Bearer ${srv.token}` }, 'POST'), 401, `POST ${path}`);
   assert.equal(await req('/api/sessions', { cookie: `ari_${srv.port}=${srv.token}` }), 200);
 });
 

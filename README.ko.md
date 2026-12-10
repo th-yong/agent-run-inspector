@@ -168,7 +168,7 @@ ari hosts add AZURE-GPU-SERVER  # Orca SSH 대상 이름, ~/.ssh/config 별칭, 
 실행 기록에는 고객 데이터나 비밀이 있을 수 있으므로, 화면에 보이는 것 말고는 이 컴퓨터 밖으로 나가지 않습니다.
 
 - 서버는 `127.0.0.1` 에서만 듣습니다. 실행마다 무작위 토큰을 만들어 HttpOnly·SameSite=Strict 쿠키로 바꾸고, 쿠키 없는 요청은 401 입니다. Host·Origin 헤더도 검사합니다.
-- 서비스는 토큰 하나를 `~/.config/agent-run-inspector/service.json`(본인만 읽기 가능)에 두고, LaunchAgent 파일·프로세스 인자·로그에는 남기지 않습니다. Orca 플러그인은 이 토큰을 `Authorization: Bearer <token>` 으로 보내며, 이 헤더로는 Origin 헤더 없는 `GET /api/team` 과 `GET /api/meta` 만 열립니다.
+- 서비스는 토큰 하나를 `~/.config/agent-run-inspector/service.json`(본인만 읽기 가능)에 두고, LaunchAgent 파일·프로세스 인자·로그에는 남기지 않습니다. Orca 플러그인은 이 토큰을 `Authorization: Bearer <token>` 으로 보내며, 이 헤더로는 Origin 헤더 없는 `GET /api/team`, `GET /api/meta`, `GET /api/system` 만 열립니다.
 - 외부 요청은 업데이트 확인뿐입니다: 한 시간에 한 번 GitHub 의 이 프로젝트 최신 릴리스, 그리고 앱이 버전을 제안하기 전에 npm. CLI 확인은 `--no-update-check` 나 `ARI_NO_UPDATE_CHECK=1` 로 끕니다. CDN·웹 글꼴·텔레메트리 없음.
 - 업데이트는 Update 를 누르거나 직접 명령을 실행할 때만 설치되고, 로그는 `~/Library/Logs/agent-run-inspector-update.log` 입니다.
 - 원격 컴퓨터는 유일한 예외입니다: 그 기록을 사용자 자신의 ssh 로 이 컴퓨터에 **가져옵니다**. 그쪽에서는 고정 명령(`find`, `rsync`)만 돕니다.

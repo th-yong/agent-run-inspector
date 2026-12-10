@@ -19,11 +19,11 @@
 // geometry ARI's own lane-layout.js. Motion: live, the strip is laid out again every 5 s; scrolled back, reduced
 // motion and a hidden page are still.
 // CSP rule as in ARI: no style attributes, only CSSOM (el.style.x).
-import type { Lanes, Request, Team, TeamState, TeamWindow } from './protocol'
+import type { Lanes, Request, System, Team, TeamState, TeamWindow } from './protocol'
 import { ARI_VERSION, countsOf, summary } from './text'
 import { axisKeep, barLayout, chainPaths, circled, cleanTitle, clearLabels, fitText, homeOf, keepFocus, laneRows, laneTaken, textW, waitLayout, type Bar, type More } from './lane-layout.js'
 import { addLive, addSlot, atStart, clock, day, liveFrom, liveOnly, mergeParts, openNow, range, roundTimes, stripAxis, tickStep, timeAt, trim, trimLive, wantEarlier, wantLater, type Strip } from './team-strip.js'
-import { ago, BAR, boxesOf, CONNECTED_MS, EDGE, edgeAt, installCard, type Card, BCW, type Measure, busyOf, cardOf, focusAfter, hm, ITEM_STATUS, labelText, LANE_GAP, laneArgs, laneTop, lastHourOf, listAfter, liveSince, liveWindow, nameColW, nameIn, nameRows, OPEN_SHOWN, openGroups, openRequests, problemOf, rangeLabel, ROW, updateNotice, SPAN, STATE_WORDS, storyOf, waitAt } from './view'
+import { ago, BAR, boxesOf, CONNECTED_MS, EDGE, edgeAt, installCard, type Card, BCW, botStates, LOAD_WARN, loadMax, RES_SPAN, resLine, resPath, resPoints, resValue, type ResKey, type Measure, busyOf, cardOf, focusAfter, hm, ITEM_STATUS, labelText, LANE_GAP, laneArgs, laneTop, lastHourOf, listAfter, liveSince, liveWindow, nameColW, nameIn, nameRows, OPEN_SHOWN, openGroups, openRequests, problemOf, rangeLabel, ROW, updateNotice, SPAN, STATE_WORDS, storyOf, waitAt } from './view'
 
 const SVG = 'http://www.w3.org/2000/svg'
 const HEAD = 18; const DIVIDER = 14 // px (the Designer's rules; a row, its bars and lanes: view.ts ROW, BAR, LANE_GAP)
@@ -209,6 +209,129 @@ function paintCard(s: TeamState): void {
 }
 const live = el('div', 'live') // what goes .45 and still when the data is old
 const sum = el('div', 'sum'); sum.tabIndex = -1; const sumText = el('b'); const sumAge = el('span'); sum.append(sumText, sumAge) // focusable from script: where × leaves focus
+// ---- this computer's load (ARI 0.33.7+, only while this panel shows): three tiles, a tap opens three 15 min graphs ----
+const SPARK = { w: 100, h: 16 } // the tile graph's viewBox: stretched to the tile (preserveAspectRatio none), 16 px tall
+const RES_NARROW = 180 // px of tiles (a panel of about 200): MEM goes, two columns
+const res = el('button', 'res'); res.type = 'button'; res.hidden = true; res.setAttribute('aria-haspopup', 'dialog')
+const resParts = (['cpu', 'mem', 'load'] as const).map((k) => {
+  const g = el('span', `rg r-${k}`); const v = el('b')
+  const sp = svgEl('svg', { class: 'sp', viewBox: `0 0 ${SPARK.w} ${SPARK.h}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' }) as SVGSVGElement
+  const ref = k === 'load' ? svgEl('line', { class: 'ref', x1: 0, x2: SPARK.w }, sp) : null // the dashed 20, from a load of 20
+  const line = svgEl('path', {}, sp)
+  g.append(el('span', 'k', k === 'mem' ? 'MEM' : k.toUpperCase()), v, sp)
+  res.append(g)
+  return { k, g, v, line, ref }
+})
+res.addEventListener('click', () => openRes())
+function fitRes(): void { // tiles shrink with the panel and keep their graphs; below about 200 px MEM goes (CPU and LOAD stay)
+  if (!res.hidden) res.classList.toggle('nm', res.clientWidth < RES_NARROW)
+}
+new ResizeObserver(fitRes).observe(res)
+function paintRes(sys: System | undefined): void {
+  res.hidden = !sys
+  if (!sys) { if (!rsheet.hidden) closeRes(); return }
+  const l = resLine(sys)
+  for (const p of resParts) {
+    p.v.textContent = l[p.k]
+    p.line.setAttribute('d', resPath(resPoints(sys, p.k), sys.t, SPARK.w, SPARK.h))
+  }
+  resParts[2].g.classList.toggle('warn', l.warn)
+  const ry = (SPARK.h - 1 - Math.min(1, LOAD_WARN / loadMax(sys)) * (SPARK.h - 2)).toFixed(1)
+  resParts[2].ref?.setAttribute('y1', ry); resParts[2].ref?.setAttribute('y2', ry)
+  res.setAttribute('aria-label', `This computer: CPU ${l.cpu}, memory ${l.mem}, load ${l.load}. Show the last 15 minutes`)
+  fitRes()
+  if (!rsheet.hidden) fillRes()
+}
+
+// the sheet: over the panel, a 55% scrim; × or Esc closes it, focus back on the line
+const scrim = el('div', 'scrim'); scrim.hidden = true; scrim.addEventListener('click', () => closeRes())
+const rsheet = el('div', 'rsheet'); rsheet.hidden = true; rsheet.id = 'res-sheet'
+rsheet.setAttribute('role', 'dialog'); rsheet.setAttribute('aria-modal', 'true'); rsheet.setAttribute('aria-label', 'This computer, last 15 min')
+res.setAttribute('aria-controls', 'res-sheet')
+const rsX = el('button', 'x', '×'); rsX.type = 'button'; rsX.setAttribute('aria-label', 'Close'); rsX.addEventListener('click', () => closeRes())
+const rsHead = el('div', 'rh'); rsHead.append(el('b', '', 'This computer'), el('span', 'mono', 'last 15 min'), rsX)
+const GH = 46 // px a graph's height
+const graphs = el('div', 'graphs'); graphs.tabIndex = 0; graphs.setAttribute('aria-label', 'CPU, memory and load, last 15 minutes: ← → move the pointer')
+const charts = (['cpu', 'mem', 'load'] as const).map((k) => {
+  const box = el('div', `gr r-${k}`)
+  const lab = el('div', 'gl'); const at = el('span', 'mono'); lab.append(el('span', 'mono', k === 'cpu' ? 'CPU' : k === 'mem' ? 'MEM' : 'LOAD (1 min)'), at)
+  const svg = svgEl('svg', { class: 'gs', height: GH, 'aria-hidden': 'true' }) as SVGSVGElement
+  const area = svgEl('path', { class: 'ga' }, svg); const line = svgEl('path', { class: 'gline' }, svg)
+  const ref = k === 'load' ? svgEl('line', { class: 'gref' }, svg) : null
+  const ptr = svgEl('line', { class: 'gp', y1: 0, y2: GH }, svg); const knob = svgEl('circle', { class: 'gk', r: 3 }, svg)
+  box.append(lab, svg)
+  return { k: k as ResKey, box, at, svg, area, line, ref, ptr, knob }
+})
+const axis = el('div', 'gx mono'); const ax0 = el('span'); const ax1 = el('span'); axis.append(ax0, ax1, el('span', '', 'now'))
+graphs.append(...charts.map((c) => c.box), axis)
+const botsHead = el('div', 'bh'); const botsList = el('div', 'bl')
+rsheet.append(rsHead, graphs, botsHead, botsList)
+root.append(scrim, rsheet)
+let resAt: number | null = null // the pointer's time; null: the newest sample
+function fillRes(): void {
+  const sys = state.system
+  if (!sys) { closeRes(); return }
+  const W = Math.max(100, graphs.clientWidth); const end = sys.t
+  const hist = sys.history.filter((h) => h.t > end - RES_SPAN)
+  const near = resAt == null ? hist.at(-1) : hist.reduce((a, h) => (Math.abs(h.t - resAt!) < Math.abs(a.t - resAt!) ? h : a), hist[0])
+  const x = (t: number) => ((t - (end - RES_SPAN)) / RES_SPAN) * W
+  for (const c of charts) {
+    c.svg.setAttribute('width', String(W)); c.svg.setAttribute('viewBox', `0 0 ${W} ${GH}`)
+    const pts = resPoints(sys, c.k)
+    c.line.setAttribute('d', resPath(pts, end, W, GH)); c.area.setAttribute('d', resPath(pts, end, W, GH, true))
+    const max = c.k === 'load' ? loadMax(sys) : 1
+    const y = (v: number) => GH - 1 - Math.min(1, v / max) * (GH - 2)
+    if (c.ref) { const ry = y(LOAD_WARN).toFixed(1); for (const [a, v] of [['x1', 0], ['x2', W], ['y1', ry], ['y2', ry]]) c.ref.setAttribute(String(a), String(v)) }
+    if (c.k === 'load') c.box.classList.toggle('warn', sys.load[0] >= LOAD_WARN)
+    const v = near ? near[c.k] : null
+    if (near && v != null) {
+      const px = x(near.t).toFixed(1); c.ptr.setAttribute('x1', px); c.ptr.setAttribute('x2', px)
+      c.knob.setAttribute('cx', px); c.knob.setAttribute('cy', y(v).toFixed(1)); c.ptr.removeAttribute('display'); c.knob.removeAttribute('display')
+    } else { c.ptr.setAttribute('display', 'none'); c.knob.setAttribute('display', 'none') }
+    c.at.textContent = near ? `${hm(near.t)} · ${resValue(c.k, v)}` : resValue(c.k, c.k === 'cpu' ? sys.cpu : c.k === 'mem' ? sys.mem.used : sys.load[0])
+  }
+  ax0.textContent = hm(end - RES_SPAN); ax1.textContent = hm(end - RES_SPAN / 2)
+  const team = state.team
+  const b = team ? botStates(team) : null
+  botsHead.textContent = b ? `Bots · ${b.counts.working} working · ${b.counts.waiting} waiting · ${b.counts.idle} idle` : 'Bots'
+  const key = JSON.stringify(b?.groups ?? [])
+  if (botsList.dataset.k === key) return
+  botsList.dataset.k = key
+  keepFocus(botsList, () => botsList.replaceChildren(...(b?.groups ?? []).flatMap((g) => [...(g.team ? [el('div', 'bt-team', g.team)] : []), ...g.bots.map((x) => {
+    const r = el('button', 'br'); r.type = 'button'; r.dataset.f = x.name
+    const n = el('span', 'n'); const d = el('span', `dot c-${x.color}`); d.setAttribute('aria-hidden', 'true'); n.append(d, x.label)
+    r.append(n, el('span', `s mono ${x.state}`, x.text))
+    r.addEventListener('click', () => { closeRes(false); show({ kind: 'bot', name: x.name }, res) })
+    return r
+  })])))
+}
+function resPointer(t: number | null): void { resAt = t; fillRes() }
+graphs.addEventListener('pointermove', (e) => {
+  const sys = state.system; if (!sys) return
+  const r = graphs.getBoundingClientRect()
+  resPointer(sys.t - RES_SPAN + Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * RES_SPAN)
+})
+graphs.addEventListener('pointerleave', () => resPointer(null))
+graphs.addEventListener('keydown', (e) => {
+  const sys = state.system; if (!sys || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return
+  e.preventDefault()
+  const ts = sys.history.filter((h) => h.t > sys.t - RES_SPAN).map((h) => h.t); if (!ts.length) return
+  const i = resAt == null ? ts.length - 1 : ts.findIndex((t) => t >= resAt!)
+  const j = Math.min(ts.length - 1, Math.max(0, (i < 0 ? ts.length - 1 : i) + (e.key === 'ArrowLeft' ? -1 : 1)))
+  resPointer(j === ts.length - 1 ? null : ts[j])
+})
+function openRes(): void {
+  if (!state.system) return
+  resAt = null; scrim.hidden = false; rsheet.hidden = false; main.inert = true; detail.inert = true; res.setAttribute('aria-expanded', 'true')
+  fillRes(); rsX.focus()
+}
+function closeRes(refocus = true): void {
+  if (rsheet.hidden) return
+  scrim.hidden = true; rsheet.hidden = true; main.inert = false; detail.inert = false; res.setAttribute('aria-expanded', 'false'); resAt = null
+  if (refocus && !res.hidden) res.focus()
+}
+new ResizeObserver(() => { if (!rsheet.hidden) fillRes() }).observe(rsheet)
+
 // the header: ‹ range [Now →] › (the Team view's, "Now →" for space)
 const pager = el('div', 'pager')
 const earlier = el('button', 'page', '‹'); earlier.type = 'button'; earlier.setAttribute('aria-label', 'Earlier')
@@ -234,7 +357,7 @@ const sheet = el('div', 'sheet'); sheet.id = 'sheet'; sheet.hidden = true
 sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-label', 'Request detail')
 const openHead = el('h4'); const openList = el('div', 'list'); const showAll = el('button', 'more'); showAll.type = 'button'
 const nothing = el('div', 'none', 'Nothing open')
-live.append(sum, pager, lanes, noneText, sheet, openHead, openList, showAll, nothing, openButton())
+live.append(sum, res, pager, lanes, noneText, sheet, openHead, openList, showAll, nothing, openButton())
 main.append(upd, box, card, empty, live)
 
 let all = false // "Show all N" pressed
@@ -832,8 +955,9 @@ function paint(): void {
     updLines.replaceChildren(...n.commands.map((l) => { const d = el('div'); d.append(el('span', 'd', '$ '), ...whole(l)); return d }))
   }
   fitUpd()
-  if (live.hidden || !team) return
+  if (live.hidden || !team) { paintRes(undefined); return }
   live.classList.toggle('frozen', still())
+  paintRes(still() ? undefined : s.system)
   sumText.textContent = still() ? `Last known: ${summary(countsOf(team))}` : summary(countsOf(team))
   sumAge.textContent = `updated ${ago(Date.now() - team.at) === 'now' ? 'just now' : `${ago(Date.now() - team.at)} ago`}`
   const m = model()
@@ -879,7 +1003,7 @@ function toSheet(id: string): void {
 }
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return
-  if (screen) { e.preventDefault(); goBack() } else if (sheetId || listing || picked != null) { e.preventDefault(); closeSheet(sheet.contains(document.activeElement) || barAt(document.activeElement) === sheetId || (listing != null && moreAt(document.activeElement) === listing)) }
+  if (!rsheet.hidden) { e.preventDefault(); closeRes() } else if (screen) { e.preventDefault(); goBack() } else if (sheetId || listing || picked != null) { e.preventDefault(); closeSheet(sheet.contains(document.activeElement) || barAt(document.activeElement) === sheetId || (listing != null && moreAt(document.activeElement) === listing)) }
 })
 
 function bar(title: string | (string | Node)[]): El {
@@ -950,10 +1074,18 @@ new ResizeObserver(() => { clearTimeout(resting); resting = setTimeout(() => { i
 
 orca.plugin.on('team.changed', update)
 void orca.plugin.request('team.get').then(update, () => {})
-void (async () => { // while this page is open the worker asks ARI every 15 s: keep one watch request open
+// while this page is open and shown the worker asks ARI every 15 s (and for this computer's load): keep one watch
+// request open; a hidden page lets go of it, so the worker falls back to every 2 min and asks for no load
+let watching: AbortController | null = null
+const shownAgain = () => new Promise<void>((r) => { if (!document.hidden) r(); else document.addEventListener('visibilitychange', function on() { if (!document.hidden) { document.removeEventListener('visibilitychange', on); r() } }) })
+document.addEventListener('visibilitychange', () => { if (document.hidden && watching) { watching.abort(); void orca.plugin.request('team.unwatch').catch(() => {}) } })
+void (async () => {
   for (;;) {
+    await shownAgain()
     let pause = 1_000
-    try { await orca.plugin.request('team.watch', undefined, { timeoutMs: 110_000 }) } catch { pause = 5_000 } // the worker is restarting
+    watching = new AbortController()
+    try { await orca.plugin.request('team.watch', undefined, { timeoutMs: 110_000, signal: watching.signal }) } catch { pause = watching.signal.aborted ? 0 : 5_000 } // aborted: hidden; else the worker is restarting
+    watching = null
     await new Promise((r) => setTimeout(r, pause))
   }
 })()

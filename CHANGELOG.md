@@ -6,6 +6,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.7] - 2026-12-09
+
+### Added
+
+- Orca plugin (0.7.7): this computer's load in the sidebar. Three tiles under the summary, CPU, MEM and LOAD, in one button: each a 10 px mono label, a 16 px mono number ("23%", "8.2") and a grey graph of the last 15 minutes as wide as the tile. From a 1-minute load of 20 only the LOAD tile turns the warn colour (label, number, graph) and its graph shows a dashed line at 20. The tiles shrink with the panel and keep their graphs; below a panel of about 200 px MEM goes and two tiles remain. A tap or Enter opens a sheet over a 55% scrim: "This computer · last 15 min", CPU, MEM and LOAD (1 min) graphs on one time axis with one shared pointer (pointer or ← →), a dashed line at 20 on LOAD, and "Bots · 1 working · 1 waiting · 4 idle" with each bot's state (working: its agent runs, with the tool it is in; waiting on whom; anything else idle); a bot opens its detail; × or Esc closes it and focus goes back to the tiles. The bot counts are only in the sheet (owner's decision); per-agent process CPU and RAM are not in this version.
+- Orca plugin: the worker asks `GET /api/system?since=0` on the same 15 s as `/api/team`, only while a panel holds a watch; a hidden panel page lets go of its watch, so a closed or hidden panel makes no `/api/system` request. An ARI that refuses it (before 0.33.7: 401) or answers in another shape: no line, nothing else changes.
+
+### Changed
+
+- Server: the plugin's `Authorization: Bearer` header now also opens `GET /api/system` (read-only, as `/api/team` and `/api/meta`; any other method still needs the cookie).
+- "Install ARI" installs `agent-run-inspector@0.33.7` (`ARI_VERSION`, kept equal to `package.json`'s).
+
 ## [0.33.6] - 2026-12-09
 
 ### Added
@@ -854,7 +866,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.6...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.7...HEAD
+[0.33.7]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.6...v0.33.7
 [0.33.6]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.5...v0.33.6
 [0.33.5]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.4...v0.33.5
 [0.33.4]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.3...v0.33.4

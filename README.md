@@ -168,7 +168,7 @@ The menu bar item counts the sessions running now. Click it for a panel of them,
 Run logs can hold customer data and secrets, so nothing leaves your machine except what you see on screen.
 
 - The server listens on `127.0.0.1` only. Each run makes a random token that becomes an HttpOnly, SameSite=Strict cookie; requests without it get 401. Host and Origin headers are checked.
-- The service keeps one token in `~/.config/agent-run-inspector/service.json` (readable by you only), never in the LaunchAgent file, the process arguments or the log. The Orca plugin sends it as `Authorization: Bearer <token>`, which opens only `GET /api/team` and `GET /api/meta`, and only on requests without an Origin header.
+- The service keeps one token in `~/.config/agent-run-inspector/service.json` (readable by you only), never in the LaunchAgent file, the process arguments or the log. The Orca plugin sends it as `Authorization: Bearer <token>`, which opens only `GET /api/team`, `GET /api/meta` and `GET /api/system`, and only on requests without an Origin header.
 - Outside requests are update checks only: GitHub's latest release of this project once an hour, and npm before the app offers a version. Turn the CLI check off with `--no-update-check` or `ARI_NO_UPDATE_CHECK=1`. No CDN, web fonts or telemetry.
 - Updates install only when you press Update (or run the commands yourself); the log is `~/Library/Logs/agent-run-inspector-update.log`.
 - Remote computers are the one exception: their logs come *to* this machine over your own ssh. Only fixed commands run there (`find`, `rsync`).

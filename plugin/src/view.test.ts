@@ -1,9 +1,9 @@
 // The panel's data rules in Node (made-up data): the hour window, the bars' sizes at a panel width, paging, the
 // sheet's words, the open list, the state boxes, a bot's hour.
 import { assert, test } from 'orca/testing'
-import { fakeBusy, fakeLanes, fakeTeam } from './fake'
+import { fakeBusy, fakeLanes, fakeSystem, fakeTeam } from './fake'
 import type { Request } from './protocol'
-import { ago, BAR, boxesOf, edgeAt, type Measure, busyOf, cardOf, CONNECTED_MS, installCard, focusAfter, lastHourOf, laneArgs, laneSizes, laneTop, listAfter, liveSince, liveWindow, nameColW, nameIn, nameRows, openAge, openGroups, openRequests, openStart, problemOf, rangeLabel, SPAN, storyOf, waitAt } from './view'
+import { ago, BAR, boxesOf, edgeAt, type Measure, busyOf, cardOf, CONNECTED_MS, installCard, focusAfter, lastHourOf, laneArgs, laneSizes, laneTop, listAfter, botStates, loadMax, resLine, resPath, resPoints, resValue, liveSince, liveWindow, nameColW, nameIn, nameRows, openAge, openGroups, openRequests, openStart, problemOf, rangeLabel, SPAN, storyOf, waitAt } from './view'
 import { barLayout, clearLabels, foldX, homeOf, textW } from './lane-layout.js'
 import { mergeParts, stripAxis } from './team-strip.js'
 import { countsOf, statusBarText, summary } from './text'
@@ -328,7 +328,7 @@ test('install card, not running: "Install ARI" and the two commands it would run
   const team = fakeTeam(NOW)
   const c = installCard({ status: 'off', team, install: { phase: 'idle', ari: false } }, team.at + 5 * M)!
   assert.deepEqual(B(c), { kind: 'idle', title: "Agent Run Inspector isn't running", button: { text: 'Install ARI', act: 'start', quiet: false },
-    commands: ['npm i -g --ignore-scripts agent-run-inspector@0.33.6', 'ari service install --no-open --no-dock'] })
+    commands: ['npm i -g --ignore-scripts agent-run-inspector@0.33.7', 'ari service install --no-open --no-dock'] })
   assert.equal(c.body, 'Install it here, or run these yourself.')
   assert.equal(c.faint, 'Last data 5m ago')
   assert.equal(c.tone, 'neutral')
@@ -342,7 +342,7 @@ test('install card, not running: "Install ARI" and the two commands it would run
 
 test('install card, installing: the step of the two, its half of the bar, 4 output lines, the button locked', () => {
   const one = installCard({ status: 'off', team: null, install: { phase: 'running', ari: false, step: 1, steps: 2, tail: ['a', 'b'] } })!
-  assert.deepEqual([one.kind, one.stepOf, one.label, one.progress, one.tail], ['running', '1/2', 'npm i -g --ignore-scripts agent-run-inspector@0.33.6', { from: 0, to: 50 }, ['a', 'b']])
+  assert.deepEqual([one.kind, one.stepOf, one.label, one.progress, one.tail], ['running', '1/2', 'npm i -g --ignore-scripts agent-run-inspector@0.33.7', { from: 0, to: 50 }, ['a', 'b']])
   assert.deepEqual(one.button, { text: 'Installing…', act: null, quiet: false })
   assert.equal(one.commands, undefined, 'no Copy mid-run')
   const two = installCard({ status: 'off', team: null, install: { phase: 'running', ari: false, step: 2, steps: 2, tail: [] } })!
@@ -358,7 +358,7 @@ test('install card, failed: the cause in a line, the output, "Try again" and Cop
   assert.ok(p.note?.remove.includes('ari service uninstall'), 'a failed card says it too')
   assert.deepEqual([p.kind, p.tone, p.title, p.body, p.copyFirst, p.button], ['failed', 'warning', '⚠ Install failed at step 1/2',
     'No permission for global npm installs. Run the commands in your terminal.', true, { text: 'Try again', act: 'start', quiet: true }])
-  assert.deepEqual(p.commands, ['npm i -g --ignore-scripts agent-run-inspector@0.33.6', 'ari service install --no-open --no-dock'])
+  assert.deepEqual(p.commands, ['npm i -g --ignore-scripts agent-run-inspector@0.33.7', 'ari service install --no-open --no-dock'])
   assert.deepEqual(p.tail, ['x'])
   const n = failed('network')
   assert.deepEqual([n.body, n.copyFirst, n.button?.quiet], ["Couldn't reach the npm registry.", false, false])
@@ -375,7 +375,7 @@ test('install card, node/npm missing: neutral, no Install button, the commands w
   assert.ok(c.note?.remove.includes('ari service uninstall'), 'and the no-Node card')
   assert.deepEqual([c.kind, c.tone, c.title, c.body, c.button, c.check], ['nonode', 'neutral', "Node.js and npm weren't found",
     'Install Node.js 18+ (nodejs.org, nvm or Homebrew), then run:', undefined, true])
-  assert.deepEqual(c.commands, ['npm i -g --ignore-scripts agent-run-inspector@0.33.6', 'ari service install --no-open --no-dock'])
+  assert.deepEqual(c.commands, ['npm i -g --ignore-scripts agent-run-inspector@0.33.7', 'ari service install --no-open --no-dock'])
 })
 
 test('install card, done: "Connected to Agent Run Inspector" for 1.5 s, then none (the team draws)', () => {
@@ -392,4 +392,41 @@ test('the left end\'s words: whole or hidden; a focused Retry stays whole, pinne
   assert.deepEqual(edgeAt(L, 40, tw, true, true), { text: null, retry: 100 }, 'focused: Retry alone, where it was')
   for (let sl = 0; sl <= 210; sl += 3) { const e = edgeAt(L, sl, tw, true, true); assert.ok(e.retry! >= sl + 4 - 0.01 || e.text != null, `${sl}: Retry ${e.retry} cut`); assert.ok(e.text == null || e.text >= sl - 0.5, `${sl}: words cut`) }
   assert.deepEqual(edgeAt(L, 7, 30, false, false), { text: null, retry: null }, '"Start" cut: hidden')
+})
+
+test('the resource line: Home\'s words ("23%", "8.2", "—" with no reading); LOAD warns from 20', () => {
+  const s = fakeSystem(NOW)
+  assert.deepEqual(resLine({ ...s, cpu: 0.234, mem: { ...s.mem, used: 0.61 }, load: [8.24, 7, 6] }), { cpu: '23%', mem: '61%', load: '8.2', warn: false })
+  assert.equal(resLine({ ...s, load: [19.96, 7, 6] }).warn, false, 'the number says 20.0, but the load is under 20')
+  assert.equal(resLine({ ...s, load: [20, 7, 6] }).warn, true)
+  assert.deepEqual(resLine({ ...s, cpu: null, mem: { ...s.mem, used: null } }).cpu, '—')
+  assert.equal(resValue('load', 9.06), '9.1'); assert.equal(resValue('mem', 0.62), '62%')
+})
+
+test('the graphs: the last 15 min to the newest sample, LOAD scaled so its 20 line stays in the plot', () => {
+  const s = fakeSystem(NOW)
+  assert.equal(loadMax(s), 25, 'a calm 12-core machine: 25')
+  assert.equal(loadMax({ ...s, cores: 32 }), 32, 'more cores than that: the cores, as Home')
+  assert.ok(loadMax(fakeSystem(NOW, true)) > 24)
+  const old = { ...s, history: [{ t: NOW - 16 * M, cpu: 0.5, mem: 0.5, load: 1 }, ...s.history] }
+  assert.equal(resPoints(old, 'cpu').length, 60, 'older than 15 min: left out')
+  assert.equal(resPoints({ ...s, history: s.history.map((h) => ({ ...h, mem: null })) }, 'mem').length, 0, 'no memory reading: no point')
+  const d = resPath([[NOW - 15 * M, 0], [NOW, 1]], NOW, 28, 12)
+  assert.equal(d, 'M0.0 11.0 L28.0 1.0')
+  assert.equal(resPath([[NOW, 0.5]], NOW, 28, 12, true), 'M28.0 6.0 L28.0 12 L28.0 12 Z')
+  assert.equal(resPath([], NOW, 28, 12), '', 'no samples yet: nothing drawn')
+})
+
+test('the sheet\'s bots: working only while the agent runs, waiting on whom, the rest idle', () => {
+  const t = fakeTeam(NOW)
+  const one = { ...t, bots: t.bots.filter((b) => b.team === 'demo') }
+  const { groups, counts } = botStates(one)
+  assert.deepEqual(counts, { working: 1, waiting: 1, idle: 4 })
+  assert.equal(groups.length, 1); assert.equal(groups[0].team, null, 'one team: no header')
+  assert.deepEqual(groups[0].bots.map((b) => [b.label, b.state, b.text]), [['Reviewer', 'waiting', 'waiting on Dev'], ['Dev', 'working', 'Bash'], ['Planner', 'idle', 'idle'],
+    ['Designer', 'idle', 'idle'], ['Lead', 'idle', 'idle'], ['QA', 'idle', 'idle']])
+  const two = botStates(t)
+  assert.deepEqual(two.counts, { working: 1, waiting: 2, idle: 5 }, '"To answer" (lineKind working) is not running: idle')
+  assert.deepEqual(two.groups.map((g) => [g.team, g.bots.length]), [['demo', 6], ['arena', 2]], 'two teams: a header each')
+  assert.deepEqual(two.groups[1].bots.map((b) => [b.label, b.text]), [['Lead', 'waiting on QA'], ['QA', 'idle']], 'short within their team')
 })

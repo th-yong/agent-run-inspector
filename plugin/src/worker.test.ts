@@ -5,7 +5,7 @@ import http from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as main from './worker'
-import { fakeTeam } from './fake'
+import { fakeSystem, fakeTeam } from './fake'
 import { ARI_VERSION } from './text'
 
 const TOKEN = 'test-token-0123456789'
@@ -14,15 +14,16 @@ afterEach(async () => { for (const c of cleanup) await c(); cleanup = [] })
 
 async function fakeAri(answer: (req: http.IncomingMessage) => [number, string]) {
   const seen: http.IncomingHttpHeaders[] = []
+  const urls: string[] = []
   const server = http.createServer((req, res) => {
-    seen.push(req.headers)
+    seen.push(req.headers); urls.push(req.url ?? '')
     const [status, body] = answer(req)
     res.statusCode = status
     res.end(body)
   })
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
   const port = (server.address() as { port: number }).port
-  return { port, seen, close: () => new Promise<void>((r) => { server.close(() => r()); server.closeAllConnections() }) }
+  return { port, seen, urls, close: () => new Promise<void>((r) => { server.close(() => r()); server.closeAllConnections() }) }
 }
 
 function config(service?: object): string {
@@ -142,4 +143,40 @@ test('team.window: asks ARI for one earlier window with the token, and only for 
   for (const [from, to] of [[5, 1], [0, 7 * 60 * 60_000], [0.5, 120_000], [-1, 120_000]]) assert.equal(await r.worker.request('team.window', { from, to }), null, `${from}-${to}`)
   assert.equal(r.ari.seen.length, before, 'a bad window never reaches ARI')
   await r.done()
+})
+
+test('this computer\'s load: asked only while a panel watches, with the token, never without one', async () => {
+  const sys = fakeSystem(1_000_000)
+  const r = await run({ token: TOKEN }, (req) => (req.url === '/api/system?since=0' ? [200, JSON.stringify(sys)] : [200, JSON.stringify(fakeTeam())]))
+  assert.equal(r.state.status, 'ok')
+  assert.equal(r.state.system, undefined)
+  assert.ok(!r.ari.urls.some((u) => u.startsWith('/api/system')), 'no panel: no /api/system')
+  void r.worker.request('team.watch').catch(() => {}) // a panel opens
+  let s = await r.worker.request('team.get')
+  for (let i = 0; i < 50 && !s.system; i++) { await new Promise((ok) => setTimeout(ok, 20)); s = await r.worker.request('team.get') }
+  assert.deepEqual(s.system, sys)
+  const i = r.ari.urls.indexOf('/api/system?since=0')
+  assert.equal(r.ari.seen[i].authorization, `Bearer ${TOKEN}`)
+  assert.equal(r.ari.seen[i].origin, undefined)
+  assert.ok(!JSON.stringify(r.host.data().storage).includes('history'), 'the load is never stored')
+  let answered = false
+  const held = r.worker.request('team.watch').then(() => { answered = true })
+  await new Promise((ok) => setTimeout(ok, 20))
+  await r.worker.request('team.unwatch') // the page was hidden
+  await held
+  assert.ok(answered, 'team.unwatch answers the held watches')
+  await r.done()
+})
+
+test('an ARI before /api/system (401 or 404) or a reply of another shape: no load, and the team stays ok', async () => {
+  for (const answer of [[401, 'Unauthorized'], [404, ''], [200, JSON.stringify(fakeTeam())], [200, '{"t":1,"cpu":"x"}']] as [number, string][]) {
+    const r = await run({ token: TOKEN }, (req) => (req.url?.startsWith('/api/system') ? answer : [200, JSON.stringify(fakeTeam())]))
+    void r.worker.request('team.watch').catch(() => {})
+    for (let i = 0; i < 50 && !r.ari.urls.some((u) => u.startsWith('/api/system')); i++) await new Promise((ok) => setTimeout(ok, 20))
+    await new Promise((ok) => setTimeout(ok, 50))
+    const s = await r.worker.request('team.get')
+    assert.equal(s.status, 'ok', `${answer[0]}`)
+    assert.equal(s.system, undefined, `${answer[0]} ${answer[1].slice(0, 12)}`)
+      await r.done()
+  }
 })
