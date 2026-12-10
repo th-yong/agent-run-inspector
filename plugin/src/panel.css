@@ -219,18 +219,17 @@ button.back { width: 26px; height: 26px; border-radius: 6px; border: 1px solid v
 .past .tip.pulsing { animation: none; } /* scrolled back: the ticks stay, still */
 :root.paused * { animation-play-state: paused !important; }
 
-/* this computer's load (the Designer's, 2026-12-09): one 11px mono line under the summary, labels --mute, numbers --ink,
+/* this computer's load (the Designer's, 2026-12-09; 12px, option D, 2026-12-10): one mono line under the summary, labels --mute, numbers --ink,
    15 min sparklines in --line grey; LOAD from 20: only its label, number and graph --warn. A tap: the sheet below */
 :root { --line: color-mix(in srgb, var(--mute) 75%, transparent); }
 .res { display: flex; align-items: center; width: calc(100% + 8px); margin: -6px -4px 6px; padding: 3px 4px; border: 0; border-radius: 6px; background: none;
-  font: 11px var(--mono); color: var(--mute); white-space: nowrap; overflow: hidden; cursor: pointer; text-align: left; }
+  font: 12px var(--mono); color: var(--mute); white-space: nowrap; overflow: hidden; cursor: pointer; text-align: left; }
 .res:hover { background: var(--soft); }
-.res .rg { display: inline-flex; align-items: center; gap: 3px; flex: none; }
-.res .sep { font-style: normal; color: var(--dim); margin: 0 4px 0 3px; }
+.res .rg { display: inline-flex; align-items: center; gap: 4px; flex: none; } .res .rg + .rg { margin-left: 12px; } /* the Designer's D: a gap, no "·" */
 .res b { color: var(--ink); font-weight: 500; }
-.res .sp { fill: none; stroke: var(--line); stroke-width: 1.2; stroke-linejoin: round; margin-left: 2px; }
+.res .sp { fill: none; stroke: var(--line); stroke-width: 1.4; stroke-linejoin: round; margin-left: 2px; }
 .res .warn .k, .res .warn b { color: var(--warn); } .res .warn .sp { stroke: var(--warn); }
-.res .more { margin-left: auto; padding-left: 4px; color: var(--dim); font-size: 9px; }
+.res .more { margin-left: auto; padding-left: 4px; color: var(--dim); font-size: 10px; }
 .res.ns .sp { display: none; } .res.nm .r-mem { display: none; } /* panel.ts fitRes: the graphs go first, then MEM */
 .scrim { position: fixed; inset: 0; background: color-mix(in srgb, var(--bg) 55%, transparent); z-index: 10; }
 .rsheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 11; max-height: 85vh; overflow-y: auto; background: var(--bg); border-top: 1px solid var(--edge);

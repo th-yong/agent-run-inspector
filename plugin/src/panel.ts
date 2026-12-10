@@ -210,13 +210,13 @@ function paintCard(s: TeamState): void {
 const live = el('div', 'live') // what goes .45 and still when the data is old
 const sum = el('div', 'sum'); sum.tabIndex = -1; const sumText = el('b'); const sumAge = el('span'); sum.append(sumText, sumAge) // focusable from script: where × leaves focus
 // ---- this computer's load (ARI 0.33.7+, only while this panel shows): one line, a tap opens three 15 min graphs ----
-const SPARK = { w: 28, h: 12 } // px, the Designer's
+const SPARK = { w: 30, h: 14 } // px, the Designer's (option D)
 const res = el('button', 'res'); res.type = 'button'; res.hidden = true; res.setAttribute('aria-haspopup', 'dialog')
-const resParts = (['cpu', 'mem', 'load'] as const).map((k, i) => {
+const resParts = (['cpu', 'mem', 'load'] as const).map((k) => {
   const g = el('span', `rg r-${k}`); const v = el('b')
   const sp = svgEl('svg', { class: 'sp', width: SPARK.w, height: SPARK.h, viewBox: `0 0 ${SPARK.w} ${SPARK.h}`, 'aria-hidden': 'true' }) as SVGSVGElement
   const line = svgEl('path', {}, sp)
-  g.append(...(i ? [el('i', 'sep', '·')] : []), el('span', 'k', k === 'mem' ? 'MEM' : k.toUpperCase()), v, sp)
+  g.append(el('span', 'k', k === 'mem' ? 'MEM' : k.toUpperCase()), v, sp)
   res.append(g)
   return { k, g, v, line }
 })
