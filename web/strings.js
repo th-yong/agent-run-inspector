@@ -44,6 +44,7 @@ export const S = {
     lanes: 'Team lanes: ← → scroll, End back to now', working: (age) => `working ${age}`, toAnswer: (age) => `to answer · ${age}`, toNow: 'Back to now →',
     earlier: 'Earlier', later: 'Later', waitingOn: (names) => `waiting on ${names}`,
     barTitle: (from, to, kind, t, at, state, expired) => `${from} → ${to} · ${kind} · ${t} · ${at} · ${state != null ? state : expired ? 'expired unanswered' : `done, sent back to ${from}`}`,
+    likelyTitle: 'likely done, no reply yet', nowTitle: (bot, label) => `now at ${bot} · ${label}`, // a likely-done bar (team-model.js stageOf): open, its receiver quiet
     works: 'Works in view', more: (n) => `+${n}`, fewer: 'Fewer', to: (n) => `→${n}`, idle: (min) => `⋯${min}m`,
     moreReqs: (n) => `${n} more request${n === 1 ? '' : 's'} here`,
     story: { open: ' · in progress', done: (took) => ` · done · ${took}`, back: (who, t) => `✓ Back to ${who}, done ${t}`, label: 'Steps of the picked work' },
@@ -56,7 +57,7 @@ export const S = {
       replied: (who, t) => `↩ ${who} replied ${t}`, before: '· before this hour', after: '· after this hour',
       open: 'Open in run timeline →', esc: 'Esc to close',
       // an open request's stage (team-model.js stageOf), in place of the status word
-      now: (bot, label) => `Now at ${bot} · ${label}`, likely: 'Likely done · no reply', closedByItem: 'Closed by its item',
+      now: (bot, label) => `Now at ${bot} · ${label}`, likely: 'Likely done · no reply',
       item: (bot, title, status) => `${bot} item “${title}” ${status}`, since: (t) => `since ${t}`,
       unread: (t) => `arrived ${t}, no answer from the agent yet`, quiet: (bot, t) => `${bot} finished its turn at ${t} · no handoff, no open item`,
       via: (who) => `via ${who}`, from: (src) => `stage from: ${src}`, openFor: (age) => `open ${age}`, itemClosed: (t) => `closed by its item ${t}`,

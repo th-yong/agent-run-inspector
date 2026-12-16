@@ -204,6 +204,15 @@ export function stageSheet(q: Request, name: (n: string) => string, hm: (t: numb
   return { kind: s.kind, text: s.kind === 'likely-done' ? 'Likely done · no reply' : `Now at ${bot} · ${s.label}`, why: why.join(' · ') }
 }
 
+/** A bar's state for a screen reader: its stage as the sheet says it (ARI 0.33.9+), else `open` (working / to
+ *  answer and its age, while open), else how it closed. */
+export function barState(q: Request, open: string | null): string {
+  const s = q.stage
+  if (s?.kind === 'likely-done') return 'likely done, no reply yet'
+  if (s && s.kind !== 'done') return `now at ${s.bot} · ${s.label}` // full names, as the rest of the bar's label
+  return open ?? (q.expired ? 'expired unanswered' : q.closeBy === 'item' ? 'done, closed by its item' : `done, sent back to ${q.from}`)
+}
+
 /** An open row's line 2 (ARI 0.33.9+; older: null, the row reads as before): "Reviewer · waiting: merge", then dim
  *  " · via Dev" (a chain) or " · from Planner". `name`: how a bot reads in the list (nameIn). */
 export function stageLine(q: Request, name: (n: string) => string): { kind: Stage['kind']; text: string; tail: string } | null {

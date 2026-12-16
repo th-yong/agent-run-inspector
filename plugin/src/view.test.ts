@@ -3,7 +3,7 @@
 import { assert, test } from 'orca/testing'
 import { fakeBusy, fakeLanes, fakeSystem, fakeTeam } from './fake'
 import type { Request } from './protocol'
-import { ago, BAR, boxesOf, edgeAt, type Measure, busyOf, cardOf, CONNECTED_MS, installCard, focusAfter, lastHourOf, laneArgs, laneSizes, laneTop, listAfter, botStates, loadMax, resLine, resPath, resPoints, resValue, liveSince, liveWindow, nameColW, nameIn, nameRows, openAge, openGroups, openParts, openRequests, openStart, stageLine, stageSheet, problemOf, rangeLabel, SPAN, storyOf, waitAt } from './view'
+import { ago, BAR, boxesOf, edgeAt, type Measure, busyOf, cardOf, CONNECTED_MS, installCard, focusAfter, lastHourOf, laneArgs, laneSizes, laneTop, listAfter, botStates, loadMax, resLine, resPath, resPoints, resValue, liveSince, liveWindow, nameColW, nameIn, nameRows, openAge, openGroups, openParts, openRequests, openStart, stageLine, stageSheet, barState, problemOf, rangeLabel, SPAN, storyOf, waitAt } from './view'
 import { barLayout, clearLabels, foldX, homeOf, textW } from './lane-layout.js'
 import { mergeParts, stripAxis } from './team-strip.js'
 import { countsOf, statusBarText, summary } from './text'
@@ -180,6 +180,15 @@ test('open list with stages (ARI 0.33.9+): likely done folds apart; line 2 says 
   assert.deepEqual(stageLine(active[1], name), { kind: 'waiting-bot', text: 'Reviewer · waiting: merge', tail: ' · via Dev' })
   assert.deepEqual(stageLine(likely[0], name), { kind: 'likely-done', text: 'Designer · quiet 42m, no reply', tail: '' })
   assert.equal(stageLine(active[0], name), null, 'an older ARI: no stage, the row reads as before')
+})
+
+test('a bar\'s screen-reader state: its stage, "likely done, no reply yet" (never "sent back"), else as before', () => {
+  const q = { ...fakeTeam(NOW).lanes!.requests[0], end: null }
+  assert.equal(barState({ ...q, stage: { kind: 'waiting-bot', bot: 'demo Reviewer', label: 'waiting: merge', since: NOW, source: 'chain' } }, 'to answer · 46m'), 'now at demo Reviewer · waiting: merge')
+  assert.equal(barState({ ...q, stage: { kind: 'likely-done', bot: 'demo Dev', label: 'quiet 42m, no reply', since: NOW, source: 'session' } }, null), 'likely done, no reply yet')
+  assert.equal(barState(q, 'working 3m'), 'working 3m', 'an older ARI: no stage')
+  assert.equal(barState({ ...q, end: NOW, closeBy: 'item' }, null), 'done, closed by its item')
+  assert.equal(barState({ ...q, end: NOW, reply: { from: q.to, at: NOW } }, null), `done, sent back to ${q.from}`)
 })
 
 test('sheet with a stage: "Now at …" and its evidence; likely done says why; closed by an item reads Done', () => {

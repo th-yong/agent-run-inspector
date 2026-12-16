@@ -264,7 +264,7 @@ button.back { width: 26px; height: 26px; border-radius: 6px; border: 1px solid v
 h4 .st { float: right; }
 .row.staged .s { display: flex; align-items: center; gap: 5px; font: 11px var(--mono); color: var(--ink); padding-left: 0; min-width: 0; }
 .row.staged .s .w, .row.staged .s .d { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.row.staged .s .w { flex: 0 1 auto; min-width: 0; } .row.staged .s .d { color: var(--dim); flex: 0 100 auto; min-width: 0; } /* the tail is cut first */
+.row.staged .s .w { flex: 0 1 auto; min-width: 0; } .row.staged .s .d { color: var(--dim); flex: 1 1 0; min-width: 0; } /* the tail (from 0) only gets what is left: it empties first, then the stage is cut with … */
 .row.staged .t { color: var(--ink); font-size: 12px; }
 .row.staged .a { color: var(--dim); font-size: 11px; }
 .row.staged > .dot, .row.staged > .g { align-self: center; justify-self: center; }

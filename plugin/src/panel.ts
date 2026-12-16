@@ -23,7 +23,7 @@ import type { Lanes, Request, System, Team, TeamState, TeamWindow } from './prot
 import { ARI_VERSION, countsOf, summary } from './text'
 import { axisKeep, barLayout, chainPaths, circled, cleanTitle, clearLabels, fitText, homeOf, keepFocus, laneRows, laneTaken, textW, waitLayout, type Bar, type More } from './lane-layout.js'
 import { addLive, addSlot, atStart, clock, day, liveFrom, liveOnly, mergeParts, openNow, range, roundTimes, stripAxis, tickStep, timeAt, trim, trimLive, wantEarlier, wantLater, type Strip } from './team-strip.js'
-import { ago, BAR, boxesOf, CONNECTED_MS, EDGE, edgeAt, installCard, type Card, BCW, botStates, LOAD_WARN, loadMax, RES_SPAN, resLine, resPath, resPoints, resValue, type ResKey, type Measure, busyOf, cardOf, focusAfter, hm, ITEM_STATUS, labelText, LANE_GAP, laneArgs, laneTop, lastHourOf, listAfter, liveSince, liveWindow, nameColW, nameIn, nameRows, OPEN_SHOWN, openGroups, openParts, openRequests, stageLine, stageSheet, problemOf, rangeLabel, ROW, updateNotice, SPAN, STATE_WORDS, storyOf, waitAt } from './view'
+import { ago, BAR, boxesOf, CONNECTED_MS, EDGE, edgeAt, installCard, type Card, BCW, botStates, LOAD_WARN, loadMax, RES_SPAN, resLine, resPath, resPoints, resValue, type ResKey, type Measure, busyOf, cardOf, focusAfter, hm, ITEM_STATUS, labelText, LANE_GAP, laneArgs, laneTop, lastHourOf, listAfter, liveSince, liveWindow, nameColW, nameIn, nameRows, OPEN_SHOWN, openGroups, openParts, openRequests, stageLine, stageSheet, barState, problemOf, rangeLabel, ROW, updateNotice, SPAN, STATE_WORDS, storyOf, waitAt } from './view'
 
 const SVG = 'http://www.w3.org/2000/svg'
 const HEAD = 18; const DIVIDER = 14 // px (the Designer's rules; a row, its bars and lanes: view.ts ROW, BAR, LANE_GAP)
@@ -606,7 +606,7 @@ function draw(): void {
     const busy = busyOf(state.team, q.to)
     const st = o ? (isLive ? `${busy ? 'working' : 'to answer ·'} ${o.tail.slice(3)}` : `open · ${o.tail.slice(3)}`) : null
     const g = at(gBars, k, 'g', { class: `bar k-${q.kind} c-${hueOf(q.to)}${o ? ' open' : ''}${!o && q.stage?.kind === 'likely-done' ? ' likely' : ''}${q.id === sheetId ? ' hot' : ''}${inWork(q) ? ' in' : ''}`, 'data-l': q.id, role: 'button', tabindex: 0,
-      'aria-label': `${labelText(q)} · ${q.from} → ${q.to} · ${KIND[q.kind] ?? q.kind} · ${q.subject} · ${hm(q.at)} · ${st ?? (q.expired ? 'expired unanswered' : `done, sent back to ${q.from}`)}`,
+      'aria-label': `${labelText(q)} · ${q.from} → ${q.to} · ${KIND[q.kind] ?? q.kind} · ${q.subject} · ${hm(q.at)} · ${barState(q, st)}`,
       'aria-controls': 'sheet', 'aria-pressed': String(inWork(q)), transform: `translate(${b.x0} ${top})` }) // a tick moves it by its transform
     at(g, `${k}:t`, 'title', {}, `${labelText(q)} · ${q.from} → ${q.to} · ${KIND[q.kind] ?? q.kind} · ${q.subject} · ${hm(q.at)}`)
     at(g, `${k}:u`, 'rect', { width: b.x1 - b.x0, height: BAR, rx: 3.5, class: 'back' }) // opaque: a connector passes behind

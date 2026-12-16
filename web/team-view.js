@@ -381,7 +381,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
       // placed by its transform (the one attribute a tick changes); what is in it is drawn from its own left end
       const g = at(gBars, k, 'g', { class: `tl-bar k-${q.kind}${o ? ' open' : ''}${!o && q.stage?.kind === 'likely-done' ? ' likely' : ''}${q.id === cardId ? ' hot' : ''}${inWork(q) ? ' in' : ''}`, 'data-l': q.id, role: 'button', tabindex: 0,
         transform: `translate(${b.x0} ${top})`,
-        'aria-label': `${q.label} · ` + S.team.barTitle(q.from, q.to, S.team.card.kind[q.kind], q.subject, clock(q.at), ob?.state ?? null, q.expired),
+        'aria-label': `${q.label} · ` + S.team.barTitle(q.from, q.to, S.team.card.kind[q.kind], q.subject, clock(q.at), stageTitle(q) ?? ob?.state ?? null, q.expired),
         'aria-pressed': String(inWork(q)) });
       at(g, `${k}:u`, 'rect', { width: b.x1 - b.x0, height: BAR, rx: 4, class: 'tl-back' }); // opaque: a connector passes behind
       const rect = at(g, `${k}:r`, 'rect', { width: b.x1 - b.x0, height: BAR, rx: 4 });
@@ -481,7 +481,6 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
         row(Math.max(...steps.map((x) => x.step)) + 1, `${nameOf(sg.bot)} · ${sg.label}`, sg.since, 'cur');
         kids.push(ol);
       }
-      else if (q.stage?.source === 'item') kids.push(el('div', 'tl-c-ev', C.closedByItem));
       if (q.body) kids.push(el('div', 'tl-c-body', q.body));
       kids.push(times);
       if (c.back) {
@@ -496,6 +495,12 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
       card.replaceChildren(...kids, foot);
     }
     placeCardBy(g);
+  }
+  /** A bar's state for a screen reader, as its card says it: "now at Reviewer · waiting: merge", "likely done, no
+   *  reply yet"; null without a stage (an older model) or once closed. */
+  function stageTitle(q) {
+    const sg = q.stage; if (!sg || sg.kind === 'done') return null;
+    return sg.kind === 'likely-done' ? S.team.likelyTitle : S.team.nowTitle(model.rows.find((r) => r.name === sg.bot)?.label ?? sg.bot, sg.label);
   }
   /** An open request's stage on its card: "Now at Reviewer · waiting: merge" (a dashed ring and "Likely done · no
    *  reply" once quiet), then the line it was told from: its item, its handoff, the receiver's turn. */
