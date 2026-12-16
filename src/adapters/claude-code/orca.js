@@ -70,11 +70,21 @@ export const routineOf = (head) => {
  *  only); with `helper: true` when it is Orca's branch-name helper quoting that prompt. */
 export function workerOf(rec) {
   if (rec?.type !== 'user') return undefined;
-  const t = textOf(rec.message?.content).trimStart();
+  return dispatchOf(textOf(rec.message?.content).trimStart());
+}
+
+export function dispatchOf(t) {
   // the helper quotes a shortened prompt: the task id, not always the worker line or the dispatch id
   const helper = t.startsWith(HELPER_START) && t.includes(PROMPT_START);
   const task = helper || (t.startsWith(PROMPT_START) && t.includes(WORKER_PROMPT)) ? TASK_LINE.exec(t)?.[1] : undefined;
   return task ? { task, dispatch: DISPATCH_FLAG.exec(t)?.[1], ...(helper ? { helper } : {}) } : undefined;
+}
+
+export function workerTitle(content) {
+  const prompt = textOf(content).trimStart();
+  const brief = /^=== TASK ===[ \t]*\r?\n\s*([^\r\n]+)/m.exec(prompt)?.[1].trim();
+  const line = brief || prompt.split('\n', 1)[0].trim();
+  return line.length > 120 ? `${line.slice(0, 119)}…` : line;
 }
 
 /** Workers a file started: feed records in order; `tasks` maps task id (dispatch id when the result shows

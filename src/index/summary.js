@@ -47,6 +47,7 @@ function base(entry, extra) {
     ...(entry.origin ? { origin: entry.origin } : {}),
     ...(entry.host ? { host: entry.host } : {}),
     ...extra,
+    ...(entry.worker ? { worker: entry.worker } : {}),
   };
 }
 
@@ -210,8 +211,8 @@ function quickCodex(entry, store, now) {
 
 // The user's own words, not a summary: --redact hides it (see redact.js).
 function codexTitle(store, f) {
-  const title = findCodexPrompt(store, f.fileId, f.size);
-  return title ? { title, promptTitle: true } : {};
+  const prompt = findCodexPrompt(store, f.fileId, f.size);
+  return prompt ? { ...prompt, promptTitle: true } : {};
 }
 
 export function quickSummary(entry, store, now) {
@@ -342,6 +343,7 @@ export function fullSummary(entry, spans, meta) {
   return base(entry, {
     ...(title ? { title } : {}),
     ...(title && promptTitle ? { promptTitle } : {}),
+    ...(meta.worker ? { worker: meta.worker } : {}),
     ...(bot ? { bot } : {}),
     ...(botName ? { botName } : {}),
     project: (bot ? lastSeg(startCwd) : meta.project) || bot || '', // a bot's folder, wherever it worked later (as the list)

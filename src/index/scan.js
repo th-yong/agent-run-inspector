@@ -5,7 +5,7 @@ import { readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createFileStore } from '../files.js';
 import { MSG } from '../strings.js';
-import { OrcaDispatches, workerOf, DISPATCH_MARKS, WORKER_MARKS, WORKER_HEAD_MARKS } from '../adapters/claude-code/orca.js';
+import { OrcaDispatches, workerOf, dispatchOf, workerTitle, DISPATCH_MARKS, WORKER_MARKS, WORKER_HEAD_MARKS } from '../adapters/claude-code/orca.js';
 
 export const HEAD_BYTES = 16 * 1024;
 export const TAIL_BYTES = 16 * 1024;
@@ -113,8 +113,11 @@ function scanPrompt(buf) {
     try {
       const p = JSON.parse(buf.subarray(from, nl).toString('utf8'))?.payload;
       if (p?.type !== 'user_message' || typeof p.message !== 'string') continue;
-      const line = p.message.split('\n').map((l) => l.trim()).find(Boolean);
-      if (line) return line.length > TITLE_MAX ? `${line.slice(0, TITLE_MAX - 1)}…` : line;
+      const prompt = p.message.trimStart();
+      const worker = dispatchOf(prompt);
+      if (worker && !worker.helper) return { worker: { title: workerTitle(prompt) } };
+      const line = prompt.split('\n', 1)[0].trim();
+      if (line) return { title: line.length > TITLE_MAX ? `${line.slice(0, TITLE_MAX - 1)}…` : line };
     } catch { /* the text appears inside another record */ }
   }
   return undefined;
@@ -253,7 +256,8 @@ function firstUser(buf) {
     const t = Date.parse(r.timestamp);
     // the worker's folder names it when its coordinator's result did not
     const folder = typeof r.cwd === 'string' ? r.cwd.split(/[\\/]/).filter(Boolean).at(-1) : undefined;
-    return { found: true, key: w ? { ...w, folder, ts: Number.isFinite(t) ? t : 0 } : null };
+    const title = w && !w.helper ? workerTitle(r.message.content) : undefined;
+    return { found: true, key: w ? { ...w, folder, title, cwd: r.cwd, ts: Number.isFinite(t) ? t : 0 } : null };
   }
   return { found: false, key: null };
 }
@@ -266,12 +270,12 @@ function workerKey(store, file, cache) {
   const head = store.readRange(file.fileId, 0, Math.min(file.size, ORCA_HEAD));
   let res = { found: false, key: null };
   let n = head.length;
-  if (WORKER_HEAD_MARKS.some((m) => head.includes(m))) {
+  const orca = WORKER_HEAD_MARKS.some((m) => head.includes(m)) || WORKER_MARKS.some((m) => head.includes(m));
+  if (orca) {
     n = Math.min(file.size, WORKER_SCAN);
     const buf = n > head.length ? store.readRange(file.fileId, 0, n) : head;
     res = WORKER_MARKS.some((m) => buf.includes(m)) ? firstUser(buf) : { found: n >= WORKER_SCAN, key: null };
   }
-  const orca = WORKER_HEAD_MARKS.some((m) => head.includes(m));
   const settled = res.found || n >= WORKER_SCAN || (!orca && n < file.size);
   cache.set(k, { size: file.size, key: res.key, settled });
   return res.key;
@@ -332,11 +336,11 @@ function linkOrcaWorkers(list, store, cache) {
     }
   }
   const linked = new Map(); // task and dispatch id -> the linked worker's key
-  for (const { e, key: { task, dispatch, folder, helper } } of workers) {
+  for (const { e, key: { task, dispatch, folder, helper, title, cwd } } of workers) {
     if (helper) continue;
     const key = owner.has(task) ? task : dispatch;
     const o = owner.get(key);
-    if (!o) { rest.push(e); continue; }
+    if (!o) { rest.push({ ...e, worker: { title, cwd } }); continue; }
     // the worker's own sub-agents come along (linked to its Agent calls by tool_use id)
     // its other id (the bot may print the dispatch alone, or give the task out again) finds the same worker
     const aliases = [task, dispatch].filter((id) => id && id !== key);
@@ -501,4 +505,3 @@ export function scanRoots({ roots, source = 'all', since, now = Date.now(), stor
   for (const e of out) if (!best.has(e.id) || best.get(e.id).lastWrite < e.lastWrite) best.set(e.id, e);
   return [...best.values()].sort((a, b) => b.lastWrite - a.lastWrite || (a.id < b.id ? -1 : 1));
 }
-
