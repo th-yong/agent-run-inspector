@@ -135,6 +135,8 @@ export function providerTile(model, source) {
   if (mark) box.append(providerMarkEl(mark));
   else {
     const c = symbol('other', 'k-other');
+    c.removeAttribute('aria-hidden');
+    box.title = S.graph.unknownProvider;
     c.setAttribute('role', 'img');
     c.setAttribute('aria-label', S.graph.unknownProvider);
     box.append(c);

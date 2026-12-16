@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.13] - 2026-12-16
+
+### Changed
+
+- Session rows and Work cards show OpenAI and Google Gemini logos instead of initials. Provider logos and the empty circle for unknown providers now have accessible names. Recognized providers without bundled art still use initials.
+
+- Orca plugin 0.7.13: Install ARI installs `agent-run-inspector@0.33.13` (`ARI_VERSION`).
+
 ## [0.33.12] - 2026-12-16
 
 ### Changed
@@ -917,7 +925,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.12...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.13...HEAD
+[0.33.13]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.12...v0.33.13
 [0.33.12]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.11...v0.33.12
 [0.33.11]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.10...v0.33.11
 [0.33.10]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.9...v0.33.10
