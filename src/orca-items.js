@@ -207,7 +207,7 @@ let numbersCache = { key: '', at: 0, value: null };
  * Orca work items by number (an open request's stage: the item its receiver's turn printed), each with its owner's
  * bot folder (`bots`: folder names to look up; another owner's item gives `owner` null) and, while Waiting, the start
  * of the note that says what it waits on. One sqlite3 call, reused for HOME_ITEMS_MS.
- * @returns {Promise<Map<number, { number, title, status, owner: string|null, activityAt, closedAt: number|null, wait?: string }>>}
+ * @returns {Promise<Map<number, { number, title, status, owner: string|null, createdAt, activityAt, closedAt: number|null, wait?: string }>>}
  */
 export async function itemsByNumber(numbers, bots, { now = Date.now(), env = process.env } = {}) {
   const want = [...new Set(numbers)].filter((n) => Number.isSafeInteger(n) && n > 0).sort((a, b) => a - b).slice(0, NUMBERS_MAX);
@@ -217,7 +217,7 @@ export async function itemsByNumber(numbers, bots, { now = Date.now(), env = pro
   const key = JSON.stringify([file, want]);
   let rows = numbersCache.key === key && now - numbersCache.at < HOME_ITEMS_MS ? numbersCache.value : null;
   if (!rows) {
-    rows = await query(file, `select i.number, i.title, i.status, i.owner_bot_id as owner, i.last_activity_at as activity, i.closed_at,
+    rows = await query(file, `select i.number, i.title, i.status, i.owner_bot_id as owner, i.created_at, i.last_activity_at as activity, i.closed_at,
       (select json_extract(e.data, '$.note') from item_events e where e.id = i.wait_event) as wait
       from items i where i.number in (${want.join(',')})`, env); // integers, checked above
     if (!rows) return new Map();
@@ -226,7 +226,7 @@ export async function itemsByNumber(numbers, bots, { now = Date.now(), env = pro
   const folderOf = new Map([...botIdsOf(bots, env)].map(([f, id]) => [id, f]));
   return new Map(rows.map((r) => [Number(r.number), {
     number: Number(r.number), title: str(r.title, 300) ?? '', status: str(r.status, 40) ?? '', owner: folderOf.get(r.owner) ?? null,
-    activityAt: Number(r.activity) || 0, closedAt: Number(r.closed_at) || null,
+    createdAt: Number(r.created_at) || 0, activityAt: Number(r.activity) || 0, closedAt: Number(r.closed_at) || null,
     ...(r.status === 'waiting' && str(r.wait) ? { wait: str(r.wait, 80) } : {}),
   }]));
 }

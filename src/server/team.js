@@ -53,6 +53,7 @@ export function teamSummary(body, { version = null, now = Date.now() } = {}) {
   const shown = between.filter((m) => isRecent(m, now) || isPending(m, now)).sort((a, b) => b.at - a.at);
   const tag = commonTag(shown);
   const lanes = teamLanes(sessions, now, {}, { lines: false }); // the Team view's live hour, for the plugin's swimlanes
+  const open = lanes.requests.filter((request) => request.end == null);
   const busy = new Set(bots.filter((b) => b.running).map((b) => b.name));
   return fitTeam({
     version, at: now, bots,
@@ -62,7 +63,7 @@ export function teamSummary(body, { version = null, now = Date.now() } = {}) {
     })),
     // working: as the bars show it, open handoffs to a bot whose agent runs (superseded ones are closed; an idle
     // bot's is "to answer"), not every bot that runs
-    counts: { working: lanes.requests.filter((q) => q.end == null && q.kind === 'handoff' && busy.has(q.to)).length, pending: between.filter((m) => isPending(m, now)).length, needsYou: bots.filter((b) => b.items.needsYou).length },
+    counts: { working: open.filter((q) => q.kind === 'handoff' && busy.has(q.to)).length, pending: open.length, needsYou: bots.filter((b) => b.items.needsYou).length },
     lanes,
   });
 }
@@ -135,7 +136,7 @@ export const withVia = (sessions, via) => (via.size ? sessions.map((s) => (s.mai
 const ITEM_TITLE_MAX = 120;
 /**
  * Each received request whose turn printed item numbers (orca.js BotMail.mailOut `items`) gets `item`: the one of them
- * its receiver owns on Orca's board (`byNumber`: orca-items.js itemsByNumber). A turn that touched two or more of the
+ * its receiver owns on Orca's board, created no earlier than the turn. A turn that touched two or more of the
  * receiver's items, or only other bots' items, links none (its stage falls to the session). `items` never leaves. Pure.
  */
 export function withItems(sessions, byNumber) {
@@ -145,7 +146,8 @@ export function withItems(sessions, byNumber) {
       if (!items) return m;
       const mine = [...new Set(items)].map((n) => byNumber.get(n)).filter((i) => i && !s.host && i.owner === s.bot);
       if (mine.length !== 1) return m;
-      const { owner: _, title, ...i } = mine[0];
+      const { owner: _, createdAt, title, ...i } = mine[0];
+      if (createdAt < m.start) return m;
       return { ...m, item: { ...i, title: title.slice(0, ITEM_TITLE_MAX) } };
     }) };
   });
