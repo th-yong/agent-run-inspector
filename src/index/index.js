@@ -146,5 +146,14 @@ export function createIndex({ roots, extraRoots = [], hostName = () => undefined
     return Math.max(1, hit.at + hit.wait - now());
   }
 
-  return { list, open, view, pending, store, viewCount: () => views.size };
+  function localIds() {
+    const ids = new Set();
+    for (const entry of entries.values()) if (!entry.host) {
+      ids.add(entry.id);
+      for (const sub of entry.subs ?? []) if (sub.workerId) ids.add(sub.workerId);
+    }
+    return ids;
+  }
+
+  return { list, open, view, pending, store, localIds, viewCount: () => views.size };
 }

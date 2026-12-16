@@ -33,6 +33,14 @@ export function botNow(s, mail, now = Date.now(), past = false, nameOf) {
   return s.bot ? botState(s.botName ?? s.bot, mail, s.items, now, nameOf) : null;
 }
 
+export function workerCount(session) {
+  return (session.workerBlocks ?? []).filter(worker => worker.active).length;
+}
+
+export function workerLine(count) {
+  return { kind: 'running', text: `${count} worker${count === 1 ? '' : 's'}` };
+}
+
 /**
  * The Team view's swimlanes for one window (pure): one row per bot (its newest run), each request (handoff,
  * question) a bar on its receiver's row, every other message a dot on its sender's row.
@@ -114,10 +122,17 @@ export function laneModel(sessions, now = Date.now(), { from: f, to: t } = {}) {
     works[w.id] = { id: w.id, name: w.name, from: steps[0].from, at: steps[0].at, end: done ? Math.max(...steps.map((x) => x.end)) : null, steps,
       to: steps.filter((x) => x.step === 1).length, project: projectOf(w.steps[0].m.subject) };
   }
+  const workers = rows.flatMap(row => (row.session.workerBlocks ?? []).filter(worker => worker.at <= to && worker.end >= from)
+    .map(worker => ({ ...worker, bot: row.name, active: live && worker.active, end: Math.min(to, worker.end) })));
   return {
     window: { from, to, live },
-    rows: rows.map((r) => ({ ...r, line: botNow(r.session, mail, to, !live || r.session.status !== 'running', (n) => { const b = rows.find((x) => x.name === n); return b && b.team === r.team ? b.label : n; }),
-      reports: (got.get(r.name) ?? 0) >= REPORTS_MIN ? got.get(r.name) : 0 })),
+    ...(workers.length ? { workers } : {}),
+    rows: rows.map((r) => {
+      const count = live ? workerCount(r.session) : 0;
+      const line = botNow(r.session, mail, to, !live || r.session.status !== 'running', (n) => { const b = rows.find((x) => x.name === n); return b && b.team === r.team ? b.label : n; });
+      return { ...r, ...(count ? { workerCount: count } : {}), line: count && line?.kind !== 'running' ? workerLine(count) : line,
+        reports: (got.get(r.name) ?? 0) >= REPORTS_MIN ? got.get(r.name) : 0 };
+    }),
     requests, dots, external: [...external].sort(compare), works,
   };
 }

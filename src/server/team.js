@@ -5,7 +5,7 @@ import { S } from '../../web/strings.js';
 import { botHue, callGraph, commonTag, isPending, isRecent, shortSubject } from '../../web/bot-calls.js';
 import { botState, cardItems, itemText } from '../../web/bot-work.js';
 import { nowOf } from '../../web/mini.js';
-import { laneModel, teamOf } from '../../web/team-model.js';
+import { laneModel, teamOf, workerCount, workerLine } from '../../web/team-model.js';
 
 export const TEAM_MAIL_MAX = 100; // newest first
 const SUBJECT_MAX = 200;
@@ -39,10 +39,13 @@ export function teamSummary(body, { version = null, now = Date.now() } = {}) {
     if (!prior || (s.lastWrite ?? 0) > (prior.lastWrite ?? 0)) roster.set(name, s);
   }
   const bots = [...roster].map(([name, s]) => {
-    const line = lineOf(s, name, mail, liveIds.has(s.id), now);
+    const home = lineOf(s, name, mail, liveIds.has(s.id), now);
+    const count = workerCount(s);
+    const line = count && home.kind !== 'running' ? workerLine(count) : home;
     const items = s.items ?? [];
     return {
       name, team: teamOf(s), color: botHue(name), running: line.kind === 'running', line: line.text, lineKind: line.kind,
+      ...(count ? { workerCount: count } : {}),
       items: { open: items.filter((i) => OPEN.has(i.status)).length, needsYou: items.filter((i) => i.status === 'needs_you').length },
       lastWrite: s.lastWrite ?? 0, sid: s.id, // sid: the run ARI opens for this bot
       // `items` stays the counts the 0.23 plugin reads; the list is `work`, as the Work card lists it (the plugin's bot detail)

@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.15] - 2026-12-16
+
+### Added
+
+- Team lanes show Claude and Codex workers under the bot that dispatched them. Active worker turns light the bot's working indicator even while its Home Chat is idle. Select a block to see its workspace, agent and turn times.
+- Orca plugin 0.7.15: Install ARI installs `agent-run-inspector@0.33.15` (`ARI_VERSION`).
+
 ## [0.33.14] - 2026-12-16
 
 ### Fixed
@@ -932,7 +939,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.14...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.15...HEAD
+[0.33.15]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.14...v0.33.15
 [0.33.14]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.13...v0.33.14
 [0.33.13]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.12...v0.33.13
 [0.33.12]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.11...v0.33.12

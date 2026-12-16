@@ -26,6 +26,7 @@ import { addLive, addSlot, atStart, clock, day, liveFrom, liveOnly, mergeParts, 
 import { ago, BAR, boxesOf, CONNECTED_MS, EDGE, edgeAt, installCard, type Card, BCW, botStates, LOAD_WARN, loadMax, RES_SPAN, resLine, resPath, resPoints, resValue, type ResKey, type Measure, busyOf, cardOf, focusAfter, hm, ITEM_STATUS, labelText, LANE_GAP, laneArgs, laneTop, lastHourOf, listAfter, liveSince, liveWindow, nameColW, nameIn, nameRows, OPEN_SHOWN, openGroups, openParts, openRequests, stageLine, stageSheet, barState, problemOf, rangeLabel, ROW, updateNotice, SPAN, STATE_WORDS, storyOf, waitAt } from './view'
 
 const SVG = 'http://www.w3.org/2000/svg'
+import { workerBoxes, workerDescription, workerRows, workerSuffix } from './team-strip.js'
 const HEAD = 18; const DIVIDER = 14 // px (the Designer's rules; a row, its bars and lanes: view.ts ROW, BAR, LANE_GAP)
 const CW = 6.2 // px a character of the axis and "waiting on …" (textW; a bar's 8 px words: view.ts BCW)
 const RESIZE_MS = 120 // a panel being resized is drawn again once it rests
@@ -446,9 +447,11 @@ function paintNames(rows: Lanes['rows'], ys: number[]): void {
       b.addEventListener('click', () => show({ kind: 'bot', name: r.name }, b!))
       nameButtons.set(r.name, b)
     }
-    b.firstElementChild!.className = `dot c-${hueOf(r.name)}`
+    b.firstElementChild!.className = `dot c-${hueOf(r.name)}${busyOf(state.team, r.name) ? ' working' : ''}`
     b.lastElementChild!.textContent = r.label
-    b.title = r.name; b.setAttribute('aria-label', r.name) // the label may drop the team's name; a screen reader gets it whole
+    const suffix = workerSuffix(r.workerCount, document.documentElement.clientWidth)
+    if (suffix) b.lastElementChild!.append(el('span', 'worker-count', suffix))
+    b.title = r.name + workerSuffix(r.workerCount, 320); b.setAttribute('aria-label', b.title)
     b.style.top = `${ys[i] - ROW / 2}px`
     kids.push(b)
     if (r.divider) {
@@ -469,10 +472,10 @@ const inWork = (q: { work?: string }) => picked != null && q.work === picked
 
 /** The names, then the strip laid out (`lay`) and what is near the view drawn. */
 function paintLanes(m: Lanes): void {
-  const rows = nameRows(m.rows)
+  const rows = nameRows(m.rows).map(row => ({ ...row, workerHeight: workerRows((m.workers ?? []).filter(worker => worker.bot === row.name)).height }))
   const { ys, height } = laneRows(rows, { row: ROW, head: HEAD, divider: DIVIDER })
   lanes.style.height = `${height}px`
-  const nw = nameColW(rows.map((r) => r.label)) // the longest name, not the panel's width: the time gets the rest
+  const nw = nameColW(rows.map((row) => row.label + workerSuffix(row.workerCount, document.documentElement.clientWidth)))
   names.style.width = `${nw - 2}px`; time.style.marginLeft = `${nw}px`
   paintNames(rows, ys)
   shownModel = m
@@ -494,7 +497,7 @@ function layout(m: Lanes, ys: number[], height: number): void {
   const anchor = lay && !follow ? timeAt(lay.X, lay.from, lay.to, time.scrollLeft + vw / 2) : null
   const now = nowT(); const { from, to } = m.window
   const k = (vw - 6) / SPAN
-  const times = [...m.requests.flatMap((q) => [q.at, q.end ?? q.at]), ...m.dots.map((d) => d.at)]
+  const times = [...m.requests.flatMap((q) => [q.at, q.end ?? q.at]), ...m.dots.map((d) => d.at), ...(m.workers ?? []).flatMap(worker => [worker.at, worker.end])]
   const L = Math.max(2, vw - 4 - stripAxis(times, { from, to, k }).width) // less than a view's worth: kept at the right, now at its edge
   const fx = stripAxis(times, { from, to, k, left: L })
   const X = fx.x; const R = L + fx.width; const W = R + 4
@@ -534,7 +537,7 @@ function layout(m: Lanes, ys: number[], height: number): void {
   const drop = new Set<string>()
   clearLabels(boxes).forEach((kp, i) => { if (!kp && boxes[i].what) drop.add(boxes[i].what!) })
   mores.clear(); for (const g of laid.more) mores.set(`m:${g.row}:${g.ids[0]}`, g.ids)
-  lay = { from, to, k, L, R, W, vw, X, fx, ys, height, y, byId, bars, more: laid.more, geo, drop, open, waits, mw, live: m.window.live, none: !m.requests.length && !m.dots.length }
+  lay = { from, to, k, L, R, W, vw, X, fx, ys, height, y, byId, bars, more: laid.more, geo, drop, open, waits, mw, live: m.window.live, none: !m.requests.length && !m.dots.length && !m.workers?.length }
   svg.setAttribute('width', String(W)); svg.setAttribute('height', String(height)); svg.setAttribute('viewBox', `0 0 ${W} ${height}`)
   stage.style.width = `${W}px`; stage.style.height = `${height}px`
   const want = follow ? W - vw : anchor != null ? X(anchor) - vw / 2 : time.scrollLeft
@@ -552,7 +555,21 @@ function draw(): void {
   const seen = (x0: number, x1: number) => x1 >= sl && x0 <= sl + vw
   const isLive = lay.live; const now = nowT()
   used = new Set()
-  ys.forEach((c, i) => at(gAxis, `h:${i}`, 'line', { x1: 0, x2: R, y1: c + ROW / 2, y2: c + ROW / 2, class: 'base' })) // from the strip's left edge: through the blank left of the loaded range too
+  ys.forEach((center, index) => {
+    const bottom = center + ROW / 2 + workerRows((m.workers ?? []).filter(worker => worker.bot === m.rows[index].name)).height
+    at(gAxis, `h:${index}`, 'line', { x1: 0, x2: R, y1: bottom, y2: bottom, class: 'base' })
+  })
+  workerDetails.clear()
+  for (const box of workerBoxes(m, y, X, ROW, true)) {
+    const { key, left, top, width, height, more, active, details } = box
+    workerDetails.set(key, details.map(workerDescription))
+    const group = at(gBars, key, 'g', { class: `worker c-${hueOf(box.bot)}${more ? ' overflow' : active ? ' active' : ''}`, 'data-worker': key,
+      transform: `translate(${left} ${top})`, tabindex: 0, role: 'button', 'aria-label': more ? `${box.bot} workers` : workerDescription(details[0]) })
+    at(group, `${key}:box`, 'rect', { width, height, rx: 3 })
+    if (active) at(group, `${key}:tick`, 'rect', { class: 'tick', x: width - 2, width: 2, height })
+    if (box.text) at(group, `${key}:label`, 'text', { x: 3, y: 7 }, box.text)
+  }
+  if (workerKey) fillWorkers(workerKey)
   // the axis: a band with "⋯8m" for each fold, a line and the time at each round time, now (or the end) at the end
   fx.folds.forEach((f, i) => { if (near(f.x0, f.x1)) at(gFold, `f:${i}:${f.a}`, 'rect', { x: f.x0 + 2, y: HEAD - 4, width: Math.max(0, f.x1 - f.x0 - 4), height: height - HEAD + 2, rx: 3, class: 'fold' }) })
   type Tick = { kind: 'end' | 'time' | 'fold'; x0: number; x1: number; key: string; x?: number; anchor?: string; cls?: string; text?: string; skip?: boolean }
@@ -664,6 +681,28 @@ function draw(): void {
 // ---- the sheet: the picked work's steps over one request's whole life, under the lanes; another bar or a step's row
 // swaps the card, × or Esc closes it and clears the pick ----
 let sheetId: string | null = null; let sheetKey = ''
+let workerKey: string | null = null
+const workerDetails = new Map<string, string[]>()
+function fillWorkers(key: string): void {
+  const details = workerDetails.get(key)
+  if (!details) { closeSheet(); return }
+  const next = JSON.stringify([key, details])
+  if (next === sheetKey) return
+  sheetKey = next; sheet.hidden = false; sheet.setAttribute('aria-label', 'Worker detail')
+  const close = el('button', 'x', '×'); close.type = 'button'; close.dataset.f = 'x'; close.setAttribute('aria-label', 'Close')
+  close.addEventListener('click', () => closeSheet(true))
+  keepFocus(sheet, () => sheet.replaceChildren(close, ...details.map(text => el('div', 'worker-info', text))))
+}
+function pickWorker(event: MouseEvent | KeyboardEvent): void {
+  const key = (event.target as Element).closest('[data-worker]')?.getAttribute('data-worker')
+  if (!key || moved || ('key' in event && !['Enter', ' '].includes(event.key))) return
+  event.preventDefault()
+  const toggle = workerKey === key
+  closeSheet()
+  if (!toggle) { workerKey = key; fillWorkers(key) }
+}
+gBars.addEventListener('click', pickWorker)
+gBars.addEventListener('keydown', pickWorker)
 let picked: string | null = null // the picked work's id
 const mores = new Map<string, string[]>() // a "+N" box's key -> the requests in it
 let listing: string | null = null // the "+N" box whose list the sheet shows
@@ -746,6 +785,7 @@ function openCrowd(k: string): void {
   fillList()
 }
 function openSheet(id: string): void {
+  if (workerKey) closeSheet(false, false)
   if (listing) { kept.get(listing)?.classList.remove('hot'); listing = null; sheetKey = '' }
   if (sheetId !== id) { barOf(sheetId)?.classList.remove('hot'); sheetId = id; sheetKey = ''; barOf(id)?.classList.add('hot') }
   sheet.hidden = false
@@ -754,7 +794,8 @@ function openSheet(id: string): void {
 /** `unpick`: the pick goes too (×, Esc, the same bar again). */
 function closeSheet(refocus = false, unpick = true): void {
   const id = sheetId; const k = listing
-  const home = () => (id ? homeOf(id, mores, kept) : k ? kept.get(k) : undefined) as SVGGElement | undefined
+  const worker = workerKey; workerKey = null; sheet.setAttribute('aria-label', 'Request detail')
+  const home = () => (worker ? kept.get(worker) : id ? homeOf(id, mores, kept) : k ? kept.get(k) : undefined) as SVGGElement | undefined
   home()?.classList.remove('hot')
   const a = document.activeElement; const on = barAt(a) // a focused bar may fold back into "+N" below
   sheetId = null; listing = null; listIds = []; sheetKey = ''; sheet.hidden = true; sheet.replaceChildren()
@@ -1035,7 +1076,7 @@ function toSheet(id: string): void {
 }
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return
-  if (!rsheet.hidden) { e.preventDefault(); closeRes() } else if (screen) { e.preventDefault(); goBack() } else if (sheetId || listing || picked != null) { e.preventDefault(); closeSheet(sheet.contains(document.activeElement) || barAt(document.activeElement) === sheetId || (listing != null && moreAt(document.activeElement) === listing)) }
+  if (!rsheet.hidden) { e.preventDefault(); closeRes() } else if (screen) { e.preventDefault(); goBack() } else if (workerKey || sheetId || listing || picked != null) { e.preventDefault(); closeSheet(sheet.contains(document.activeElement) || barAt(document.activeElement) === sheetId || (listing != null && moreAt(document.activeElement) === listing)) }
 })
 
 function bar(title: string | (string | Node)[]): El {

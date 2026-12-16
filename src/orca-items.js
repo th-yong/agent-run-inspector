@@ -14,7 +14,7 @@ const DISPATCH = /^ctx_[0-9a-z]{1,64}$/;
 const MAX_TEXT = 4000;
 const ATTACHED = /@"([^"\n]{1,1000})"/g;
 
-function sqlite(args, env) {
+export function sqlite(args, env) {
   return new Promise((done) => {
     execFile(env.ARI_SQLITE_BIN || 'sqlite3', args, { maxBuffer: 16 << 20, timeout: 10_000 }, (err, out, errOut) => {
       // 'Error: unable to open database "file:…": x', 'Error: in prepare, x', 'Parse error in …: x' -> 'x': the cause, no path.

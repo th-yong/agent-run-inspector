@@ -6,7 +6,7 @@
 /** Row centres: the axis first, then the rows, a gap of `divider` above another team's first row (`r.divider`). */
 export function laneRows(rows, { row, head, divider }) {
   let y = head;
-  const ys = rows.map((r) => { if (r.divider) y += divider; const c = y + row / 2; y += row; return c; });
+  const ys = rows.map((r) => { if (r.divider) y += divider; const c = y + row / 2; y += row + (r.workerHeight ?? 0); return c; });
   return { ys, height: y + 4 };
 }
 

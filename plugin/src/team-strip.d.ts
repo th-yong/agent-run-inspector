@@ -1,5 +1,9 @@
 // Types for team-strip.js, ARI's web/team-strip.js copied byte for byte (npm run plugin:copy at the repo root).
-import type { Lanes } from './protocol'
+import type { Lanes, WorkerBlock } from './protocol'
+export function workerRows(workers: WorkerBlock[]): { height: number; blocks: (WorkerBlock & { row: number })[]; extra: number }
+export function workerSuffix(count: number | undefined, width: number): string
+export function workerDescription(worker: WorkerBlock): string
+export function workerBoxes(model: Lanes, positions: Map<string, number>, axis: (time: number) => number, rowHeight: number, small: boolean): { key: string; bot: string; left: number; top: number; width: number; height: number; active: boolean; text: string; details: WorkerBlock[]; more: boolean }[]
 export type Slot = { from: number; to: number; model: Lanes }
 export type Strip = { seam: number | null; past: Slot[]; live: boolean; first: number | null }
 export const CAP: number

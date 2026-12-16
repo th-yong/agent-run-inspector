@@ -66,6 +66,7 @@ export function createRedactor({ mode = 'off' } = {}) {
         return { ...body, sessions: body.sessions.map(summary) };
       case 'live': { // running sessions for the menu bar and Home: their recent calls are spans; strict hides item titles
         const one = (s) => ({ ...summary(s), ...(s.recent ? { recent: s.recent.map(span) } : {}),
+          ...(s.workerBlocks && isStrict() ? { workerBlocks: s.workerBlocks.map(worker => ({ ...worker, workspace: MSG.hidden })) } : {}),
           ...(s.agents ? { agents: s.agents.map(({ task, ...a }) => a) } : {}), // a task is a message body
           ...(s.items && isStrict() ? { items: s.items.map((i) => ({ ...i, title: MSG.hidden })) } : {}),
           ...(s.mail ? { mail: s.mail.map(hideMail) } : {}) });

@@ -100,6 +100,17 @@ button:focus-visible { outline: 2px solid var(--orca-ring, var(--ink)); outline-
 .name { position: absolute; left: 0; right: 0; height: 30px; display: flex; align-items: center; padding: 0; border: 0; background: none;
   font-size: 12px; font-weight: 500; text-align: left; cursor: pointer; border-radius: 4px; }
 .name:hover { background: var(--soft); }
+.worker-count { font-size: 10.5px; color: var(--mute); font-weight: 400; }
+.name .dot.working { box-shadow: 0 0 0 1px var(--bg), 0 0 0 2px var(--run); }
+.worker { cursor: pointer; outline: none; }
+.worker rect { fill: var(--bar); }
+.worker.active rect { fill: color-mix(in srgb, var(--c) 18%, var(--bg)); }
+.worker.active .tick { fill: var(--run); }
+.worker text { font: 8px var(--orca-font-sans, system-ui, sans-serif); fill: var(--mute); }
+.worker.overflow rect { fill: transparent; }
+.worker.overflow text { font: 9px var(--mono); fill: var(--dim); }
+.worker:focus-visible rect:first-child { stroke: var(--ink); }
+.worker-info { padding: 5px 20px 5px 0; overflow-wrap: anywhere; font-size: 12px; }
 .name .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .team { position: absolute; left: 0; font-size: 10px; color: var(--dim); line-height: 12px; text-transform: uppercase; letter-spacing: .04em; }
 .svg .left-back { fill: var(--bg); } /* and behind an open bar's words left of it */

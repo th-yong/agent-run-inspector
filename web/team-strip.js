@@ -4,7 +4,7 @@
 // the live part never leaves a gap: it starts at the seam and runs to now. At most CAP parts are kept (the live part
 // counts as one): the far end goes, and comes back by a fetch when scrolled to again.
 // Imports only lane-layout.js: the Orca plugin keeps a byte-for-byte copy (plugin/src/team-strip.js, checked by a test).
-import { FOLD, foldX } from './lane-layout.js';
+import { FOLD, fitText, foldX } from './lane-layout.js';
 
 export const W_MS = 60 * 60e3; export const PENDING_MS = 24 * 60 * 60e3; // bot-calls.js's (a test keeps them equal)
 
@@ -73,8 +73,10 @@ export const openNow = (q, now) => q.end == null && !q.reply && now - q.at < PEN
  * @param {object[]} models in time order, the live one last
  */
 export function mergeParts(models, window, now) {
+  const workers = new Map();
   const reqs = new Map(); const dots = new Map(); const works = {}; const external = new Set();
   for (const m of models) {
+    for (const worker of m.workers ?? []) workers.set(`${worker.id}:${worker.at}`, worker);
     for (const q of m.requests) reqs.set(q.id, q);
     for (const d of m.dots) dots.set(d.id, d);
     Object.assign(works, m.works ?? {});
@@ -83,7 +85,61 @@ export function mergeParts(models, window, now) {
   const requests = [...reqs.values()].map((q) => (q.end != null || openNow(q, now) ? q : { ...q, end: q.reply?.at ?? q.at + PENDING_MS }))
     .sort((a, b) => a.at - b.at);
   return { window, rows: models.at(-1)?.rows ?? [], requests, dots: [...dots.values()].filter((d) => !reqs.has(d.id)).sort((a, b) => a.at - b.at),
-    works, external: [...external].sort() };
+    ...(workers.size ? { workers: [...workers.values()] } : {}), works, external: [...external].sort() };
+}
+
+export function workerRows(workers) {
+  const rows = [[], []];
+  const groups = new Map();
+  for (const worker of [...workers].sort((left, right) => left.at - right.at)) {
+    if (!groups.has(worker.id)) groups.set(worker.id, []);
+    groups.get(worker.id).push(worker);
+  }
+  const blocks = [];
+  let extra = 0;
+  let height = 0;
+  for (const group of groups.values()) {
+    const row = rows.findIndex(used => !used.some(slot => group.some(turn => turn.at < slot.end && turn.end > slot.at)));
+    if (row < 0) { extra++; continue; }
+    rows[row].push(...group);
+    height = Math.max(height, (row + 1) * 10);
+    for (const worker of group) blocks.push({ ...worker, row });
+  }
+  return { blocks: blocks.sort((left, right) => left.at - right.at), extra, height };
+}
+
+export function workerSuffix(count, width) {
+  if (!count || width < 210) return '';
+  return ` · ${count}` + (width < 240 ? '' : count === 1 ? ' worker' : ' workers');
+}
+
+export function workerBoxes(model, positions, axis, rowHeight, small) {
+  const boxes = [];
+  const { from, to, live } = model.window;
+  const right = axis(to);
+  for (const [bot, center] of positions) {
+    const workers = (model.workers ?? []).filter(worker => worker.bot === bot);
+    const { blocks, extra } = workerRows(workers);
+    const top = center + rowHeight / 2 + (small ? 1 : 0);
+    const height = small ? 8 : 9;
+    for (const worker of blocks) {
+      const active = live && worker.active;
+      const limit = right - (extra && worker.row === 1 ? 24 : 0);
+      const end = Math.min(limit, active ? right : axis(Math.min(to, worker.end)));
+      const left = Math.min(end - 3, axis(Math.max(from, worker.at)));
+      const width = end - left;
+      const text = width < 36 ? '' : fitText(worker.workspace, width - 9, small ? 4.8 : 6.4);
+      boxes.push({ key: `worker:${worker.id}:${worker.at}`, bot, left, top: top + worker.row * (height + 2), width, height,
+        text, active, details: [{ ...worker, active }], more: false });
+    }
+    if (extra) boxes.push({ key: `workers:${bot}`, bot, left: right - 23, top: top + height + 2, width: 23, height,
+      text: `+${extra}`, active: false, details: [...new Map(workers.map(worker => [worker.id, worker])).values()], more: true });
+  }
+  return boxes;
+}
+
+export function workerDescription(worker) {
+  return `${worker.workspace} · ${worker.agent} · Started ${clock(worker.at)} · Last turn ${clock(worker.last)} · ${worker.active ? 'Working' : 'Idle'}`;
 }
 
 /**
