@@ -40,7 +40,7 @@ export function cleanTitle(s = '') {
 
 export function openTitle({ stage, workName, subject }) {
   const title = stage?.item?.title?.trim();
-  return title && title !== '(hidden)' ? title : workName?.trim() || subject;
+  return cleanTitle(title && title !== '(hidden)' ? title : workName?.trim() || subject);
 }
 
 /**
