@@ -849,6 +849,14 @@ body.mini { height: auto; background: var(--bg); }
 .tl-team { position: absolute; left: 0; right: 0; height: 22px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--team-muted); font-size: 11px; font-variant: small-caps; letter-spacing: .04em; }
 .tl-name { position: absolute; left: 0; right: 0; height: 60px; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 0 6px; border: 0; border-radius: 8px; background: transparent; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
 .tl-name:hover { background: var(--panel-2); }
+.tl-worker-count { font: 12px var(--mono); color: var(--team-muted); }
+.tl-worker { cursor: pointer; outline: none; }
+.tl-worker rect { fill: var(--team-bar); }
+.tl-worker .tick { fill: var(--run); }
+.tl-worker text { font: 10.5px var(--sans); fill: var(--team-muted); }
+.tl-worker.overflow rect { fill: transparent; }
+.tl-worker.overflow text { font: 10.5px var(--mono); fill: var(--faint); }
+.tl-worker:focus-visible rect:first-child { stroke: var(--text); }
 .tl-who { display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 600; min-width: 0; }
 .tl-who .bot-dot { width: 10px; height: 10px; }
 .tl-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

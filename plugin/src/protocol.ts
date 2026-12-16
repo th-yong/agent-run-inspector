@@ -57,9 +57,11 @@ export type Work = {
 }
 
 /** The Team view's swimlanes for one window (ARI's web/team-model.js laneModel, rows naming their run). */
+export type WorkerBlock = { id: string; bot: string; workspace: string; agent: string; at: number; last: number; end: number; active: boolean }
 export type Lanes = {
   window: { from: number; to: number; live: boolean }
-  rows: { name: string; label: string; team: string; divider: boolean; sid?: string; reports?: number }[]
+  rows: { name: string; label: string; team: string; divider: boolean; sid?: string; reports?: number; workerCount?: number }[]
+  workers?: WorkerBlock[]
   requests: Request[]
   dots: { id: string; from: string; to: string; kind: string; at: number; title: string }[]
   external: string[]
@@ -75,6 +77,7 @@ export type Team = {
     team: string
     color: number
     running: boolean
+    workerCount?: number
     line: string
     lineKind: string
     items: { open: number; needsYou: number }

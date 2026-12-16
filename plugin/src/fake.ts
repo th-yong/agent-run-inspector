@@ -77,7 +77,10 @@ export function fakeBusy(now: number): Lanes {
   ]
   later[0].workName = 'Re: [demo] Version label' // an ARI before 0.29: the panel cleans it
   const requests = [...early, ...cast, ...crowd, ...later]
-  return { ...L, window: { from: now - 60 * M, to: now, live: true }, requests, dots: [], works: worksOf(requests) }
+  const workers = ['Sidebar polish', 'Export tests'].map((workspace, index) => ({ id: `demo-${index}`, workspace,
+    agent: index ? 'Claude' : 'Codex', bot: 'demo Dev', at: now - (36 - index * 10) * M, last: now - 4 * M, end: now, active: true }))
+  const rows = L.rows.map(row => row.name === 'demo Dev' ? { ...row, workerCount: 2 } : row)
+  return { ...L, rows, workers, window: { from: now - 60 * M, to: now, live: true }, requests, dots: [], works: worksOf(requests) }
 }
 
 export function fakeTeam(now = Date.now(), mail = 3): Team {

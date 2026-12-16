@@ -21,6 +21,7 @@
 import { S } from './strings.js';
 import { cardOf, laneModel } from './team-model.js';
 import { ago, botDot, botColor, W_MS } from './bot-calls.js';
+import { workerBoxes, workerDescription, workerRows, workerSuffix } from './team-strip.js';
 import { axisKeep, barLayout, chainPaths, circled, cleanTitle, clearLabels, fitText, homeOf, keepFocus, laneRows as rowsOf, laneTaken, openTitle, nameBeside, textW, waitLayout } from './lane-layout.js';
 import { addLive, addSlot, atStart, trim, clock, day, liveFrom, liveOnly, mergeParts, openNow, range, rangeText, roundTimes, stripAxis, tickStep, timeAt, trimLive, wantEarlier, wantLater } from './team-strip.js';
 
@@ -196,6 +197,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     }
     n.sid = r.sid;
     n.label.textContent = r.label;
+    if (r.workerCount) n.label.append(el('span', 'tl-worker-count', workerSuffix(r.workerCount, root.clientWidth)));
     // many reports: "↙ N reports" is line 2, unless the bot is at work or waiting, which keeps line 2 (then line 3)
     const busy = ['working', 'running', 'waiting'].includes(r.line?.kind);
     const reports = r.reports ? S.team.reports(r.reports) : '';
@@ -250,7 +252,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     const anchor = lay && !follow ? timeAt(lay.X, lay.from, lay.to, time.scrollLeft + vw / 2) : null;
     const { from, to } = model.window; const now = Date.now();
     const k = (vw - 14) / W_MS;
-    const times = [...model.requests.flatMap((q) => [q.at, q.end ?? q.at]), ...model.dots.map((d) => d.at)];
+    const times = [...model.requests.flatMap((q) => [q.at, q.end ?? q.at]), ...model.dots.map((d) => d.at), ...(model.workers ?? []).flatMap(worker => [worker.at, worker.end])];
     const w0 = stripAxis(times, { from, to, k }).width;
     const L = Math.max(4, vw - 10 - w0); // fewer than a view's worth: kept at the right, now at its edge
     const fx = stripAxis(times, { from, to, k, left: L });
@@ -299,7 +301,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     const drop = new Set();
     clearLabels(boxes).forEach((kp, i) => { if (!kp && boxes[i].what) drop.add(`${boxes[i].what.b.id}:${boxes[i].what.k}`); });
     folded = new Map(laid.more.flatMap((m) => m.ids.map((id) => [id, `m:${m.row}:${m.ids[0]}`])));
-    lay = { from, to, k, L, R, W, X, fx, y, byId, bars, more: laid.more, geo, drop, open, waits, topOf, mw, none: Boolean(!model.requests.length && !model.dots.length) };
+    lay = { from, to, k, L, R, W, X, fx, y, byId, bars, more: laid.more, geo, drop, open, waits, topOf, mw, none: Boolean(!model.requests.length && !model.dots.length && !model.workers?.length) };
     svg.setAttribute('width', W); svg.setAttribute('height', height); svg.setAttribute('viewBox', `0 0 ${W} ${height}`);
     stage.style.width = `${W}px`; stage.style.height = `${height}px`;
     const want = follow ? W - vw : anchor != null ? X(anchor) - vw / 2 : time.scrollLeft;
@@ -317,7 +319,22 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     const live = strip.live; const now = Date.now();
     const inWork = (q) => picked != null && q.work === picked;
     used = new Set();
-    for (const [i, c] of ys.entries()) at(gAxis, `h:${i}`, 'line', { x1: L, x2: R, y1: c + ROW / 2, y2: c + ROW / 2, class: 'tl-hair' });
+    for (const [index, center] of ys.entries()) {
+      const bottom = center + ROW / 2 + model.rows[index].workerHeight;
+      at(gAxis, `h:${index}`, 'line', { x1: L, x2: R, y1: bottom, y2: bottom, class: 'tl-hair' });
+    }
+    workerDetails.clear();
+    for (const box of workerBoxes(model, y, X, ROW, false)) {
+      const { key, left, top, width, height, more, active, details } = box;
+      workerDetails.set(key, details.map(workerDescription));
+      const group = at(gBars, key, 'g', { class: `tl-worker${more ? ' overflow' : ''}`, 'data-worker': key,
+        transform: `translate(${left} ${top})`, tabindex: 0, role: 'button', 'aria-label': more ? `${box.bot} workers` : workerDescription(details[0]) });
+      const rect = at(group, `${key}:box`, 'rect', { width, height, rx: 3 });
+      rect.style.fill = active ? `color-mix(in srgb, ${botColor(box.bot)} 18%, var(--bg))` : '';
+      if (active) at(group, `${key}:tick`, 'rect', { class: 'tick', x: width - 2, width: 2, height });
+      if (box.text) at(group, `${key}:label`, 'text', { x: 3, y: 8 }, box.text);
+    }
+    if (workerKey) fillWorker();
     if (lay.none) at(gAxis, 'none', 'text', { x: sl + vw / 2, y: (HEAD + height) / 2, class: 'tl-none', 'text-anchor': 'middle' }, live ? S.team.empty : S.team.emptyPast);
     // the axis: a band with "⋯14m" for each fold, a line and the time at each round time, now (or the end) at the end
     fx.folds.forEach((f, i) => { if (near(f.x0, f.x1)) at(gFold, `f:${i}:${f.a}`, 'rect', { x: f.x0 + 2, y: HEAD - 6, width: Math.max(0, f.x1 - f.x0 - 4), height: height - HEAD + 6, rx: 3, class: 'tl-fold' }); });
@@ -567,7 +584,31 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     fillList();
     card.querySelector('.tl-c-item')?.focus();
   }
+  const workerDetails = new Map();
+  let workerKey = null;
+  function fillWorker() {
+    const details = workerDetails.get(workerKey);
+    if (!details) { closeCard(); return; }
+    const next = JSON.stringify(details);
+    if (cardKey !== next) {
+      cardKey = next;
+      card.setAttribute('aria-label', 'Worker detail');
+      card.replaceChildren(...details.map(text => el('div', 'tl-c-time', text)), el('div', 'tl-c-esc', S.team.card.esc));
+    }
+    placeCardBy(kept.get(workerKey), true);
+  }
+  function pickWorker(event) {
+    const key = event.target.closest('[data-worker]')?.dataset.worker;
+    if (!key || moved || (event.key && !['Enter', ' '].includes(event.key))) return;
+    event.preventDefault();
+    const toggle = workerKey === key;
+    closeCard();
+    if (!toggle) { workerKey = key; pinned = true; fillWorker(); }
+  }
+  gBars.addEventListener('click', pickWorker);
+  gBars.addEventListener('keydown', pickWorker);
   function closeCard() {
+    workerKey = null; card.setAttribute('aria-label', S.team.card.label);
     clearTimeout(openT); clearTimeout(closeT);
     if (cardId) { barOf(cardId)?.classList.remove('hot'); barOf(cardId)?.removeAttribute('aria-describedby'); }
     if (listing) kept.get(listing)?.classList.remove('hot');
@@ -605,7 +646,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     if (to) { e.preventDefault(); (to === 'bar' ? b : next).focus(); }
   });
   root.addEventListener('keydown', (e) => { // Esc: the card closes and the pick clears, focus stays on its bar (or goes back to it from the card or a step)
-    if (e.key !== 'Escape' || (!cardId && !listing && picked == null)) return;
+    if (e.key !== 'Escape' || (!workerKey && !cardId && !listing && picked == null)) return;
     e.preventDefault();
     const g = barOf(cardId) ?? kept.get(listing ?? folded.get(cardId)); const inCard = card.contains(document.activeElement) || story.contains(document.activeElement); // the docked card, a step: both go
     closeCard(); pick(null); if (inCard) { returning = true; g?.focus(); returning = false; }
@@ -712,7 +753,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
   }
 
   function show(next) {
-    model = next;
+    model = { ...next, rows: next.rows.map(row => ({ ...row, workerHeight: workerRows((next.workers ?? []).filter(worker => worker.bot === row.name)).height })) };
     ({ ys, height } = laneRows(model.rows));
     const has = model.rows.length > 0;
     names.hidden = time.hidden = !has; empty.hidden = has;

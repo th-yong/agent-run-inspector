@@ -11,7 +11,8 @@ import { orcaTargets, parseDest, sshAliases } from '../hosts/target.js';
 import { homeItems, itemsByNumber, itemsForDispatches } from '../orca-items.js';
 import { MAX_OPEN } from '../index/index.js';
 import { fitTeam, sentVia, teamLanes, teamSummary, withItems, withVia } from './team.js';
-import { PENDING_MS } from '../../web/bot-calls.js';
+import { PENDING_MS, W_MS } from '../../web/bot-calls.js';
+import { teamWorkers } from '../team-workers.js';
 import { MSG } from '../strings.js';
 
 const MAX_GROUPS_BODY = 256 * 1024;
@@ -218,6 +219,7 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
   const viewSession = (id) => openSession(id, (x) => view(x, project));
 
   // GET /api/live: running sessions with their agents (menu bar); `today`: Home's Work view; `team`: its Team view too
+  const addWorkers = teamWorkers(index, env);
   async function liveBody({ withToday = false, withTeam = false } = {}) {
     const all = index.list(); // one scan per request: the list re-reads every log folder
     const sessions = all.filter((x) => x.status === 'running')
@@ -294,6 +296,10 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
       const numbers = asked.flatMap((x) => (x.mail ?? []).filter((m) => m.items && m.at >= recent).flatMap((m) => m.items));
       const byNumber = await itemsByNumber(numbers, [...new Set(asked.map((x) => x.bot))], { env });
       for (const k of ['sessions', 'today', 'bots']) body[k] = withItems(body[k], byNumber);
+      const now = Date.now();
+      body.bots = await addWorkers(body.bots, now - W_MS, now, true);
+      const byId = new Map(body.bots.map(bot => [bot.id, bot]));
+      for (const key of ['sessions', 'today']) body[key] = body[key].map(session => byId.get(session.id) ?? session);
     }
     return body;
   }
@@ -315,7 +321,7 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
    * bot runs written since its start that began before its end (by the listing's times: older files are never
    * opened), their mail cut to what the window can show. Not cached: a person turning a page asks for it once.
    */
-  function teamWindow(from, to) {
+  async function teamWindow(from, to) {
     const list = index.list();
     const all = list.filter((x) => x.bot && !x.routine);
     // ...and only what the session cache has room for beside Home's live set (running, earlier today, Team's), so
@@ -335,7 +341,7 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
     const cut = withVia(withAnswers(open.map((o) => ({ ...o.summary, mail: (o.mail ?? []).filter((m) => m.at >= from - PENDING_MS && m.at <= to) })), after, 'later'), sentVia(open.map(runOf)));
     const ids = new Set(cut.map((s) => s.id));
     const roster = [...cut, ...all.filter((x) => !ids.has(x.id))]; // every bot keeps its row
-    const body = redactor.apply('live', { sessions: roster });
+    const body = redactor.apply('live', { sessions: await addWorkers(roster, from, to, false) });
     const lanes = teamLanes(body.sessions, Date.now(), { from, to });
     if (redactor.mode() === 'strict') for (const r of lanes.rows) if (r.line && r.line.kind !== 'running' && r.line.kind !== 'idle') r.line = { ...r.line, text: MSG.hidden };
     const starts = all.map((x) => x.start || x.lastWrite).filter((t) => Number.isFinite(t) && t > 0);
@@ -390,7 +396,7 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
       const num = (k, d) => (url.searchParams.has(k) ? Number(url.searchParams.get(k)) : d);
       const to = num('to', now); const from = num('from', to - 60 * 60e3);
       if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || to - from < 60e3 || to - from > WINDOW_MAX_MS || to > now + 60e3 || from < 0) return fail(res, 400, 'bad_request');
-      return send(res, 200, 'raw', teamWindow(from, to));
+      return send(res, 200, 'raw', await teamWindow(from, to));
     }
     if (pathname !== '/api/roots' && pathname !== '/api/sessions' && !pathname.startsWith('/api/sessions/')) return false;
     if (req.method !== 'GET' && req.method !== 'HEAD') {
