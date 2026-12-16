@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { filterSessions, groupSessions, widerPeriod, providerSlugs, fmtStart, periodStart } from '../web/session-list.js';
+import { filterSessions, groupSessions, widerPeriod, providerMarks, providerSlugs, fmtStart, periodStart } from '../web/session-list.js';
 
 const NOW = new Date(2026, 10, 13, 15, 0, 0).getTime();
 const H = 3600 * 1000;
@@ -54,6 +54,21 @@ test('widerPeriod steps outward and stops at all', () => {
 test('periodStart today is local midnight', () => {
   assert.equal(periodStart('today', NOW), new Date(2026, 10, 13).getTime());
   assert.equal(periodStart('all', NOW), 0);
+});
+
+test('provider marks keep model order, deduplicate and distinguish unbundled art from unknown providers', () => {
+  assert.deepEqual(providerMarks(['gpt-5', 'o3', 'mystery', 'claude-opus-4', 'gemini-2.5-pro']), [
+    { provider: 'openai', text: 'OA', label: 'OpenAI' },
+    { provider: 'anthropic', slug: 'claude' },
+    { provider: 'google', text: 'G', label: 'Google' },
+  ]);
+});
+
+test('only missing models use the session source, not an explicit unknown model', () => {
+  assert.deepEqual(providerMarks([], 'codex'), [{ provider: 'openai', text: 'OA', label: 'OpenAI' }]);
+  assert.deepEqual(providerMarks([null], 'claude-code'), [{ provider: 'anthropic', slug: 'claude' }]);
+  assert.deepEqual(providerMarks(['mystery'], 'codex'), []);
+  assert.deepEqual(providerMarks(undefined), []);
 });
 
 test('providerSlugs lists distinct known providers and skips unknown ones', () => {

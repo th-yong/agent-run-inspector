@@ -28,12 +28,35 @@ export function providerOf(model) {
 
 /** Distinct provider logos (simple-icons slugs) for a session's models, in first-seen order; unknown providers are left out. */
 export function providerSlugs(models) {
-  const out = [];
-  for (const m of Array.isArray(models) ? models : []) {
-    const slug = PROVIDER_SLUG[providerOf(m)];
-    if (slug && hasIcon(slug) && !out.includes(slug)) out.push(slug);
+  return providerMarks(models).map((mark) => mark.slug).filter(Boolean);
+}
+
+const MONOGRAMS = {
+  openai: { text: 'OA', label: 'OpenAI' },
+  google: { text: 'G', label: 'Google' },
+};
+
+export function providerMarks(models, source) {
+  const names = Array.isArray(models) ? models.filter((model) => typeof model === 'string' && model.trim()) : [];
+  const providers = new Set(names.map(providerOf));
+  if (!names.length && source === 'codex') providers.add('openai');
+  if (!names.length && source === 'claude-code') providers.add('anthropic');
+  const marks = [];
+  for (const provider of providers) {
+    const slug = PROVIDER_SLUG[provider];
+    if (slug && hasIcon(slug)) marks.push({ provider, slug });
+    else if (MONOGRAMS[provider]) marks.push({ provider, ...MONOGRAMS[provider] });
   }
-  return out;
+  return marks;
+}
+
+export function providerMarkEl(mark) {
+  if (mark.slug) return iconEl(mark.slug);
+  const badge = el('span', 'prov-mono', mark.text);
+  badge.setAttribute('role', 'img');
+  badge.setAttribute('aria-label', mark.label);
+  badge.title = mark.label;
+  return badge;
 }
 
 /** Earliest time (ms) a session may have been touched to stay in the period; 0 for "all". */
@@ -134,11 +157,11 @@ export function sessionRow(s, { selected = false, now = Date.now(), group = null
     t.append(dot);
   }
   const m = el('div', 'm');
-  const slugs = providerSlugs(s.models);
-  if (slugs.length) {
+  const marks = providerMarks(s.models, s.source);
+  if (marks.length) {
     const box = el('span', 'provs');
     box.title = S.list.providers;
-    for (const slug of slugs) box.append(iconEl(slug));
+    for (const mark of marks) box.append(providerMarkEl(mark));
     m.append(box);
   }
   // a bot run with its own topic title still says which bot it is: "<bot name> · <folder>"

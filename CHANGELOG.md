@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.11] - 2026-12-16
+
+### Fixed
+
+- Session rows and Work cards now show text badges for OpenAI (OA) and Google (G) instead of omitting the provider or showing an empty circle. The badges have accessible provider names. Until the first model arrives, Home uses the session source. An unrecognized model still gets the neutral circle on cards.
+
 ## [0.33.10] - 2026-12-16
 
 ### Fixed
@@ -902,7 +908,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.10...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.11...HEAD
+[0.33.11]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.10...v0.33.11
 [0.33.10]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.9...v0.33.10
 [0.33.9]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.8...v0.33.9
 [0.33.8]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.7...v0.33.8

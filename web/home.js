@@ -774,7 +774,7 @@ export function createHome({ onOpen, focusBot = null, fetchLive, fetchSystem, fe
     l.el.classList.toggle('routine', Boolean(s.routine));
     if (!l.orb.firstChild || l.orb.dataset.m !== (model.root?.model ?? s.models?.[0] ?? '')) {
       l.orb.dataset.m = model.root?.model ?? s.models?.[0] ?? '';
-      l.orb.replaceChildren(providerTile(l.orb.dataset.m || null));
+      l.orb.replaceChildren(providerTile(l.orb.dataset.m, s.source));
     }
     l.nm.replaceChildren(...(s.bot ? [el('span', 'badge bot', S.list.bot), botDot(botLabel(s)), el('span', 'h-nm-t', s.routine ? s.title ?? botLabel(s) : botLabel(s))] : [document.createTextNode(rootTitle(s))]));
     l.el.classList.toggle('past', past);
