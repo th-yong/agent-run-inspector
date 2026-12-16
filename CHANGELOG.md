@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.16] - 2026-12-16
+
+### Fixed
+
+- Dark session rows and Work cards show the official white OpenAI mark without a background. Local sessions reserve the same icon space so their details line up with other rows.
+- Orca workspace names refresh asynchronously without blocking the event loop while SQLite runs.
+- Orca plugin 0.7.16: Install ARI installs `agent-run-inspector@0.33.16` (`ARI_VERSION`).
+
 ## [0.33.14] - 2026-12-16
 
 ### Fixed
@@ -932,7 +940,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.14...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.16...HEAD
+[0.33.16]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.15...v0.33.16
 [0.33.14]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.13...v0.33.14
 [0.33.13]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.12...v0.33.13
 [0.33.12]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.11...v0.33.12

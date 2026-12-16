@@ -6,6 +6,7 @@ const TYPES = {
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.webmanifest': 'application/manifest+json',
+  '.svg': 'image/svg+xml',
   '.png': 'image/png',
 };
 
@@ -18,6 +19,7 @@ export const PUBLIC_FILES = ['manifest.webmanifest', 'icon-32.png', 'icon-192.pn
 // Add a name here when a new web/ module is added.
 export const WEB_FILES = [
   'index.html',
+  'openai-white.svg',
   'app.css',
   'app.js',
   'agent-panel.js',
