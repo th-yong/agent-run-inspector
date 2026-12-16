@@ -6,6 +6,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.8] - 2026-12-16
+
+### Fixed
+
+- Orca plugin (0.7.8): in the load sheet, the LOAD value turns the warn colour from 20, as the LOAD tile does (the value it reads: now, or at the pointer).
+- Orca plugin: a LOAD of 100 or more ("100.0") fits its tile at panel widths of about 204–226 px. The tile numbers are 16 px but never wider than the tile (`min(16px, 32cqi)`), so they shrink a little only where they would be cut; the graphs stay, and MEM still goes only below about 200 px.
+- Orca plugin: closing the load sheet with the pointer (× or the scrim) puts focus back on the tiles without the focus ring; closing it with Esc, Enter or Space shows the ring as before.
+
+### Changed
+
+- "Install ARI" installs `agent-run-inspector@0.33.8` (`ARI_VERSION`, kept equal to `package.json`'s).
+
 ## [0.33.7] - 2026-12-09
 
 ### Added
@@ -866,7 +878,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.7...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.8...HEAD
+[0.33.8]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.7...v0.33.8
 [0.33.7]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.6...v0.33.7
 [0.33.6]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.5...v0.33.6
 [0.33.5]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.4...v0.33.5
