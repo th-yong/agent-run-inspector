@@ -56,24 +56,24 @@ test('periodStart today is local midnight', () => {
   assert.equal(periodStart('all', NOW), 0);
 });
 
-test('provider marks keep model order, deduplicate and distinguish unbundled art from unknown providers', () => {
+test('provider marks keep model order, deduplicate and name the logos and omit unknown providers', () => {
   assert.deepEqual(providerMarks(['gpt-5', 'o3', 'mystery', 'claude-opus-4', 'gemini-2.5-pro']), [
-    { provider: 'openai', text: 'OA', label: 'OpenAI' },
-    { provider: 'anthropic', slug: 'claude' },
-    { provider: 'google', text: 'G', label: 'Google' },
+    { provider: 'openai', slug: 'openai', label: 'OpenAI' },
+    { provider: 'anthropic', slug: 'claude', label: 'Anthropic' },
+    { provider: 'google', slug: 'googlegemini', label: 'Google' },
   ]);
 });
 
 test('only missing models use the session source, not an explicit unknown model', () => {
-  assert.deepEqual(providerMarks([], 'codex'), [{ provider: 'openai', text: 'OA', label: 'OpenAI' }]);
-  assert.deepEqual(providerMarks([null], 'claude-code'), [{ provider: 'anthropic', slug: 'claude' }]);
+  assert.deepEqual(providerMarks([], 'codex'), [{ provider: 'openai', slug: 'openai', label: 'OpenAI' }]);
+  assert.deepEqual(providerMarks([null], 'claude-code'), [{ provider: 'anthropic', slug: 'claude', label: 'Anthropic' }]);
   assert.deepEqual(providerMarks(['mystery'], 'codex'), []);
   assert.deepEqual(providerMarks(undefined), []);
 });
 
 test('providerSlugs lists distinct known providers and skips unknown ones', () => {
-  assert.deepEqual(providerSlugs(['claude-opus-4', 'claude-haiku-4', 'gpt-5']), ['claude']); // no OpenAI logo (THIRD_PARTY_NOTICES.md)
-  assert.deepEqual(providerSlugs(['gemini-2.5-pro', 'mystery-model']), []); // no Google logo either
+  assert.deepEqual(providerSlugs(['claude-opus-4', 'claude-haiku-4', 'gpt-5']), ['claude', 'openai']);
+  assert.deepEqual(providerSlugs(['gemini-2.5-pro', 'mystery-model']), ['googlegemini']);
   assert.deepEqual(providerSlugs(undefined), []);
   assert.deepEqual(providerSlugs([null, 3]), []);
 });

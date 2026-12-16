@@ -126,6 +126,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .provs .prov-mono { background: light-dark(#d9f1ef, #183d40); border-radius: 4px; padding: 2px 3px; }
 .h-node.root .prov-mono { font-size: 12px; }
 .pi { width: 12px; height: 12px; fill: light-dark(var(--il), var(--id)); flex: none; }
+.pi[data-brand="openai"] { background: light-dark(transparent, #fff); border-radius: 3px; box-shadow: 0 0 0 1px light-dark(transparent, #fff); }
 .sess .proj { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 12em; }
 /* a titled bot run's "bot name · folder": one meta line; this part gives way (ellipsis), the rest keeps its size */
 .sess .m:has(.bot-proj) { flex-wrap: nowrap; overflow: hidden; }

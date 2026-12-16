@@ -9,7 +9,6 @@ import { hasIcon, getIcon } from './icons.js';
 export const PERIODS = ['today', '7d', '30d', 'all'];
 export const SOURCES = ['all', 'claude-code', 'codex'];
 const DAY = 24 * 60 * 60 * 1000;
-const PROVIDER_SLUG = { anthropic: 'claude', openai: 'openai', google: 'googlegemini' };
 
 const touched = (s) => s.lastWrite || s.end || s.start || 0;
 
@@ -31,9 +30,10 @@ export function providerSlugs(models) {
   return providerMarks(models).map((mark) => mark.slug).filter(Boolean);
 }
 
-const MONOGRAMS = {
-  openai: { text: 'OA', label: 'OpenAI' },
-  google: { text: 'G', label: 'Google' },
+const PROVIDERS = {
+  anthropic: { slug: 'claude', label: 'Anthropic', text: 'A' },
+  openai: { slug: 'openai', label: 'OpenAI', text: 'OA' },
+  google: { slug: 'googlegemini', label: 'Google', text: 'G' },
 };
 
 export function providerMarks(models, source) {
@@ -43,15 +43,15 @@ export function providerMarks(models, source) {
   if (!names.length && source === 'claude-code') providers.add('anthropic');
   const marks = [];
   for (const provider of providers) {
-    const slug = PROVIDER_SLUG[provider];
-    if (slug && hasIcon(slug)) marks.push({ provider, slug });
-    else if (MONOGRAMS[provider]) marks.push({ provider, ...MONOGRAMS[provider] });
+    if (!PROVIDERS[provider]) continue;
+    const { slug, label, text } = PROVIDERS[provider];
+    marks.push(hasIcon(slug) ? { provider, slug, label } : { provider, text, label });
   }
   return marks;
 }
 
 export function providerMarkEl(mark) {
-  if (mark.slug) return iconEl(mark.slug);
+  if (mark.slug) return iconEl(mark.slug, mark.label);
   const badge = el('span', 'prov-mono', mark.text);
   badge.setAttribute('role', 'img');
   badge.setAttribute('aria-label', mark.label);
@@ -123,12 +123,19 @@ function el(tag, cls, text) {
 }
 
 const SVG = 'http://www.w3.org/2000/svg';
-export function iconEl(slug) {
+export function iconEl(slug, label = Object.values(PROVIDERS).find((provider) => provider.slug === slug)?.label) {
   const icon = getIcon(slug);
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('class', 'pi');
-  svg.setAttribute('aria-hidden', 'true');
+  if (slug === 'openai') svg.setAttribute('data-brand', slug);
+  if (label) {
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', label);
+    const title = document.createElementNS(SVG, 'title');
+    title.textContent = label;
+    svg.append(title);
+  } else svg.setAttribute('aria-hidden', 'true');
   svg.style.setProperty('--il', icon.light);
   svg.style.setProperty('--id', icon.dark);
   const path = document.createElementNS(SVG, 'path');

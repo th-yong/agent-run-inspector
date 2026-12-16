@@ -38,8 +38,9 @@ test('colors are the brand color, or the theme text color for black / gray logos
 });
 
 test('logos the owners do not allow here are not drawn (category symbol instead)', () => {
+  for (const slug of ['openai', 'googlegemini']) assert.ok(hasIcon(slug), slug);
   for (const slug of map.noIcon.slugs) assert.equal(hasIcon(slug), false, slug);
-  assert.ok(map.noIcon.slugs.includes('openai') && map.noIcon.slugs.includes('gmail'));
+  assert.ok(map.noIcon.slugs.includes('slack') && map.noIcon.slugs.includes('gmail'));
   assert.ok(!wantedSlugs({ ...map, noIcon: { slugs: ['github'] } }).includes('github'));
 });
 

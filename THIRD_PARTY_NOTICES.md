@@ -13,6 +13,7 @@ The MIT License in `LICENSE` covers this project's code only, not these names an
 
 ### Trademark notices
 
+- OpenAI and Google/Gemini are trademarks of their respective companies; no affiliation or endorsement.
 - Redis is a registered trademark of Redis Ltd. Any rights therein are reserved to Redis Ltd. This project is not endorsed, supported or certified by Redis.
 - Node.js is a trademark of the OpenJS Foundation. Kubernetes is a registered trademark of The Linux Foundation.
 - Claude and Anthropic, GitHub, Git (word mark: Software Freedom Conservancy), Notion, npm, pnpm, Yarn, uv, Supabase, Sentry and Stripe are trademarks of their respective owners. Other product names that appear as text (for example in tool names) are trademarks of their respective owners.
@@ -35,8 +36,9 @@ Each owner's public brand guideline was read on 2026-11-16. None of them is a li
 | Redis | [Redis trademark policy](https://redis.io/legal/trademark-policy/) | Nominative reference allowed with the attribution line | Drawn, notice above |
 | Node.js | [Node.js branding](https://nodejs.org/en/about/branding) | OpenJS Foundation trademark policy (PDF) | Drawn; unverified |
 | Notion, pnpm, uv, Supabase, Sentry, Stripe | – | No public guideline could be read (Stripe: Marks Usage Agreement) | Drawn; unverified |
-| OpenAI | [openai.com/brand](https://openai.com/brand/) | Use exactly as provided; no use without permission | Not drawn |
-| Google (Gemini, Gmail, Drive, Docs, Calendar, Cloud, Chrome) | [Google trademark rules](https://partnermarketinghub.withgoogle.com/brands/google/trademarks-and-terms/trademark-guidelines-for-proper-usage/) | Do not alter any element; use needs approval | Not drawn |
+| OpenAI | [openai.com/brand](https://openai.com/brand/) | Use exactly as provided; no use without permission | Drawn, unaltered, nominative use; owner decision 2026-12-16 |
+| Google (Gemini) | [Google trademark rules](https://partnermarketinghub.withgoogle.com/brands/google/trademarks-and-terms/trademark-guidelines-for-proper-usage/) | Do not alter any element; use needs approval | Drawn, unaltered, nominative use; owner decision 2026-12-16 |
+| Google (Gmail, Drive, Docs, Calendar, Cloud, Chrome) | [Google trademark rules](https://partnermarketinghub.withgoogle.com/brands/google/trademarks-and-terms/trademark-guidelines-for-proper-usage/) | Do not alter any element; use needs approval | Not drawn |
 | Figma | [Figma brand use](https://www.figma.com/using-the-figma-brand/) | Do not modify | Not drawn (multi-color logo) |
 | Slack | [Slack media kit](https://slack.com/media-kit) | Brand center rules | Not drawn (multi-color logo) |
 | Python | [PSF trademark policy](https://www.python.org/psf/trademarks/) | Unaltered logo, with ™ | Not drawn (two-color logo) |
