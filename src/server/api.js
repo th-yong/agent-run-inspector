@@ -219,6 +219,7 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
 
   // GET /api/live: running sessions with their agents (menu bar); `today`: Home's Work view; `team`: its Team view too
   async function liveBody({ withToday = false, withTeam = false } = {}) {
+    await index.refreshWorkspaceNames?.();
     const all = index.list(); // one scan per request: the list re-reads every log folder
     const sessions = all.filter((x) => x.status === 'running')
       .map((x) => { const o = viewSession(x.id); return o && { ...o.summary, agents: o.agents, recent: o.recent }; })
@@ -390,6 +391,7 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
       const num = (k, d) => (url.searchParams.has(k) ? Number(url.searchParams.get(k)) : d);
       const to = num('to', now); const from = num('from', to - 60 * 60e3);
       if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || to - from < 60e3 || to - from > WINDOW_MAX_MS || to > now + 60e3 || from < 0) return fail(res, 400, 'bad_request');
+      await index.refreshWorkspaceNames?.();
       return send(res, 200, 'raw', teamWindow(from, to));
     }
     if (pathname !== '/api/roots' && pathname !== '/api/sessions' && !pathname.startsWith('/api/sessions/')) return false;
@@ -399,6 +401,7 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
     }
     if (req.method === 'HEAD' && pathname.endsWith('/stream')) return fail(res, 405, 'method_not_allowed');
     if (pathname === '/api/roots') return send(res, 200, 'roots', rootsBody());
+    await index.refreshWorkspaceNames?.();
     if (pathname === '/api/sessions') return send(res, 200, 'sessions', { sessions: index.list() });
     if (pathname === '/api/sessions/stream') return live.streamList(req, res);
 

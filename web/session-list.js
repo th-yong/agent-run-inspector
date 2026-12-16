@@ -165,12 +165,12 @@ export function sessionRow(s, { selected = false, now = Date.now(), group = null
   }
   const m = el('div', 'm');
   const marks = providerMarks(s.models, s.source);
+  const box = el('span', 'provs');
   if (marks.length) {
-    const box = el('span', 'provs');
     box.title = S.list.providers;
     for (const mark of marks) box.append(providerMarkEl(mark));
-    m.append(box);
   }
+  m.append(box);
   // a bot run with its own topic title still says which bot it is: "<bot name> · <folder>"
   const proj = s.title && s.botName ? `${s.botName} · ${s.project || s.bot}` : s.project;
   if (proj) { const p = el('span', proj === s.project ? 'proj' : 'proj bot-proj', proj); p.title = proj; m.append(p); }

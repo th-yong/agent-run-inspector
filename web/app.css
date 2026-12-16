@@ -30,6 +30,7 @@
   --brand-anthropic: #E08A6C; --brand-anthropic-bg: #3a2620; --brand-google: #a993cf;
   --badge-cc-bg: #3a2a1c; --badge-cc: #f0b27a; --badge-cx-bg: #1a2b40; --badge-cx: #8cc0ff;
   color-scheme: dark;
+  --openai-art: url(openai-white.svg);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -45,6 +46,7 @@
     --brand-anthropic: #E08A6C; --brand-anthropic-bg: #3a2620; --brand-google: #a993cf;
     --badge-cc-bg: #3a2a1c; --badge-cc: #f0b27a; --badge-cx-bg: #1a2b40; --badge-cx: #8cc0ff;
     color-scheme: dark;
+    --openai-art: url(openai-white.svg);
   }
 }
 
@@ -121,12 +123,12 @@ body.resizing { cursor: col-resize; user-select: none; }
 .group-label.fold:hover { color: var(--text); }
 .gl-chev { display: inline-block; font-size: 10px; transition: transform .15s; }
 .gl-chev.shut { transform: rotate(-90deg); }
-.provs { display: inline-flex; align-items: center; gap: 4px; }
+.provs { display: inline-flex; align-items: center; gap: 4px; min-width: 12px; }
 .prov-mono { color: light-dark(#185555, #a0ece5); font: 750 9px/1 system-ui, sans-serif; }
 .provs .prov-mono { background: light-dark(#d9f1ef, #183d40); border-radius: 4px; padding: 2px 3px; }
 .h-node.root .prov-mono { font-size: 12px; }
 .pi { width: 12px; height: 12px; fill: light-dark(var(--il), var(--id)); flex: none; }
-.pi[data-brand="openai"] { background: light-dark(transparent, #fff); border-radius: 3px; box-shadow: 0 0 0 1px light-dark(transparent, #fff); }
+.pi[data-brand="openai"] { background: var(--openai-art, none) center / 190% no-repeat; fill: light-dark(var(--il), transparent); }
 .sess .proj { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 12em; }
 /* a titled bot run's "bot name · folder": one meta line; this part gives way (ellipsis), the rest keeps its size */
 .sess .m:has(.bot-proj) { flex-wrap: nowrap; overflow: hidden; }

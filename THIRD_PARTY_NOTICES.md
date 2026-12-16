@@ -6,6 +6,8 @@ The icon shapes come from [simple-icons](https://github.com/simple-icons/simple-
 
 The MIT License in `LICENSE` covers this project's code only, not these names and logos. CC0 covers the copyright in the simple-icons files only. It does not grant any trademark right: each name and logo remains a trademark of its owner, and the owner's brand guidelines apply.
 
+The dark-mode OpenAI mark is the unmodified `OAI_OpenAI-Blossom_White.svg` from the [official OpenAI logo kit](https://openai.com/brand/), served as `web/openai-white.svg`. The light-mode mark remains from simple-icons.
+
 ### Attributions required by the logo licenses
 
 - **Git**: the Git logo is by [Jason Long](https://twitter.com/jasonlong), licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Shown here as a single-color icon.

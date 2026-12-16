@@ -60,6 +60,10 @@ for (const source of ['claude', 'codex']) {
     insert.run('worktreeMeta', JSON.stringify([`repo::${cwd}`]), JSON.stringify({ displayName: 'Add openai gemini logos' }));
     insert.run('worktreeMeta', JSON.stringify(['repo::/other/escolar']), JSON.stringify({ displayName: 'Wrong repo' }));
     database.close();
+    const refresh = index.refreshWorkspaceNames();
+    assert.ok(refresh instanceof Promise);
+    assert.equal(index.refreshWorkspaceNames(), refresh);
+    await refresh;
     check(index, 'Add openai gemini logos');
   });
 

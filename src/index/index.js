@@ -6,7 +6,7 @@ import { computeTotals } from '../model/totals.js';
 import { applyRoles } from '../model/roles.js';
 import { botNameFor, openEntry, quickSummary, RUNNING_MS } from './summary.js';
 import { threadNames } from '../adapters/codex/names.js';
-import { workspaceName } from './workspace-name.js';
+import { refreshWorkspaceNames, workspaceName } from './workspace-name.js';
 
 // Home opens running sessions, up to 8 from earlier today and requester sessions for reply lookups.
 // Team may add at most 8 more, only within the remaining budget (reserving 2 slots for detail views).
@@ -146,5 +146,5 @@ export function createIndex({ roots, extraRoots = [], hostName = () => undefined
     return Math.max(1, hit.at + hit.wait - now());
   }
 
-  return { list, open, view, pending, store, viewCount: () => views.size };
+  return { list, open, view, pending, store, refreshWorkspaceNames, viewCount: () => views.size };
 }
