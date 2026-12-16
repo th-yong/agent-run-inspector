@@ -87,6 +87,16 @@ test('a picked work\'s story: its state, a line per step, how it ended; open one
   assert.ok(done.end!.startsWith('✓ Back to Reviewer, done '))
 })
 
+test('an open work\'s header: its latest open step\'s short stage in place of "in progress"; none known: as before', () => {
+  const L = fakeLanes(NOW); const w = L.works!.msg_r4; const last = w.steps.at(-1)!
+  const at = (stage: Request['stage']) => L.requests.map((q) => (q.id === last.id ? { ...q, stage } : q))
+  const st = (kind: string, label: string) => ({ kind, bot: last.to, label, since: NOW, source: 'item' }) as Request['stage']
+  assert.deepEqual(storyOf(w, L.rows, NOW, at(st('waiting-bot', 'waiting: merge'))).stage, { kind: 'waiting-bot', text: 'waiting: merge' })
+  assert.deepEqual(storyOf(w, L.rows, NOW, at(st('likely-done', 'quiet 42m, no reply'))).stage, { kind: 'likely-done', text: 'likely done' })
+  assert.equal(storyOf(w, L.rows, NOW, L.requests).stage, null)
+  assert.equal(storyOf(L.works!.msg_r5, L.rows, NOW, at(st('working', 'working'))).stage, null) // a closed work: "done · 9m"
+})
+
 test('the header says the visible range: "13:52–now · live", scrolled back "13:52–14:52", the date only on another day', () => {
   const d = new Date(2026, 11, 7, 14, 52).getTime()
   assert.equal(rangeLabel(d - 60 * M, d, true, d), '13:52–now · live')

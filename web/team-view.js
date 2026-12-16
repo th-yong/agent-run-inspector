@@ -627,17 +627,21 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
   time.addEventListener('click', (e) => { if (!barAt(e.target) && !moreAt(e.target) && !e.target.closest?.('[data-w], .tl-edge-retry') && !moved) { if (pinned) closeCard(); pick(null); } }); // empty lane space: the pick and its card
 
   const dur = (ms) => (ms < 60e3 ? '<1m' : ago(ms));
+  // an open work's stage: its latest open step's (/api/team 0.33.9+), null when none is known
+  const workStage = (w) => { for (const st of [...w.steps].reverse()) { const sg = st.end == null ? model.requests.find((q) => q.id === st.id)?.stage : null; if (sg && sg.kind !== 'done') return sg; } return null; };
   let storyKey = '';
   function paintStory() {
     const w = picked != null ? model.works?.[picked] : null;
     story.hidden = !w;
     if (!w) { if (storyKey) { storyKey = ''; sMain.replaceChildren(); } return; }
-    const now = Date.now(); const key = JSON.stringify([w, Math.floor(now / 60e3), cardId]); // an open step's age is to now, whatever hours are loaded
+    const now = Date.now(); const key = JSON.stringify([w, workStage(w), Math.floor(now / 60e3), cardId]); // an open step's age is to now, whatever hours are loaded
     if (key === storyKey) return;
     storyKey = key;
     const T = S.team.story;
     const name = (n) => model.rows.find((r) => r.name === n)?.label ?? n;
-    const head = el('div', 'tl-s-head'); head.append(el('b', '', w.name), w.end == null ? T.open : T.done(dur(w.end - w.at)));
+    const head = el('div', 'tl-s-head'); const ws = w.end == null ? workStage(w) : null;
+    head.append(el('b', '', w.name), ws ? ' · ' : w.end == null ? T.open : T.done(dur(w.end - w.at)));
+    if (ws) head.append(el('span', `tl-s-st k-${ws.kind}`, ws.kind === 'likely-done' ? T.likely : ws.label)); // in place of "in progress", the OPEN row's colours
     const steps = el('ol', 'tl-s-steps'); steps.setAttribute('aria-label', T.label);
     steps.append(...storyRows(w, model.requests, cardId).map((st) => {
       const li = el('li');

@@ -153,6 +153,7 @@ button:focus-visible { outline: 2px solid var(--orca-ring, var(--ink)); outline-
 /* the sheet: the picked work's steps, then a bar's whole request, under the lanes */
 .story { padding-right: 30px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--edge); }
 .story .sh { font-weight: 600; margin-bottom: 4px; overflow-wrap: anywhere; }
+.story .sh .ss { font-weight: 400; color: var(--ink); } .story .sh .ss.k2-likely-done { color: var(--mute); } /* the work's stage: colour only for working and waiting on you, as the OPEN row */
 .story .se { margin-top: 4px; color: var(--ink); }
 .steps { display: grid; gap: 1px; }
 .step { display: block; width: 100%; text-align: left; border: 0; background: none; color: var(--mute); font: inherit; font-size: 12px; line-height: 1.4; padding: 3px 4px; border-radius: 5px; overflow-wrap: anywhere; }
@@ -274,8 +275,7 @@ h4 .st { float: right; }
 .g-waiting-owner { background: var(--warn); border-color: var(--warn); }
 .g-waiting-bot { background: linear-gradient(90deg, var(--mute) 50%, transparent 50%); }
 .g-likely-done { border-style: dashed; border-color: var(--dim); }
-.row.faded { opacity: .62; }
-.row.faded .s { color: var(--dim); } .row.faded .s .g { display: none; } /* the dashed ring is on line 1 */
+.row.faded .t, .row.faded .s { color: var(--mute); } .row.faded .s .g { display: none; } /* the dashed ring is on line 1 */
 .likely-h { display: flex; align-items: center; gap: 6px; width: 100%; margin-top: 6px; padding: 8px 0 4px; border: 0; border-top: 1px solid var(--edge); background: none; color: var(--mute); font-size: 12px; cursor: pointer; text-align: left; }
 .likely-h .n { color: var(--dim); } .likely-h .tw { margin-left: auto; font-size: 9px; color: var(--dim); }
 .likely-h:focus:not(:focus-visible) { outline: none; }

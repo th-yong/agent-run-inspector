@@ -139,7 +139,7 @@ const dur = (ms: number) => (ms < 60_000 ? '<1m' : ago(ms))
  *  ended ("✓ Back to Lead, done 13:59"). One sender's same step and subject to several bots (a broadcast) is one line,
  *  "② 14:31 · Lead → Planner, Designer, …" (`ids`: its requests; `id`: the first). Names cleaned (cleanTitle), so an
  *  ARI before 0.29 reads the same. `now`: the window's end. */
-export function storyOf(w: Work, rows: Lanes['rows'], now: number) {
+export function storyOf(w: Work, rows: Lanes['rows'], now: number, requests: Request[] = []) {
   const name = (n: string) => nameIn(rows, null, n)
   const steps: { id: string; ids: string[]; step: number; time: string; from: string; fromName: string; tos: { to: string; name: string }[]; rest: string; subject: string; at: number; end: number | null }[] = []
   for (const s of w.steps) {
@@ -151,9 +151,20 @@ export function storyOf(w: Work, rows: Lanes['rows'], now: number) {
   for (const s of steps) s.rest = `: ${s.subject} · ${dur((s.end ?? now) - s.at)}`
   return {
     head: `${cleanTitle(w.name)}${w.end == null ? ' · in progress' : ` · done · ${dur(w.end - w.at)}`}`,
+    name: cleanTitle(w.name),
+    stage: w.end == null ? workStage(w, requests) : null, // in place of "in progress" (ARI 0.33.9+)
     steps,
     end: w.end != null && w.steps.some((s) => !s.expired) ? `✓ Back to ${name(w.from)}, done ${hm(w.end)}` : null
   }
+}
+
+/** An open work's short stage, its latest open step's: "waiting: merge", "likely done", "working"; null: none known. */
+export function workStage(w: Work, requests: Request[]): { kind: Stage['kind']; text: string } | null {
+  for (const st of [...w.steps].reverse()) {
+    const s = st.end == null ? requests.find((r) => r.id === st.id)?.stage : undefined
+    if (s && s.kind !== 'done') return { kind: s.kind, text: s.kind === 'likely-done' ? 'likely done' : s.label }
+  }
+  return null
 }
 
 /** Whether `name`'s agent runs now (its Work line says so): an open handoff to it is worked on, not only "to answer". */

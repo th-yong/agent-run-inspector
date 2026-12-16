@@ -684,7 +684,7 @@ function fillSheet(): void {
   const st = el('div', `st ${c.state}${c.pulse && !reduced() ? ' beat' : ''}`); st.append(el('i'), c.state === 'done' ? 'Done' : STATE_WORDS[c.state as 'working'](c.age!))
   const kids: Node[] = [x]
   if (w) { // the story: a row per step, the card's own bold; a row's tap swaps the card
-    const story = storyOf(w, m.rows, nowT()) // an open step's age is to now, whatever hours are loaded
+    const story = storyOf(w, m.rows, nowT(), m.requests) // an open step's age is to now, whatever hours are loaded
     const box = el('div', 'story'); box.setAttribute('aria-live', 'polite')
     const list = el('div', 'steps'); list.setAttribute('aria-label', 'Steps')
     for (const s of story.steps) {
@@ -695,13 +695,15 @@ function fillSheet(): void {
       r.append(el('span', 'n', circled(s.step)), el('span', 'mono', s.time), ' · ', dot(s.from), s.fromName, ' → ', ...s.tos.flatMap((t, i) => [i ? ', ' : '', dot(t.to), t.name]), s.rest)
       list.append(r)
     }
-    box.append(el('div', 'sh', story.head), list, ...(story.end ? [el('div', 'se', story.end)] : []))
+    const sh = el('div', 'sh', story.stage ? `${story.name} · ` : story.head)
+    if (story.stage) sh.append(el('span', `ss k2-${story.stage.kind}`, story.stage.text)) // the OPEN row's colours
+    box.append(sh, list, ...(story.end ? [el('div', 'se', story.end)] : []))
     kids.push(box)
   }
   const sg = stageSheet(q, (n) => nameIn(m.rows, null, n), hm) // ARI 0.33.9+: where it stands, in place of the state word
   const stage: Node[] = []
   if (sg) { const ln = el('div', `sg k2-${sg.kind}`); ln.append(el('i', `g g-${sg.kind}`), sg.text); stage.push(ln, el('div', 'why', sg.why)) }
-  kids.push(head, ...(sg ? stage : [st]), el('div', 'ti', q.subject))
+  kids.push(head, ...(sg ? [el('div', 'ti', q.subject), ...stage] : [st, el('div', 'ti', q.subject)])) // with a stage the title comes first, as on the web card
   if (q.body) kids.push(el('div', 'bd', q.body))
   const tm = el('div', 'tm'); tm.append('Sent ', el('b', '', hm(q.at)), ...dim(c.sent.edge))
   if (c.back) tm.append(' → back ', el('b', '', hm(c.back.at)), ` · ${c.back.took}`)

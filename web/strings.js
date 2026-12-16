@@ -47,7 +47,7 @@ export const S = {
     likelyTitle: 'likely done, no reply yet', nowTitle: (bot, label) => `now at ${bot} · ${label}`, // a likely-done bar (team-model.js stageOf): open, its receiver quiet
     works: 'Works in view', more: (n) => `+${n}`, fewer: 'Fewer', to: (n) => `→${n}`, idle: (min) => `⋯${min}m`,
     moreReqs: (n) => `${n} more request${n === 1 ? '' : 's'} here`,
-    story: { open: ' · in progress', done: (took) => ` · done · ${took}`, back: (who, t) => `✓ Back to ${who}, done ${t}`, label: 'Steps of the picked work' },
+    story: { open: ' · in progress', likely: 'likely done', done: (took) => ` · done · ${took}`, back: (who, t) => `✓ Back to ${who}, done ${t}`, label: 'Steps of the picked work' },
     arrow: (from, to, kind, t) => `${from} → ${to} · ${kind} · ${t}`,
     rowOpen: (name, line) => `${name}, ${line}. Open in Work view`, rowTimeline: (name, line) => `${name}, ${line}. Open its timeline`,
     card: { // a bar's detail card
