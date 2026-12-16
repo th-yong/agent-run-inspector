@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.10] - 2026-12-16
+
+### Fixed
+
+- Finishing an older work item while handling a new request no longer closes that request. The receiver must have touched exactly one of its own items, created no earlier than the start of the turn.
+- The header counts the same open requests as OPEN, including a request whose item is done but whose handoff chain is still open.
+- Orca plugin 0.7.10 installs `agent-run-inspector@0.33.10`.
+
 ## [0.33.9] - 2026-12-16
 
 ### Added
@@ -894,7 +902,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.9...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.10...HEAD
+[0.33.10]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.9...v0.33.10
 [0.33.9]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.8...v0.33.9
 [0.33.8]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.7...v0.33.8
 [0.33.7]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.6...v0.33.7

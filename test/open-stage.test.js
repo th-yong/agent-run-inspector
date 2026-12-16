@@ -57,6 +57,18 @@ test('withItems: one item the receiver owns links; two of its own, or only anoth
   assert.equal(withItems([{ ...s, host: 'box' }], byNumber)[0].mail[0].item, undefined, "a remote host's bot: not this Mac's board");
 });
 
+test('withItems: finishing old work cannot close a new request; check ambiguity before age', () => {
+  const byNumber = new Map([
+    item(1, 'dev', 'done', { createdAt: 999, closedAt: 2000 }),
+    item(2, 'dev', 'done', { createdAt: 1000, closedAt: 2000 }),
+    item(3, 'dev', 'working', { createdAt: 900 }),
+  ]);
+  const requests = [[1], [2], [1, 2], [3]].map((items) => ({ type: 'handoff', start: 1000, items }));
+  const [out] = withItems([{ bot: 'dev', mail: requests }], byNumber);
+  assert.deepEqual(out.mail.map((request) => request.item?.number), [undefined, 2, undefined, undefined]);
+  assert.ok(!('createdAt' in out.mail[1].item));
+});
+
 test('redaction hides an item title and its Waiting note with the subject', () => {
   const body = createRedactor({ mode: 'basic' }).apply('live', { sessions: [{ id: 's', mail: [{ type: 'handoff', subject: 's', item: { number: 1, title: 'secret', status: 'waiting', wait: 'secret too' } }] }] });
   const i = body.sessions[0].mail[0].item;
@@ -156,6 +168,10 @@ test('a Done item closes its request only once nothing down its chain is open (t
   const h = ask('h', 'Lead', 'Dev', now - 30 * M, { item: done });
   const k = ask('k', 'Dev', 'Reviewer', now - 20 * M, { via: 'h', start: now - 20 * M, worked: now - M });
   assert.deepEqual([stageOf(h, ctx([h, k], { Reviewer: running })).source, stageOf(h, ctx([h, k], { Reviewer: running })).bot], ['chain', 'Reviewer']);
+  const bots = ['Lead', 'Dev', 'Reviewer'].map((name) => ({ id: name, bot: name, lastWrite: now, mail: [h, k].filter((request) => request.to === name) }));
+  const team = teamSummary({ sessions: [], bots }, { now });
+  assert.equal(team.lanes.requests.filter((request) => request.end == null).length, 2);
+  assert.equal(team.counts.pending, 2);
   const kDone = { ...k, answer: { at: now - 10 * M } };
   assert.deepEqual(stageOf(h, ctx([h, kDone], {})), { kind: 'done', bot: 'Dev', label: 'done', since: now - 5 * M, source: 'item', item: { number: 1, title: 'T', status: 'done' } });
 });
