@@ -223,6 +223,8 @@ const resParts = (['cpu', 'mem', 'load'] as const).map((k) => {
   return { k, g, v, line, ref }
 })
 res.addEventListener('click', () => openRes())
+res.addEventListener('blur', () => res.classList.remove('quiet')) // .quiet: back from a sheet closed by a pointer, no ring
+res.addEventListener('keydown', () => res.classList.remove('quiet'))
 function fitRes(): void { // tiles shrink with the panel and keep their graphs; below about 200 px MEM goes (CPU and LOAD stay)
   if (!res.hidden) res.classList.toggle('nm', res.clientWidth < RES_NARROW)
 }
@@ -244,11 +246,11 @@ function paintRes(sys: System | undefined): void {
 }
 
 // the sheet: over the panel, a 55% scrim; × or Esc closes it, focus back on the line
-const scrim = el('div', 'scrim'); scrim.hidden = true; scrim.addEventListener('click', () => closeRes())
+const scrim = el('div', 'scrim'); scrim.hidden = true; scrim.addEventListener('click', () => closeRes(true, true))
 const rsheet = el('div', 'rsheet'); rsheet.hidden = true; rsheet.id = 'res-sheet'
 rsheet.setAttribute('role', 'dialog'); rsheet.setAttribute('aria-modal', 'true'); rsheet.setAttribute('aria-label', 'This computer, last 15 min')
 res.setAttribute('aria-controls', 'res-sheet')
-const rsX = el('button', 'x', '×'); rsX.type = 'button'; rsX.setAttribute('aria-label', 'Close'); rsX.addEventListener('click', () => closeRes())
+const rsX = el('button', 'x', '×'); rsX.type = 'button'; rsX.setAttribute('aria-label', 'Close'); rsX.addEventListener('click', (e) => closeRes(true, e.detail > 0)) // detail 0: Enter or Space
 const rsHead = el('div', 'rh'); rsHead.append(el('b', '', 'This computer'), el('span', 'mono', 'last 15 min'), rsX)
 const GH = 46 // px a graph's height
 const graphs = el('div', 'graphs'); graphs.tabIndex = 0; graphs.setAttribute('aria-label', 'CPU, memory and load, last 15 minutes: ← → move the pointer')
@@ -288,7 +290,9 @@ function fillRes(): void {
       const px = x(near.t).toFixed(1); c.ptr.setAttribute('x1', px); c.ptr.setAttribute('x2', px)
       c.knob.setAttribute('cx', px); c.knob.setAttribute('cy', y(v).toFixed(1)); c.ptr.removeAttribute('display'); c.knob.removeAttribute('display')
     } else { c.ptr.setAttribute('display', 'none'); c.knob.setAttribute('display', 'none') }
-    c.at.textContent = near ? `${hm(near.t)} · ${resValue(c.k, v)}` : resValue(c.k, c.k === 'cpu' ? sys.cpu : c.k === 'mem' ? sys.mem.used : sys.load[0])
+    const shown = near ? v : c.k === 'cpu' ? sys.cpu : c.k === 'mem' ? sys.mem.used : sys.load[0]
+    c.at.textContent = near ? `${hm(near.t)} · ${resValue(c.k, v)}` : resValue(c.k, shown)
+    c.at.classList.toggle('warn', c.k === 'load' && (shown ?? 0) >= LOAD_WARN) // the value it reads, as the LOAD tile
   }
   ax0.textContent = hm(end - RES_SPAN); ax1.textContent = hm(end - RES_SPAN / 2)
   const team = state.team
@@ -325,10 +329,10 @@ function openRes(): void {
   resAt = null; scrim.hidden = false; rsheet.hidden = false; main.inert = true; detail.inert = true; res.setAttribute('aria-expanded', 'true')
   fillRes(); rsX.focus()
 }
-function closeRes(refocus = true): void {
+function closeRes(refocus = true, pointer = false): void {
   if (rsheet.hidden) return
   scrim.hidden = true; rsheet.hidden = true; main.inert = false; detail.inert = false; res.setAttribute('aria-expanded', 'false'); resAt = null
-  if (refocus && !res.hidden) res.focus()
+  if (refocus && !res.hidden) { res.classList.toggle('quiet', pointer); res.focus() }
 }
 new ResizeObserver(() => { if (!rsheet.hidden) fillRes() }).observe(rsheet)
 
