@@ -50,7 +50,7 @@ export function createRedactor({ mode = 'off' } = {}) {
   const summary = (s) => {
     if (isStrict()) return hideSummary(s);
     if (!isOn() || !s.promptTitle) return s;
-    const { title, ...rest } = s; // a Codex title is the first prompt: a message body
+    const { title, ...rest } = s;
     return rest;
   };
   const span = (s) => (isOn() ? hideSpan(s, current) : s);

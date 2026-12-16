@@ -6,6 +6,7 @@ import { computeTotals } from '../model/totals.js';
 import { applyRoles } from '../model/roles.js';
 import { botNameFor, openEntry, quickSummary, RUNNING_MS } from './summary.js';
 import { threadNames } from '../adapters/codex/names.js';
+import { workspaceName } from './workspace-name.js';
 
 // Home opens running sessions, up to 8 from earlier today and requester sessions for reply lookups.
 // Team may add at most 8 more, only within the remaining budget (reserving 2 slots for detail views).
@@ -53,6 +54,11 @@ export function createIndex({ roots, extraRoots = [], hostName = () => undefined
   const codexNames = () => (roots.codex ?? []).map((r) => threadNames(r.path));
   function named(summary, names = summary.source === 'codex' ? codexNames() : []) {
     if (summary.host) summary = { ...summary, hostName: hostName(summary.host) ?? summary.host }; // renames apply at once
+    if (summary.worker) {
+      const { worker, ...rest } = summary;
+      const name = !summary.host && workspaceName(worker.cwd ?? summary.cwd);
+      return { ...rest, title: name || worker.title, promptTitle: true };
+    }
     if (summary.source !== 'codex') return summary;
     const id = summary.id.slice(3); // cx:<thread>
     for (const m of names) {
