@@ -127,7 +127,9 @@ export function createRedactor({ mode = 'off' } = {}) {
 // a bot message's subject and body are message text (an answer attached to a request has a body too); who sent it,
 // its kind and times stay
 const brief = (a) => a && { from: a.from, at: a.at };
-const hideMail = ({ body, answer, later, ...m }) => ({ ...m, subject: MSG.hidden, ...(answer ? { answer: brief(answer) } : {}), ...(later ? { later: brief(later) } : {}) });
+// item: the work item an open request's stage reads (its title and Waiting note are message text)
+const hideMail = ({ body, answer, later, item, ...m }) => ({ ...m, subject: MSG.hidden, ...(answer ? { answer: brief(answer) } : {}), ...(later ? { later: brief(later) } : {}),
+  ...(item ? { item: (({ title: _, wait: __, ...i }) => ({ ...i, title: MSG.hidden }))(item) } : {}) });
 
 function hideMarker(m) {
   const out = { ...m };

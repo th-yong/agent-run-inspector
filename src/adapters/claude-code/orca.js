@@ -207,6 +207,11 @@ const SEND_TYPE = /--type\s+["']?(handoff|question)\b/;
 const SEND_SUBJECT = /--subject\s+(?:"((?:[^"\\]|\\.)*)"|'([^']*)')/;
 const SENT_ID = /\bmessageId=(msg_[0-9a-z]+)/g;
 const SENT_MAX = 400; // calls kept per run, the newest
+// The receiver's own Orca work item a turn made or touched (the open request's stage): a `bot item` call that changes
+// one prints `item <n> · <Status> · <title>`. Which of those the bot owns, the server reads from Orca's board.
+const ITEM_CALL = /\bbot\s+item\s+(?:add|set|done|cancel|comment|link)\b/;
+const ITEM_LINE = /^item (\d{1,9}) · /gm;
+const TURN_ITEMS_MAX = 20;
 /** The literal bot sends in one Bash command: [{ to, subject }] (a "$var" receiver or subject: none). */
 export function sendsIn(cmd) {
   const out = [];
@@ -222,15 +227,33 @@ export function sendsIn(cmd) {
 /** Mail a session received, oldest first, each once (a message can be in an attachment and a prompt); `sent`: what it
  *  sent while handling one (see above). */
 export class BotMail {
-  constructor() { this.list = []; this.seen = new Set(); this.sent = []; this.turn = null; this.calls = new Map(); this.workers = new Map(); }
+  constructor() { this.list = []; this.seen = new Set(); this.sent = []; this.turn = null; this.calls = new Map(); this.workers = new Map(); this.facts = new Map(); }
   /** The turn a prompt (all its text blocks) starts: see above. */
-  #turn(found, text) {
+  #turn(found, text, ts) {
     const turns = new Set(found.filter((m) => m.type !== 'status').map((m) => (m.type === 'reply' ? m.requestId : m.id) ?? null));
     for (const [, , dispatch] of text.matchAll(PAYLOAD)) turns.add(this.workers.get(dispatch) ?? null);
+    this.#end(ts);
     this.turn = turns.size === 1 ? [...turns][0] : null;
+    if (!this.turn) return;
+    const f = this.facts.get(this.turn); // a worker's report picks its turn up again
+    if (f) delete f.ended; else this.facts.set(this.turn, { start: ts ?? 0, items: new Set() });
+  }
+  #end(ts) { const f = this.turn && this.facts.get(this.turn); if (f && f.ended == null) f.ended = ts ?? 0; }
+  /** `list`, each request whose message started a turn here with that turn's facts: `start` (the prompt), `worked`
+   *  (its last assistant record), `ended` (the next turn began), `items` (item numbers its `bot item` calls printed);
+ *  a reply, the facts of the turn it started. */
+  mailOut() {
+    return this.list.map((m) => {
+      const ask = m.id && (m.type === 'handoff' || m.type === 'question');
+      // a reply: the turn it started (its request's id), so a bot that works on after an answer is seen working
+      const f = ask ? this.facts.get(m.id) : m.type === 'reply' && m.requestId ? this.facts.get(m.requestId) : null;
+      // past TURN_ITEMS_MAX none: a cut list could hide a second item of the bot's own (the one-item guard)
+      return f ? { ...m, start: f.start, ...(f.worked != null ? { worked: f.worked } : {}), ...(f.ended != null ? { ended: f.ended } : {}),
+        ...(ask && f.items.size && f.items.size <= TURN_ITEMS_MAX ? { items: [...f.items] } : {}) } : m;
+    });
   }
   #add(texts, ts, prompt) {
-    if (prompt) this.#turn(texts.flatMap((t) => mailIn(t)), texts.join('\n'));
+    if (prompt) this.#turn(texts.flatMap((t) => mailIn(t)), texts.join('\n'), ts);
     for (const t of texts) {
       const found = mailIn(t);
       for (const m of found) {
@@ -252,6 +275,8 @@ export class BotMail {
       const call = b?.type === 'tool_result' ? this.calls.get(b.tool_use_id) : undefined;
       if (!call) continue;
       this.calls.delete(b.tool_use_id);
+      if (call.item) for (const [, n] of textOf(b.content).matchAll(ITEM_LINE)) this.facts.get(call.in)?.items.add(Number(n));
+      if (!call.sends && !call.workers) continue;
       if (call.workers) { // the workers this turn started or instructed report back into it
         for (const m of textOf(b.content).matchAll(DISPATCHED)) this.workers.set(m[1], call.in);
         for (const d of call.workers) this.workers.set(d, call.in);
@@ -259,7 +284,7 @@ export class BotMail {
       }
       const ids = [...textOf(b.content).matchAll(SENT_ID)].map((m) => m[1]);
       if (ids.length) call.ids = ids;
-      const { workers: _, ...kept } = call;
+      const { workers: _, item: __, ...kept } = call;
       if (kept.ids || kept.sends.length) this.sent.push(kept);
       if (this.sent.length > SENT_MAX) this.sent.shift();
     }
@@ -271,19 +296,23 @@ export class BotMail {
     this.#add(typeof p === 'string' ? [p] : Array.isArray(p) ? p.filter((b) => b?.type === 'text').map((b) => b.text) : [], ts, false);
     // mail queued mid-turn ends the turn: the earlier job's later sends would otherwise join the queued one
     // (a missed link is safer than a false one)
+    this.#end(ts);
     this.turn = null;
   }
   onAssistant(rec, ts) {
     const c = rec?.message?.content;
     if (!this.turn || !Array.isArray(c)) return;
+    const f = this.facts.get(this.turn);
+    if (f) f.worked = ts ?? 0;
     for (const b of c) {
       const cmd = b?.type === 'tool_use' && b.name === 'Bash' ? b.input?.command : null;
       if (typeof cmd !== 'string') continue;
       const toBot = /\borchestration\s+send\b/.test(cmd) && /--to\s+["']?bot:/.test(cmd);
       const workers = WORKER_START.test(cmd) ? [] : null;
       const told = [...cmd.matchAll(SEND_TO)].map((m) => m[1]);
-      if (!toBot && !workers && !told.length) continue;
-      this.calls.set(b.id, { at: ts ?? 0, in: this.turn, ...(toBot ? { sends: sendsIn(cmd) } : {}), ...(workers || told.length ? { workers: told } : {}) });
+      const item = ITEM_CALL.test(cmd);
+      if (!toBot && !workers && !told.length && !item) continue;
+      this.calls.set(b.id, { at: ts ?? 0, in: this.turn, ...(toBot ? { sends: sendsIn(cmd) } : {}), ...(workers || told.length ? { workers: told } : {}), ...(item ? { item } : {}) });
     }
   }
 }

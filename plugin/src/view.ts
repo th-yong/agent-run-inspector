@@ -1,5 +1,5 @@
 // What the panel shows, as data (pure: no DOM), so `orca plugin test` reads it in Node. src/panel.ts draws it.
-import type { Install, Lanes, Request, System, Team, TeamState, Work } from './protocol'
+import type { Install, Lanes, Request, Stage, System, Team, TeamState, Work } from './protocol'
 import { ARI_VERSION, COMMANDS, commandsOf, LEAVES, MIN_ARI, STEP_MS } from './text'
 import { circled, cleanTitle, textW, type BarIn } from './lane-layout.js'
 import { openNow, rangeText, timeAt } from './team-strip.js'
@@ -99,6 +99,8 @@ export function boxesOf(requests: Request[], { x, from, to, right, now, W, picke
     const label = mine && q.step ? `${circled(q.step)} ${labelText(q)}` : labelText(q)
     const mark = mine ? { mark: circled(q.step ?? 1) } : {} // in a "+N", its box makes room for the step's number
     if (!openNow(q, now)) return { ...q, label, tail: q.end != null && q.end - q.at >= 60_000 ? ` · ${ago(q.end - q.at)}` : '', ...mark }
+    // likely done (ARI 0.33.9+): a closed box's size, up to when its receiver went quiet; panel.ts draws it dashed, unfilled
+    if (q.stage?.kind === 'likely-done') return { ...q, label, end: Math.max(q.stage.since, q.at + 60_000), tail: '', ...mark }
     const age = openAge(q, now); open.set(q.id, age)
     const at = openStart(q.at, Math.min(maxW, 18 + textW(label + age.tail, BCW, measure && ((s) => measure(s, { win: true })))), { x, from, to, right })
     return { ...q, label, at, end: at, tail: age.tail, win: true, ...mark } // never folded into "+N": at 320 px a box near now would be
@@ -123,11 +125,10 @@ export function nameIn(rows: Lanes['rows'], team: string | null, name: string): 
 
 /** The open list under team headers when two teams or more show (`team` null: one team, no header). Each row's
  *  receiver reads short; its sender too, unless from another team. */
-export function openGroups(team: Team): { team: string | null; rows: { q: Request; from: string; to: string }[] }[] {
+export function openGroups(team: Team, open: Request[] = openRequests(team)): { team: string | null; rows: { q: Request; from: string; to: string }[] }[] {
   const rows = team.lanes?.rows ?? []
   const teams = [...new Set(rows.map((r) => r.team))]
   const teamOf = (name: string) => rows.find((r) => r.name === name)?.team ?? null
-  const open = openRequests(team)
   if (teams.length < 2) return [{ team: null, rows: open.map((q) => ({ q, from: nameIn(rows, null, q.from), to: nameIn(rows, null, q.to) })) }]
   return teams.map((t) => ({ team: t, rows: open.filter((q) => teamOf(q.to) === t).map((q) => ({ q, from: nameIn(rows, t, q.from), to: nameIn(rows, t, q.to) })) }))
     .filter((g) => g.rows.length)
@@ -166,8 +167,8 @@ export const busyOf = (team: Team | null, name: string) => team?.bots.find((b) =
  */
 export function cardOf(q: Request, { from, to, live }: Lanes['window'], now: number, busy: boolean) {
   const r = q.reply
-  const expired = !r && now - q.at > PENDING_MS
-  const state = r || expired ? 'done' : q.kind === 'question' ? 'waiting' : busy ? 'working' : 'answer'
+  const expired = !r && q.closeBy !== 'item' && now - q.at > PENDING_MS
+  const state = r || expired || q.closeBy === 'item' ? 'done' : q.kind === 'question' ? 'waiting' : busy ? 'working' : 'answer'
   const edge = (t: number) => (t < from ? 'before' : t > to ? 'after' : null)
   return {
     state, expired, pulse: live && state === 'working', age: state === 'done' ? null : ago(now - q.at),
@@ -180,6 +181,36 @@ export const STATE_WORDS = { working: (a: string) => `Working · ${a}`, answer: 
 /** The requests still open (live), the newest first: the list under the lanes. */
 export const openRequests = (team: Team): Request[] =>
   (team.lanes?.requests ?? []).filter((q) => q.end == null).sort((a, b) => b.at - a.at)
+
+/** The open list's two parts: the open ones, and the ones likely done (their receiver quiet 30 min, no reply), folded
+ *  under them as "Likely done N". */
+export function openParts(team: Team): { active: Request[]; likely: Request[] } {
+  const open = openRequests(team)
+  return { active: open.filter((q) => q.stage?.kind !== 'likely-done'), likely: open.filter((q) => q.stage?.kind === 'likely-done') }
+}
+
+const ITEM_WORD: Record<string, string> = { planned: 'Planned', working: 'In progress', waiting: 'Waiting', needs_you: 'Needs you', done: 'Done', canceled: 'Canceled' }
+/** A request's stage in its sheet (ARI 0.33.9+; null: none, or closed by a reply): "Now at Reviewer · waiting: merge"
+ *  ("Likely done · no reply"), and the line it was read from, as the Team view's card says them. `hm`: a clock time. */
+export function stageSheet(q: Request, name: (n: string) => string, hm: (t: number) => string): { kind: Stage['kind']; text: string; why: string } | null {
+  const s = q.stage
+  if (!s || (s.kind === 'done' && s.source !== 'item')) return null
+  const bot = name(s.bot)
+  const item = s.item ? `${bot} item “${s.item.title}” ${ITEM_WORD[s.item.status] ?? s.item.status}` : ''
+  if (s.kind === 'done') return { kind: s.kind, text: 'Done', why: `Closed by its item · ${item}` }
+  const why = s.item ? [`since ${hm(s.since)}`, item] : s.kind === 'unread' ? [`arrived ${hm(s.since)}, no answer from the agent yet`]
+    : s.kind === 'likely-done' ? [`${bot} finished its turn at ${hm(s.since)} · no handoff, no open item`] : [`since ${hm(s.since)}`]
+  if (s.via) why.push(`via ${name(s.via)}`)
+  return { kind: s.kind, text: s.kind === 'likely-done' ? 'Likely done · no reply' : `Now at ${bot} · ${s.label}`, why: why.join(' · ') }
+}
+
+/** An open row's line 2 (ARI 0.33.9+; older: null, the row reads as before): "Reviewer · waiting: merge", then dim
+ *  " · via Dev" (a chain) or " · from Planner". `name`: how a bot reads in the list (nameIn). */
+export function stageLine(q: Request, name: (n: string) => string): { kind: Stage['kind']; text: string; tail: string } | null {
+  const s = q.stage
+  if (!s || s.kind === 'done') return null
+  return { kind: s.kind, text: `${name(s.bot)} · ${s.label}`, tail: s.via ? ` · via ${name(s.via)}` : s.kind === 'likely-done' ? '' : ` · from ${name(q.from)}` }
+}
 
 /** `mono`: the part of `body` set in mono. */
 export type Problem = { tone: 'neutral' | 'warning'; title: string; body: string; mono?: string }

@@ -857,7 +857,7 @@ body.mini { height: auto; background: var(--bg); }
 .tl-none { font-size: 13px; fill: var(--team-muted); }
 .tl-bar rect { fill: var(--team-bar); stroke: none; }
 .tl-svg .tl-bar rect.tl-back { fill: var(--panel); stroke: none !important; } /* opaque under the tint: a connector passes behind the bar */
-.tl-bar.open rect { stroke-width: 1; } .tl-bar.open.k-question rect { stroke-dasharray: 3 2; }
+.tl-bar.likely rect:not(.tl-back) { fill: none; stroke: var(--faint); stroke-width: 1; stroke-dasharray: 3 2; } .tl-bar.open rect { stroke-width: 1; } .tl-bar.open.k-question rect { stroke-dasharray: 3 2; }
 .tl-bt { font: 500 11.5px var(--sans, system-ui, sans-serif); fill: var(--team-bartx); }
 .tl-bt.on { font-weight: 650; fill: var(--text); }
 .tl-bt.halo { paint-order: stroke; stroke: var(--panel); stroke-width: 5px; stroke-linejoin: round; }
@@ -886,6 +886,19 @@ body.mini { height: auto; background: var(--bg); }
 .tl-c-st.pulse i { will-change: opacity; animation: tl-c-pulse 2.4s ease-in-out infinite; }
 @keyframes tl-c-pulse { 50% { opacity: .3; } }
 @media (prefers-reduced-motion: reduce) { .tl-c-st.pulse i { animation: none; } }
+/* an open request's stage (team-view.js stageBlock): colour only for working and waiting on you */
+.tl-c-sb { margin: 2px 0 8px; }
+.tl-c-stage { display: flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 500; color: var(--text); }
+.tl-c-g { width: 8px; height: 8px; border-radius: 50%; box-sizing: border-box; flex: none; border: 1.5px solid var(--team-muted); }
+.k-working .tl-c-g { background: var(--team-live); border-color: var(--team-live); }
+.k-waiting-owner .tl-c-g { background: var(--team-warn); border-color: var(--team-warn); }
+.k-waiting-bot .tl-c-g { background: linear-gradient(90deg, var(--team-muted) 50%, transparent 50%); }
+.k-likely-done .tl-c-g { border-style: dashed; border-color: var(--faint); }
+.tl-c-chain { list-style: none; margin: 8px 0 0; padding: 8px 0 0; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--team-muted); }
+.tl-c-chain li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 6px; line-height: 1.6; }
+.tl-c-chain .tx { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-c-chain li.cur { color: var(--text); font-weight: 500; }
+.tl-c-ev { font-size: 11.5px; color: var(--team-muted); line-height: 1.45; margin: 2px 0 0 15px; overflow-wrap: anywhere; }
 .tl-c-title { font-size: 14px; font-weight: 600; line-height: 1.35; margin: 8px 0 4px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .tl-c-body { color: var(--team-muted); font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .tl-c-time { font: 12px var(--mono); color: var(--team-muted); margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line); }
@@ -894,7 +907,8 @@ body.mini { height: auto; background: var(--bg); }
 .tl-c-reply { margin-top: 9px; padding: 6px 0 6px 10px; border-left: 2px solid var(--call-reply); font-size: 12.5px; color: var(--team-muted); line-height: 1.45; }
 .tl-c-rh { color: var(--text); font-weight: 500; margin-bottom: 2px; }
 .tl-c-rx { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.tl-c-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; }
+.tl-c-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 8px; margin-top: 10px; }
+.tl-c-foot .tl-c-open { white-space: nowrap; } .tl-c-foot .tl-c-esc { margin-left: auto; }
 .tl-c-open { font: inherit; font-size: 12.5px; font-weight: 500; color: var(--text); background: none; border: 0; border-bottom: 1px solid var(--line); padding: 0; cursor: pointer; }
 .tl-c-open:focus-visible, .tl-window:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .tl-c-esc { font-size: 11.5px; color: var(--faint); }

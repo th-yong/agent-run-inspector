@@ -260,7 +260,7 @@ export class ClaudeCodeSession {
       },
       markers: this.markers.slice(),
       turns: this.turns.slice(),
-      mail: this.mail.list.slice(),
+      mail: this.mail.mailOut(), // each with its turn's facts (see orca.js BotMail.mailOut)
       sent: this.mail.sent.slice(), // bot sends tied to the mail they answered (see orca.js BotMail)
       spans: [session, this.#rootAgent(session), ...kids],
     };

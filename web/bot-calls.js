@@ -134,7 +134,9 @@ export const PENDING_MS = 24 * 60 * 60e3; // a request unanswered for longer is 
 /** Within the last W at `now` (W old at most: 59 minutes yes, 61 no). */
 export const isRecent = (m, now) => now - m.at <= W_MS;
 /** A request still waited on: a handoff or question with no reply yet, 24 hours old at most (a status needs none). */
-export const isPending = (m, now) => (m.type === 'handoff' || m.type === 'question') && !m.answer && now - m.at <= PENDING_MS;
+// its receiver's item marked Done or Canceled closes it too (team-model.js stageOf). ponytail: here even when a handoff
+// down its chain is still open, which the Team view's bar reads as open; the header then counts one fewer
+export const isPending = (m, now) => (m.type === 'handoff' || m.type === 'question') && !m.answer && !(m.item?.status === 'done' || m.item?.status === 'canceled') && now - m.at <= PENDING_MS;
 /** "now", then 5m, 3h, 2d. */
 export function ago(ms) {
   const m = Math.floor(ms / 60e3);

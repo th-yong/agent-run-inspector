@@ -23,7 +23,7 @@ import type { Lanes, Request, System, Team, TeamState, TeamWindow } from './prot
 import { ARI_VERSION, countsOf, summary } from './text'
 import { axisKeep, barLayout, chainPaths, circled, cleanTitle, clearLabels, fitText, homeOf, keepFocus, laneRows, laneTaken, textW, waitLayout, type Bar, type More } from './lane-layout.js'
 import { addLive, addSlot, atStart, clock, day, liveFrom, liveOnly, mergeParts, openNow, range, roundTimes, stripAxis, tickStep, timeAt, trim, trimLive, wantEarlier, wantLater, type Strip } from './team-strip.js'
-import { ago, BAR, boxesOf, CONNECTED_MS, EDGE, edgeAt, installCard, type Card, BCW, botStates, LOAD_WARN, loadMax, RES_SPAN, resLine, resPath, resPoints, resValue, type ResKey, type Measure, busyOf, cardOf, focusAfter, hm, ITEM_STATUS, labelText, LANE_GAP, laneArgs, laneTop, lastHourOf, listAfter, liveSince, liveWindow, nameColW, nameIn, nameRows, OPEN_SHOWN, openGroups, openRequests, problemOf, rangeLabel, ROW, updateNotice, SPAN, STATE_WORDS, storyOf, waitAt } from './view'
+import { ago, BAR, boxesOf, CONNECTED_MS, EDGE, edgeAt, installCard, type Card, BCW, botStates, LOAD_WARN, loadMax, RES_SPAN, resLine, resPath, resPoints, resValue, type ResKey, type Measure, busyOf, cardOf, focusAfter, hm, ITEM_STATUS, labelText, LANE_GAP, laneArgs, laneTop, lastHourOf, listAfter, liveSince, liveWindow, nameColW, nameIn, nameRows, OPEN_SHOWN, openGroups, openParts, openRequests, stageLine, stageSheet, problemOf, rangeLabel, ROW, updateNotice, SPAN, STATE_WORDS, storyOf, waitAt } from './view'
 
 const SVG = 'http://www.w3.org/2000/svg'
 const HEAD = 18; const DIVIDER = 14 // px (the Designer's rules; a row, its bars and lanes: view.ts ROW, BAR, LANE_GAP)
@@ -361,11 +361,16 @@ const sheet = el('div', 'sheet'); sheet.id = 'sheet'; sheet.hidden = true
 sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-label', 'Request detail')
 const openHead = el('h4'); const openList = el('div', 'list'); const showAll = el('button', 'more'); showAll.type = 'button'
 const nothing = el('div', 'none', 'Nothing open')
-live.append(sum, res, pager, lanes, noneText, sheet, openHead, openList, showAll, nothing, openButton())
+// "Likely done N": the open requests whose receiver went quiet 30 min with no reply, folded under the list
+const likelyBtn = el('button', 'likely-h'); likelyBtn.type = 'button'; likelyBtn.setAttribute('aria-expanded', 'false'); likelyBtn.setAttribute('aria-controls', 'likely')
+const likelyList = el('div', 'list likely'); likelyList.id = 'likely'; likelyList.hidden = true
+live.append(sum, res, pager, lanes, noneText, sheet, openHead, openList, showAll, nothing, likelyBtn, likelyList, openButton())
 main.append(upd, box, card, empty, live)
 
 let all = false // "Show all N" pressed
 showAll.addEventListener('click', () => { all = true; paint() })
+let likelyOpen = false
+likelyBtn.addEventListener('click', () => { likelyOpen = !likelyOpen; paint() })
 
 // ---- the loaded hours (team-strip.js): the live part (ARI's polls, from the seam once an earlier hour is in) and at
 // most CAP hours in all, each fetched once by team.window ----
@@ -509,7 +514,7 @@ function layout(m: Lanes, ys: number[], height: number): void {
   const waits: Wait[] = []
   const boxes: { x0: number; x1: number; y0: number; y1: number; win: boolean; what?: string }[] = []
   if (m.window.live) {
-    for (const wt of waitLayout(m.requests.filter((q) => openNow(q, now)), { x: X, left: L })) {
+    for (const wt of waitLayout(m.requests.filter((q) => openNow(q, now) && q.stage?.kind !== 'likely-done'), { x: X, left: L })) {
       if (!y.has(wt.row)) continue
       let text = fitText(`waiting on ${wt.names.map((n) => nameIn(m.rows, m.rows.find((r) => r.name === wt.row)?.team ?? null, n)).join(', ')}`, Math.min(R - L - 4, WAIT_W), CW)
       const x0 = R - 4 - textW(text, CW); const x1 = R - 4
@@ -600,7 +605,7 @@ function draw(): void {
     const top = geo[i]; const mid = BAR / 2; const k = `b:${q.id}`
     const busy = busyOf(state.team, q.to)
     const st = o ? (isLive ? `${busy ? 'working' : 'to answer ·'} ${o.tail.slice(3)}` : `open · ${o.tail.slice(3)}`) : null
-    const g = at(gBars, k, 'g', { class: `bar k-${q.kind} c-${hueOf(q.to)}${o ? ' open' : ''}${q.id === sheetId ? ' hot' : ''}${inWork(q) ? ' in' : ''}`, 'data-l': q.id, role: 'button', tabindex: 0,
+    const g = at(gBars, k, 'g', { class: `bar k-${q.kind} c-${hueOf(q.to)}${o ? ' open' : ''}${!o && q.stage?.kind === 'likely-done' ? ' likely' : ''}${q.id === sheetId ? ' hot' : ''}${inWork(q) ? ' in' : ''}`, 'data-l': q.id, role: 'button', tabindex: 0,
       'aria-label': `${labelText(q)} · ${q.from} → ${q.to} · ${KIND[q.kind] ?? q.kind} · ${q.subject} · ${hm(q.at)} · ${st ?? (q.expired ? 'expired unanswered' : `done, sent back to ${q.from}`)}`,
       'aria-controls': 'sheet', 'aria-pressed': String(inWork(q)), transform: `translate(${b.x0} ${top})` }) // a tick moves it by its transform
     at(g, `${k}:t`, 'title', {}, `${labelText(q)} · ${q.from} → ${q.to} · ${KIND[q.kind] ?? q.kind} · ${q.subject} · ${hm(q.at)}`)
@@ -693,7 +698,10 @@ function fillSheet(): void {
     box.append(el('div', 'sh', story.head), list, ...(story.end ? [el('div', 'se', story.end)] : []))
     kids.push(box)
   }
-  kids.push(head, st, el('div', 'ti', q.subject))
+  const sg = stageSheet(q, (n) => nameIn(m.rows, null, n), hm) // ARI 0.33.9+: where it stands, in place of the state word
+  const stage: Node[] = []
+  if (sg) { const ln = el('div', `sg k2-${sg.kind}`); ln.append(el('i', `g g-${sg.kind}`), sg.text); stage.push(ln, el('div', 'why', sg.why)) }
+  kids.push(head, ...(sg ? stage : [st]), el('div', 'ti', q.subject))
   if (q.body) kids.push(el('div', 'bd', q.body))
   const tm = el('div', 'tm'); tm.append('Sent ', el('b', '', hm(q.at)), ...dim(c.sent.edge))
   if (c.back) tm.append(' → back ', el('b', '', hm(c.back.at)), ` · ${c.back.took}`)
@@ -902,21 +910,29 @@ time.addEventListener('pointerup', endDrag); time.addEventListener('pointercance
 // ---- the open list (live): one row per request, a press opens its sheet ----
 const listRows = new Map<string, HTMLButtonElement>()
 function paintList(team: Team, now: number): void {
-  const open = openRequests(team)
-  openHead.textContent = `Open · ${open.length}`
+  const { active: open, likely } = openParts(team)
+  const staged = open.some((q) => q.stage)
+  openHead.replaceChildren(`Open · ${open.length}`, ...(staged ? [el('span', 'st', 'Stage')] : []))
   const shown = new Set((all ? open : open.slice(0, OPEN_SHOWN)).map((q) => q.id))
   const rows: El[] = []
-  for (const g of openGroups(team)) {
+  for (const g of openGroups(team, open)) {
     const mine = g.rows.filter((x) => shown.has(x.q.id))
     if (!mine.length) continue
     if (g.team != null) rows.push(teamHead(g.team))
     rows.push(...mine.map(({ q, from, to }) => listRow(q, from, to, now)))
   }
-  for (const id of [...listRows.keys()]) if (!shown.has(id)) listRows.delete(id)
+  const rows2 = likelyOpen ? openGroups(team, likely).flatMap((g) => g.rows.map(({ q, from, to }) => listRow(q, from, to, now))) : []
+  const keep = new Set([...shown, ...(likelyOpen ? likely.map((q) => q.id) : [])])
+  for (const id of [...listRows.keys()]) if (!keep.has(id)) listRows.delete(id)
   if (openList.children.length !== rows.length || rows.some((r, i) => openList.children[i] !== r)) openList.replaceChildren(...rows)
+  if (likelyList.children.length !== rows2.length || rows2.some((r, i) => likelyList.children[i] !== r)) likelyList.replaceChildren(...rows2)
   showAll.hidden = all || open.length <= OPEN_SHOWN
   showAll.textContent = `Show all ${open.length}`
   nothing.hidden = open.length > 0
+  likelyBtn.hidden = !likely.length
+  likelyList.hidden = !likely.length || !likelyOpen
+  likelyBtn.setAttribute('aria-expanded', String(likelyOpen && likely.length > 0))
+  likelyBtn.replaceChildren(el('i', 'g g-likely-done'), 'Likely done', el('span', 'n', String(likely.length)), el('span', 'tw', likelyOpen ? '▾' : '▸'))
 }
 const teamHeads = new Map<string, El>()
 const teamHead = (t: string) => { let h = teamHeads.get(t); if (!h) { h = el('div', 'team-h', t); teamHeads.set(t, h) } return h }
@@ -929,9 +945,19 @@ function listRow(q: Request, from: string, to: string, now: number): HTMLButtonE
     r.addEventListener('click', () => { showRequest(q.id); scrollToReq(q.id) }) // its box, the hours before loading while it is older
     listRows.set(q.id, r)
   }
+  r.title = `${q.from} → ${q.to} · ${q.kind}: ${q.subject}`
+  const sl = stageLine(q, (n) => nameIn(state.team?.lanes?.rows ?? [], null, n))
+  if (sl) { // ARI 0.33.9+: the work and its age, then where it stands now (Designer's two lines)
+    r.classList.add('staged'); r.classList.toggle('faded', sl.kind === 'likely-done')
+    const t = el('span', 't'); t.append(cleanTitle(q.workName ?? q.subject) || q.subject)
+    const s = el('span', `s k2-${sl.kind}`); s.append(el('i', `g g-${sl.kind}`), el('span', 'w', sl.text), el('span', 'd', sl.tail))
+    r.replaceChildren(sl.kind === 'likely-done' ? el('i', 'g g-likely-done') : dot(q.stage!.bot), t, el('span', 'a', ago(now - q.at)), s)
+    r.title = `${q.from} → ${q.to} · ${q.kind}: ${q.subject} · ${sl.text}`
+    return r
+  }
+  r.classList.remove('staged', 'faded')
   const t = el('span', 't'); t.append(dot(q.from), from, ' → ', dot(q.to), to)
   r.replaceChildren(el('i', '', MARK[q.kind]), t, el('span', 'a', ago(now - q.at)), el('span', 's', q.subject))
-  r.title = `${q.from} → ${q.to} · ${q.kind}: ${q.subject}`
   return r
 }
 
