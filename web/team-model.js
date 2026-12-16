@@ -84,7 +84,8 @@ export function laneModel(sessions, now = Date.now(), { from: f, to: t } = {}) {
       if (end != null && end < from) continue;
       const back = m.answer ?? m.later; // the card tells the request's whole life, an answer after the window too
       const w = work.get(m);
-      requests.push({ id: keyOf(m), from: m.from, to: m.to, kind: m.type, at: m.at, subject, end, sid: m.sid, work: w.work.id, workName: w.work.name, step: w.step,
+      const rootSubject = shortSubject(w.work.steps[0].m.subject ?? '');
+      requests.push({ id: keyOf(m), from: m.from, to: m.to, kind: m.type, at: m.at, subject, end, sid: m.sid, work: w.work.id, workName: end == null ? rootSubject : w.work.name, step: w.step,
         ...(m.body ? { body: m.body } : {}), ...(back ? { reply: { from: back.from, at: back.at, ...(back.body ? { excerpt: back.body } : {}) } } : {}),
         label: `${m.type === 'question' ? '? ' : ''}${w.work.name}`,
         ...(answered ? { closeBy: m.superseded ? 'superseded' : answered.type === 'reply' ? 'reply' : 'status' } : closeBy ? { closeBy } : end != null ? { expired: true } : {}),

@@ -3,6 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { laneModel, workName, worksOf } from '../web/team-model.js';
+import { openTitle } from '../web/lane-layout.js';
+import { createRedactor } from '../src/model/redact.js';
 import { sentVia, withVia } from '../src/server/team.js';
 import { BotMail, sendsIn } from '../src/adapters/claude-code/orca.js';
 
@@ -27,6 +29,29 @@ test('(1)(2) a request sent while handling a message joins its work, a reply\'s 
   assert.deepEqual([w.name, w.from, w.end, w.steps.map((s) => [s.step, s.from, s.to, s.end])], ['Sidebar plugin', 'Lead', null, [
     [1, 'Lead', 'Planner', null], [2, 'Planner', 'Designer', now - 30 * M], [3, 'Planner', 'Dev', null], [3, 'Planner', 'QA', null]]]);
   assert.equal(m.requests[0].subject, '[ari] Sidebar plugin', 'the card keeps the whole subject');
+});
+
+test('OPEN keeps the original project and prefers the linked item without changing the message', () => {
+  const sessions = chain();
+  sessions[3].mail[0].item = { number: 7, status: 'working', title: '[ari] Improve navigation' };
+  const request = laneModel(sessions, now).requests.find((row) => row.id === 'h2');
+  assert.equal(openTitle(request), '[ari] Improve navigation');
+  assert.equal(request.subject, 'Build the sidebar');
+  assert.equal(openTitle({ ...request, stage: undefined }), '[ari] Sidebar plugin');
+});
+
+test('OPEN skips hidden or blank titles and falls back to the message for older data', () => {
+  const message = { subject: '[news] Already merged' };
+  for (const title of ['(hidden)', '  ']) {
+    const request = { ...message, stage: { item: { title } } };
+    assert.equal(openTitle({ ...request, workName: 'Delivery time' }), 'Delivery time');
+    assert.equal(openTitle(request), '[news] Already merged');
+  }
+  const sessions = chain();
+  sessions[3].mail[0].item = { number: 7, status: 'working', title: 'Private title' };
+  const hidden = createRedactor({ mode: 'basic' }).apply('live', { sessions });
+  const request = laneModel(hidden.sessions, now).requests.find((row) => row.id === 'h2');
+  assert.equal(openTitle(request), '(hidden)');
 });
 
 test('a work is done when every step is answered; its end is the last answer', () => {

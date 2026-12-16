@@ -21,7 +21,7 @@
 import { S } from './strings.js';
 import { cardOf, laneModel } from './team-model.js';
 import { ago, botDot, botColor, W_MS } from './bot-calls.js';
-import { axisKeep, barLayout, chainPaths, circled, cleanTitle, clearLabels, fitText, homeOf, keepFocus, laneRows as rowsOf, laneTaken, nameBeside, textW, waitLayout } from './lane-layout.js';
+import { axisKeep, barLayout, chainPaths, circled, cleanTitle, clearLabels, fitText, homeOf, keepFocus, laneRows as rowsOf, laneTaken, openTitle, nameBeside, textW, waitLayout } from './lane-layout.js';
 import { addLive, addSlot, atStart, trim, clock, day, liveFrom, liveOnly, mergeParts, openNow, range, rangeText, roundTimes, stripAxis, tickStep, timeAt, trimLive, wantEarlier, wantLater } from './team-strip.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -470,7 +470,9 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
       if (c.back) times.append(` → ${C.back} `, el('b', '', clock(c.back.at)), ` · ${c.back.took}`);
       else if (q.closeBy === 'item') times.append(` · ${C.itemClosed(clock(q.end))}`);
       else times.append(` · ${c.expired ? C.noReply : C.noReplyYet}`);
-      const kids = [head, el('div', 'tl-c-title', q.subject)];
+      const title = q.end == null ? openTitle(q) : q.subject;
+      const kids = [head, el('div', 'tl-c-title', title)];
+      if (title !== q.subject) kids.push(el('div', 'tl-c-body', q.subject));
       if (sg) kids.push(stageBlock(sg, (n) => model.rows.find((r) => r.name === n)?.label ?? n));
       const steps = sg?.source === 'chain' ? model.works?.[q.work]?.steps ?? [] : [];
       if (steps.length) { // the chain, numbered, then where it stands now: the one ink row
@@ -540,17 +542,17 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
   function fillList() {
     const g = kept.get(listing); const ids = mores.get(listing) ?? [];
     const qs = ids.map((id) => model.requests.find((r) => r.id === id)).filter(Boolean).sort((a, b) => (b.work === picked) - (a.work === picked));
-    const key = JSON.stringify(['list', listing, picked, qs.map((q) => [q.id, q.end, q.subject, q.workName])]);
+    const key = JSON.stringify(['list', listing, picked, qs.map((q) => [q.id, q.end, q.subject, q.workName, q.stage?.item?.title])]);
     if (key !== cardKey) {
       cardKey = key;
       const list = el('div', 'tl-c-list'); list.setAttribute('role', 'list');
       for (const q of qs) {
         const b = el('button', 'tl-c-item'); b.type = 'button'; b.dataset.f = q.id; b.setAttribute('role', 'listitem');
         const who = (n) => model.rows.find((r) => r.name === n)?.label ?? n;
-        const own = cleanTitle(q.subject); const mine = picked != null && q.work === picked;
+        const own = q.end == null ? openTitle(q) : cleanTitle(q.subject); const mine = picked != null && q.work === picked;
         if (mine) b.classList.add('in');
         b.append(el('span', 'num', clock(q.at)), ' ', botDot(q.from), who(q.from), ' → ', botDot(q.to), who(q.to), el('span', 'tl-c-iname', mine ? `${circled(q.step)} ${own}` : own));
-        if (q.workName && cleanTitle(q.workName) !== own) b.append(el('span', 'tl-c-iwork', `· ${cleanTitle(q.workName)}`));
+        if (q.end != null && q.workName && cleanTitle(q.workName) !== own) b.append(el('span', 'tl-c-iwork', `· ${cleanTitle(q.workName)}`));
         b.addEventListener('click', () => { const id = q.id; closeCard(); pickBar(id); returning = true; homeOf(id, mores, kept)?.focus(); returning = false; }); // the list is gone: focus to its bar or "+N"
         list.append(b);
       }
