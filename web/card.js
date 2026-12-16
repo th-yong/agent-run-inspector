@@ -3,7 +3,7 @@
 import { S } from './strings.js';
 import { fmtDuration, fmtUsd } from './format.js';
 import { hasIcon } from './icons.js';
-import { iconEl, providerOf, providerSlugs } from './session-list.js';
+import { iconEl, providerMarkEl, providerMarks, providerSlugs } from './session-list.js';
 import { botDot, botColor } from './bot-calls.js';
 
 const known = (n) => typeof n === 'number' && Number.isFinite(n);
@@ -129,10 +129,10 @@ function el(tag, cls, text) {
 }
 
 /** Provider logo in its small tile; an empty circle for an unknown provider. */
-export function providerTile(model) {
-  const box = el('span', `prov ${providerOf(model)}`);
-  const slug = providerSlugs([model])[0];
-  if (slug) box.append(iconEl(slug));
+export function providerTile(model, source) {
+  const [mark] = providerMarks([model], source);
+  const box = el('span', `prov ${mark?.provider ?? 'other'}`);
+  if (mark) box.append(providerMarkEl(mark));
   else {
     const c = symbol('other', 'k-other');
     c.setAttribute('role', 'img');
