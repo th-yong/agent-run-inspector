@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Session rows and Work cards now show text badges for OpenAI (OA) and Google (G) instead of omitting the provider or showing an empty circle. The badges have accessible provider names. Until the first model arrives, Home uses the session source. An unrecognized model still gets the neutral circle on cards.
 
+- Orca plugin 0.7.11: Install ARI installs `agent-run-inspector@0.33.11` (`ARI_VERSION`).
+
 ## [0.33.10] - 2026-12-16
 
 ### Fixed
