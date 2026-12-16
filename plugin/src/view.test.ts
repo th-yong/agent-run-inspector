@@ -3,7 +3,7 @@
 import { assert, test } from 'orca/testing'
 import { fakeBusy, fakeLanes, fakeSystem, fakeTeam } from './fake'
 import type { Request } from './protocol'
-import { ago, BAR, boxesOf, edgeAt, type Measure, busyOf, cardOf, CONNECTED_MS, installCard, focusAfter, lastHourOf, laneArgs, laneSizes, laneTop, listAfter, botStates, loadMax, resLine, resPath, resPoints, resValue, liveSince, liveWindow, nameColW, nameIn, nameRows, openAge, openGroups, openRequests, openStart, problemOf, rangeLabel, SPAN, storyOf, waitAt } from './view'
+import { ago, BAR, boxesOf, edgeAt, type Measure, busyOf, cardOf, CONNECTED_MS, installCard, focusAfter, lastHourOf, laneArgs, laneSizes, laneTop, listAfter, botStates, loadMax, resLine, resPath, resPoints, resValue, liveSince, liveWindow, nameColW, nameIn, nameRows, openAge, openGroups, openParts, openRequests, openStart, stageLine, stageSheet, barState, problemOf, rangeLabel, SPAN, storyOf, waitAt } from './view'
 import { barLayout, clearLabels, foldX, homeOf, textW } from './lane-layout.js'
 import { mergeParts, stripAxis } from './team-strip.js'
 import { countsOf, statusBarText, summary } from './text'
@@ -87,6 +87,16 @@ test('a picked work\'s story: its state, a line per step, how it ended; open one
   assert.ok(done.end!.startsWith('✓ Back to Reviewer, done '))
 })
 
+test('an open work\'s header: its latest open step\'s short stage in place of "in progress"; none known: as before', () => {
+  const L = fakeLanes(NOW); const w = L.works!.msg_r4; const last = w.steps.at(-1)!
+  const at = (stage: Request['stage']) => L.requests.map((q) => (q.id === last.id ? { ...q, stage } : q))
+  const st = (kind: string, label: string) => ({ kind, bot: last.to, label, since: NOW, source: 'item' }) as Request['stage']
+  assert.deepEqual(storyOf(w, L.rows, NOW, at(st('waiting-bot', 'waiting: merge'))).stage, { kind: 'waiting-bot', text: 'waiting: merge' })
+  assert.deepEqual(storyOf(w, L.rows, NOW, at(st('likely-done', 'quiet 42m, no reply'))).stage, { kind: 'likely-done', text: 'likely done' })
+  assert.equal(storyOf(w, L.rows, NOW, L.requests).stage, null)
+  assert.equal(storyOf(L.works!.msg_r5, L.rows, NOW, at(st('working', 'working'))).stage, null) // a closed work: "done · 9m"
+})
+
 test('the header says the visible range: "13:52–now · live", scrolled back "13:52–14:52", the date only on another day', () => {
   const d = new Date(2026, 11, 7, 14, 52).getTime()
   assert.equal(rangeLabel(d - 60 * M, d, true, d), '13:52–now · live')
@@ -167,6 +177,40 @@ test('sheet: Working only while the bot is at it, else "To answer"; Waiting for 
 
 test('open list: only open requests, the newest first', () => {
   assert.deepEqual(openRequests(fakeTeam(NOW)).map((q) => q.id), ['msg_r3', 'msg_r2', 'msg_r1'])
+})
+
+test('open list with stages (ARI 0.33.9+): likely done folds apart; line 2 says who holds it now and where it came from', () => {
+  const t = fakeTeam(NOW)
+  const at = (id: string, stage: Request['stage']) => t.lanes!.requests.map((q) => (q.id === id ? { ...q, stage } : q))
+  t.lanes!.requests = at('msg_r1', { kind: 'waiting-bot', bot: 'demo Reviewer', label: 'waiting: merge', since: NOW - M, source: 'chain', via: 'demo Dev', basis: 'item' })
+  t.lanes!.requests = t.lanes!.requests.map((q) => (q.id === 'msg_r2' ? { ...q, stage: { kind: 'likely-done', bot: 'demo Designer', label: 'quiet 42m, no reply', since: NOW - 42 * M, source: 'session' } } : q))
+  const { active, likely } = openParts(t)
+  assert.deepEqual([active.map((q) => q.id), likely.map((q) => q.id)], [['msg_r3', 'msg_r1'], ['msg_r2']])
+  const name = (n: string) => nameIn(t.lanes!.rows, null, n)
+  assert.deepEqual(stageLine(active[1], name), { kind: 'waiting-bot', text: 'Reviewer · waiting: merge', tail: ' · via Dev' })
+  assert.deepEqual(stageLine(likely[0], name), { kind: 'likely-done', text: 'Designer · quiet 42m, no reply', tail: '' })
+  assert.equal(stageLine(active[0], name), null, 'an older ARI: no stage, the row reads as before')
+})
+
+test('a bar\'s screen-reader state: its stage, "likely done, no reply yet" (never "sent back"), else as before', () => {
+  const q = { ...fakeTeam(NOW).lanes!.requests[0], end: null }
+  assert.equal(barState({ ...q, stage: { kind: 'waiting-bot', bot: 'demo Reviewer', label: 'waiting: merge', since: NOW, source: 'chain' } }, 'to answer · 46m'), 'now at demo Reviewer · waiting: merge')
+  assert.equal(barState({ ...q, stage: { kind: 'likely-done', bot: 'demo Dev', label: 'quiet 42m, no reply', since: NOW, source: 'session' } }, null), 'likely done, no reply yet')
+  assert.equal(barState(q, 'working 3m'), 'working 3m', 'an older ARI: no stage')
+  assert.equal(barState({ ...q, end: NOW, closeBy: 'item' }, null), 'done, closed by its item')
+  assert.equal(barState({ ...q, end: NOW, reply: { from: q.to, at: NOW } }, null), `done, sent back to ${q.from}`)
+})
+
+test('sheet with a stage: "Now at …" and its evidence; likely done says why; closed by an item reads Done', () => {
+  const name = (n: string) => n.replace(/^demo /, ''); const clock = (t: number) => (t === NOW - 5 * M ? '17:15' : '?')
+  const q = { ...fakeTeam(NOW).lanes!.requests[0], end: null }
+  assert.deepEqual(stageSheet({ ...q, stage: { kind: 'waiting-bot', bot: 'demo Reviewer', label: 'waiting: merge', since: NOW - 5 * M, source: 'chain', via: 'demo Dev', basis: 'item', item: { number: 65, title: '#65 merge', status: 'waiting' } } }, name, clock),
+    { kind: 'waiting-bot', text: 'Now at Reviewer · waiting: merge', why: 'since 17:15 · Reviewer item “#65 merge” Waiting · via Dev' })
+  assert.equal(stageSheet({ ...q, stage: { kind: 'likely-done', bot: 'demo Dev', label: 'quiet 42m, no reply', since: NOW - 5 * M, source: 'session' } }, name, clock)?.text, 'Likely done · no reply')
+  assert.equal(stageSheet({ ...q, stage: { kind: 'done', bot: 'demo Dev', label: 'done', since: NOW, source: 'reply' } }, name, clock), null)
+  const closed = { ...q, end: NOW - M, closeBy: 'item' as const, stage: { kind: 'done' as const, bot: 'demo Dev', label: 'done', since: NOW - M, source: 'item' as const, item: { number: 3, title: 'T', status: 'done' } } }
+  assert.equal(stageSheet(closed, name, clock)?.why, 'Closed by its item · Dev item “T” Done')
+  assert.equal(cardOf(closed, { from: NOW - 60 * M, to: NOW, live: true }, NOW, true).state, 'done')
 })
 
 test("the state boxes keep v0's words", () => {
@@ -328,7 +372,7 @@ test('install card, not running: "Install ARI" and the two commands it would run
   const team = fakeTeam(NOW)
   const c = installCard({ status: 'off', team, install: { phase: 'idle', ari: false } }, team.at + 5 * M)!
   assert.deepEqual(B(c), { kind: 'idle', title: "Agent Run Inspector isn't running", button: { text: 'Install ARI', act: 'start', quiet: false },
-    commands: ['npm i -g --ignore-scripts agent-run-inspector@0.33.8', 'ari service install --no-open --no-dock'] })
+    commands: ['npm i -g --ignore-scripts agent-run-inspector@0.33.9', 'ari service install --no-open --no-dock'] })
   assert.equal(c.body, 'Install it here, or run these yourself.')
   assert.equal(c.faint, 'Last data 5m ago')
   assert.equal(c.tone, 'neutral')
@@ -342,7 +386,7 @@ test('install card, not running: "Install ARI" and the two commands it would run
 
 test('install card, installing: the step of the two, its half of the bar, 4 output lines, the button locked', () => {
   const one = installCard({ status: 'off', team: null, install: { phase: 'running', ari: false, step: 1, steps: 2, tail: ['a', 'b'] } })!
-  assert.deepEqual([one.kind, one.stepOf, one.label, one.progress, one.tail], ['running', '1/2', 'npm i -g --ignore-scripts agent-run-inspector@0.33.8', { from: 0, to: 50 }, ['a', 'b']])
+  assert.deepEqual([one.kind, one.stepOf, one.label, one.progress, one.tail], ['running', '1/2', 'npm i -g --ignore-scripts agent-run-inspector@0.33.9', { from: 0, to: 50 }, ['a', 'b']])
   assert.deepEqual(one.button, { text: 'Installing…', act: null, quiet: false })
   assert.equal(one.commands, undefined, 'no Copy mid-run')
   const two = installCard({ status: 'off', team: null, install: { phase: 'running', ari: false, step: 2, steps: 2, tail: [] } })!
@@ -358,7 +402,7 @@ test('install card, failed: the cause in a line, the output, "Try again" and Cop
   assert.ok(p.note?.remove.includes('ari service uninstall'), 'a failed card says it too')
   assert.deepEqual([p.kind, p.tone, p.title, p.body, p.copyFirst, p.button], ['failed', 'warning', '⚠ Install failed at step 1/2',
     'No permission for global npm installs. Run the commands in your terminal.', true, { text: 'Try again', act: 'start', quiet: true }])
-  assert.deepEqual(p.commands, ['npm i -g --ignore-scripts agent-run-inspector@0.33.8', 'ari service install --no-open --no-dock'])
+  assert.deepEqual(p.commands, ['npm i -g --ignore-scripts agent-run-inspector@0.33.9', 'ari service install --no-open --no-dock'])
   assert.deepEqual(p.tail, ['x'])
   const n = failed('network')
   assert.deepEqual([n.body, n.copyFirst, n.button?.quiet], ["Couldn't reach the npm registry.", false, false])
@@ -375,7 +419,7 @@ test('install card, node/npm missing: neutral, no Install button, the commands w
   assert.ok(c.note?.remove.includes('ari service uninstall'), 'and the no-Node card')
   assert.deepEqual([c.kind, c.tone, c.title, c.body, c.button, c.check], ['nonode', 'neutral', "Node.js and npm weren't found",
     'Install Node.js 18+ (nodejs.org, nvm or Homebrew), then run:', undefined, true])
-  assert.deepEqual(c.commands, ['npm i -g --ignore-scripts agent-run-inspector@0.33.8', 'ari service install --no-open --no-dock'])
+  assert.deepEqual(c.commands, ['npm i -g --ignore-scripts agent-run-inspector@0.33.9', 'ari service install --no-open --no-dock'])
 })
 
 test('install card, done: "Connected to Agent Run Inspector" for 1.5 s, then none (the team draws)', () => {

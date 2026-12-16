@@ -6,6 +6,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.9] - 2026-12-16
+
+### Added
+
+- Open requests say where they stand now. ARI reads it once on the server from what it already reads on this Mac (no new network call, no GitHub): `/api/team` and the Team view's requests carry `stage: { kind, bot, label, since, source }`, kind `unread`, `working`, `waiting-bot`, `waiting-owner`, `likely-done` or `done`. The first rule that holds wins:
+  1. A reply or the closing rules as before (a requestId reply, an exact "Re:" status, superseded, 24 h).
+  2. The chain: a handoff the receiver sent while handling it (the messageId its send printed, else the same receiver and exact subject within ±2 min). The stage is that of the newest open handoff down the chain ("Reviewer · waiting: merge · via Dev"). When every handoff down the chain has closed, rules 3 and 4 decide.
+  3. The receiver's own Orca work item that its turn made or touched (`bot item add`, `set`, `done`, `comment`, `link` print `item N · …`; read-only from `bot-items.sqlite`). In progress or Planned reads "working", Waiting reads "waiting: <the start of its note>", Needs you reads "waiting on you". Done or Canceled closes the request (`closeBy: 'item'`), with no reply needed. A turn that touched two or more of the receiver's items, or only other bots' items, links none.
+  4. The receiver's turn: "unread" until its agent answers, "working" while that turn runs, "quiet 12m" once it ended, and "Likely done" after 30 minutes quiet with no reply.
+- Orca plugin (0.7.9): each open row has two lines. Line 1 is the work's name and its age; line 2 is the glyph, "<bot now> · <stage>", then a dim " · via <previous holder>" or " · from <sender>". Only "working" (run) and "waiting on you" (warn) take colour. Likely-done requests fold under "Likely done N" (▸/▾) at the bottom of OPEN, as faded rows reading "<bot> · quiet 42m, no reply". In the lanes a likely-done box keeps a closed box's size, unfilled, with a dashed edge, and its asker's row no longer says "waiting on …" for it. An older ARI (no `stage`) gets the one-line row as before.
+- Team view: a request's card puts "Now at Reviewer · waiting: merge" in place of the status word, with one line of evidence ("since 14:20 · Reviewer item “…” Waiting"). A chain lists its steps, numbered, with the current step the only ink row. The footer says what the stage came from ("stage from: chain + item"). A likely-done box keeps a closed box's size, unfilled, with a dashed edge.
+
+### Changed
+
+- "Install ARI" installs `agent-run-inspector@0.33.9` (`ARI_VERSION`, kept equal to `package.json`'s).
+
 ## [0.33.8] - 2026-12-16
 
 ### Fixed
@@ -878,7 +894,8 @@ First release: the local server and live JSON API. The web UI follows in 0.2.0.
 - `--open` is accepted but the browser is not opened yet; open the printed address yourself.
 - Without a built web UI, `/` shows a short text note and the API stays available under `/api/`.
 
-[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.8...HEAD
+[Unreleased]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.9...HEAD
+[0.33.9]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.8...v0.33.9
 [0.33.8]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.7...v0.33.8
 [0.33.7]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.6...v0.33.7
 [0.33.6]: https://github.com/th-yong/agent-run-inspector/compare/v0.33.5...v0.33.6

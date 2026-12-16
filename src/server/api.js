@@ -8,9 +8,9 @@ import { createLiveHub } from '../live/sse.js';
 import { createGroupStore } from '../groups.js';
 import { addHost, candidates as hostCandidates, dismiss as dismissHost } from '../hosts/add.js';
 import { orcaTargets, parseDest, sshAliases } from '../hosts/target.js';
-import { homeItems, itemsForDispatches } from '../orca-items.js';
+import { homeItems, itemsByNumber, itemsForDispatches } from '../orca-items.js';
 import { MAX_OPEN } from '../index/index.js';
-import { fitTeam, sentVia, teamLanes, teamSummary, withVia } from './team.js';
+import { fitTeam, sentVia, teamLanes, teamSummary, withItems, withVia } from './team.js';
 import { PENDING_MS } from '../../web/bot-calls.js';
 import { MSG } from '../strings.js';
 
@@ -236,7 +236,7 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
     const runs = [...sessions, ...today].map((s) => { const o = viewSession(s.id); return { s, o, spans: o?.workers ?? [] }; });
     const itemLists = await itemsForHome(runs, env); // one sqlite3 call for the whole page
     // a message's body (up to 200 chars) is for the Team view's cards only: the menu bar and Work go without it
-    const bare = (mail) => (withTeam ? mail : mail.map(({ body: _, ...m }) => m));
+    const bare = (mail) => (withTeam ? mail : mail.map(({ body: _, items: __, ...m }) => m)); // items: the Team view's (withItems)
     const home = runs.map(({ s, o }, n) => {
       const items = itemLists[n];
       const mail = s.bot ? bare((o?.mail ?? []).slice(-MAIL_MAX)) : []; // bot-to-bot messages this bot received
@@ -288,6 +288,12 @@ export function createApiHandler({ index, roots = {}, meta = { version: null, la
       // what each request was sent while handling, from the senders' own logs: only ids leave the server
       const via = sentVia([...new Set(opened)].map(runOf));
       for (const k of ['sessions', 'today', 'bots']) body[k] = withVia(body[k], via);
+      // each open request's item (its stage): the numbers its receiver's turn printed, read from Orca's board at once
+      const recent = Date.now() - PENDING_MS;
+      const asked = ['sessions', 'today', 'bots'].flatMap((k) => body[k]).filter((x) => x.bot && !x.host);
+      const numbers = asked.flatMap((x) => (x.mail ?? []).filter((m) => m.items && m.at >= recent).flatMap((m) => m.items));
+      const byNumber = await itemsByNumber(numbers, [...new Set(asked.map((x) => x.bot))], { env });
+      for (const k of ['sessions', 'today', 'bots']) body[k] = withItems(body[k], byNumber);
     }
     return body;
   }

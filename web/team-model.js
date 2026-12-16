@@ -80,16 +80,15 @@ export function laneModel(sessions, now = Date.now(), { from: f, to: t } = {}) {
     if (!roster.has(m.to)) continue;
     const subject = shortSubject(m.subject ?? '');
     if (m.type === 'handoff' || m.type === 'question') {
-      const answered = m.answer && m.answer.at <= to ? m.answer : null;
-      const expires = m.at + PENDING_MS;
-      const end = answered ? answered.at : expires < to ? expires : null;
+      const { answered, end, closeBy } = endOf(m, to, mail);
       if (end != null && end < from) continue;
       const back = m.answer ?? m.later; // the card tells the request's whole life, an answer after the window too
       const w = work.get(m);
       requests.push({ id: keyOf(m), from: m.from, to: m.to, kind: m.type, at: m.at, subject, end, sid: m.sid, work: w.work.id, workName: w.work.name, step: w.step,
         ...(m.body ? { body: m.body } : {}), ...(back ? { reply: { from: back.from, at: back.at, ...(back.body ? { excerpt: back.body } : {}) } } : {}),
         label: `${m.type === 'question' ? '? ' : ''}${w.work.name}`,
-        ...(answered ? { closeBy: m.superseded ? 'superseded' : answered.type === 'reply' ? 'reply' : 'status' } : end != null ? { expired: true } : {}) });
+        ...(answered ? { closeBy: m.superseded ? 'superseded' : answered.type === 'reply' ? 'reply' : 'status' } : closeBy ? { closeBy } : end != null ? { expired: true } : {}),
+        ...(live ? { stage: stageOf(m, { mail, roster, now: to }) } : {}) });
     } else if (m.at >= from && !m.closes && m.request?.answer !== m) dots.push(dotOf(m, subject));
   }
   requests.sort((a, b) => a.at - b.at);
@@ -108,9 +107,8 @@ export function laneModel(sessions, now = Date.now(), { from: f, to: t } = {}) {
     const w = workBy.get(q.work);
     if (works[w.id]) continue;
     const steps = w.steps.map(({ m, step }) => {
-      const answered = m.answer && m.answer.at <= to ? m.answer : null;
-      const end = answered ? answered.at : m.at + PENDING_MS < to ? m.at + PENDING_MS : null;
-      return { id: keyOf(m), step, from: m.from, to: m.to, kind: m.type, at: m.at, subject: workName(shortSubject(m.subject ?? '')), end, ...(end != null && !answered ? { expired: true } : {}) };
+      const { answered, end, closeBy } = endOf(m, to, mail);
+      return { id: keyOf(m), step, from: m.from, to: m.to, kind: m.type, at: m.at, subject: workName(shortSubject(m.subject ?? '')), end, ...(end != null && !answered && !closeBy ? { expired: true } : {}) };
     });
     const done = steps.every((x) => x.end != null);
     works[w.id] = { id: w.id, name: w.name, from: steps[0].from, at: steps[0].at, end: done ? Math.max(...steps.map((x) => x.end)) : null, steps,
@@ -125,6 +123,73 @@ export function laneModel(sessions, now = Date.now(), { from: f, to: t } = {}) {
 }
 
 const ask = (m) => m.type === 'handoff' || m.type === 'question';
+
+export const LIKELY_DONE_MS = 30 * 60e3; // a receiver quiet this long after its turn, with no reply: "Likely done"
+const CHAIN_MAX = 6; // handoffs followed down a chain
+const WAIT_MAX = 40; // a Waiting note's start in a stage's label
+const closedItem = (i) => i?.status === 'done' || i?.status === 'canceled';
+/** The requests `m`'s receiver sent while handling it (`via`): in its turn, or in the turn a reply to one of those
+ *  started (a question answered, then a handoff), oldest first. `ids`: those turns (m's and its asks'). Pure.
+ *  ponytail: a scan of `mail` per call; the request-level callers are few (open ones, closed items) */
+function sentFor(m, mail) {
+  const ids = new Set(m.id ? [m.id] : []);
+  const mine = m.id ? mail.filter((k) => ask(k) && k.from === m.to && k.via && k.at >= m.at).sort((a, b) => a.at - b.at) : [];
+  const kids = [];
+  for (const k of mine) if (ids.has(k.via)) { kids.push(k); if (k.id) ids.add(k.id); } // send order: a turn comes before what it sends
+  return { kids, ids };
+}
+/** When request `m` closed as of `to`: its answer, else its receiver's item marked Done or Canceled (`closeBy`
+ *  'item') unless a handoff down its chain is still open (the chain comes first), else 24 h unanswered (expired);
+ *  `end` null while open. */
+function endOf(m, to, mail = [], depth = 0) {
+  const answered = m.answer && m.answer.at <= to ? m.answer : null;
+  if (answered) return { answered, end: answered.at };
+  if (closedItem(m.item) && m.item.closedAt != null && m.item.closedAt <= to
+    && !(depth < CHAIN_MAX && sentFor(m, mail).kids.some((k) => endOf(k, to, mail, depth + 1).end == null))) return { end: m.item.closedAt, closeBy: 'item' };
+  const expires = m.at + PENDING_MS;
+  return { end: expires < to ? expires : null };
+}
+
+/**
+ * Where an open request stands now (pure), the first rule that holds:
+ * 1. closed (answered, its item Done or Canceled, or expired): 'done';
+ * 2. its receiver handed it on while handling it (`via`, the chain): where the newest open handoff down the chain
+ *    stands (`via`: who passed it there). A chain whose handoffs all closed falls to 3 and 4;
+ * 3. the receiver's own item its turn made or touched (`item`, see server/team.js withItems): In progress or Planned
+ *    'working', Waiting 'waiting-bot' (its note), Needs you 'waiting-owner';
+ * 4. the receiver's turn (orca.js BotMail.mailOut): 'unread' (it arrived, no answer from the agent yet), 'working'
+ *    (its turn runs, or it quieted less than LIKELY_DONE_MS ago: "quiet 12m"), 'likely-done' (quiet that long, no reply).
+ * @returns {{ kind, bot, label, since, source: 'reply'|'chain'|'item'|'session', via?, basis?, item? }} basis: under
+ *   a chain, what the last step's stage came from; item: the evidence { number, title, status }
+ */
+export function stageOf(m, { mail, roster, now }, depth = 0) {
+  const { end, closeBy } = endOf(m, now, mail);
+  if (end != null) return { kind: 'done', bot: m.to, label: S.stage.done, since: end, source: closeBy === 'item' ? 'item' : 'reply', ...(closeBy === 'item' ? { item: brief(m.item) } : {}) };
+  const { kids, ids } = sentFor(m, mail);
+  const next = depth < CHAIN_MAX ? kids.filter((k) => endOf(k, now, mail).end == null).at(-1) : null; // the newest open one
+  if (next) {
+    const s = stageOf(next, { mail, roster, now }, depth + 1);
+    return { ...s, source: 'chain', via: s.source === 'chain' ? s.via : next.from, basis: s.source === 'chain' ? s.basis : s.source };
+  }
+  const i = m.item;
+  const byItem = i?.status === 'working' || i?.status === 'planned' ? ['working', S.stage.working]
+    : i?.status === 'waiting' ? ['waiting-bot', i.wait ? S.stage.waitingOn(cut(i.wait.replace(/\s+/g, ' ').trim(), WAIT_MAX)) : S.stage.waiting]
+      : i?.status === 'needs_you' ? ['waiting-owner', S.stage.owner] : null;
+  if (byItem) return { kind: byItem[0], bot: m.to, label: byItem[1], since: i.activityAt || m.at, source: 'item', item: brief(i) };
+  const r = roster.get(m.to);
+  const running = r?.status === 'running' || !!r?.waiting;
+  // its turns: its own, then each a reply to what it sent for it started (a question answered: it works on)
+  const back = mail.filter((x) => x.type === 'reply' && x.to === m.to && ids.has(x.requestId) && x.requestId !== m.id && x.start != null);
+  const t = back.length ? back.reduce((a, b) => (b.start > a.start ? b : a)) : m;
+  if (t === m && m.start != null && m.worked == null && m.ended == null) return { kind: 'unread', bot: m.to, label: S.stage.unread, since: m.at, source: 'session' };
+  const current = t.start == null || t.ended == null; // its turn, or (queued mid-turn: no turn of its own) the run's
+  if (current && running) return { kind: 'working', bot: m.to, label: S.stage.working, since: t.start ?? m.at, source: 'session' };
+  const quiet = Math.max(m.at, t.start == null ? r?.end ?? r?.lastWrite ?? m.at : t.worked ?? t.ended ?? t.start);
+  const long = now - quiet >= LIKELY_DONE_MS;
+  return { kind: long ? 'likely-done' : 'working', bot: m.to, label: long ? S.stage.likely(ago(now - quiet)) : S.stage.quiet(ago(Math.max(0, now - quiet))), since: quiet, source: 'session' };
+}
+const brief = (i) => ({ number: i.number, title: i.title, status: i.status });
+const cut = (t, n) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t);
 const SAME_MS = 60e3; // one sender's requests this close to different bots are one step (sent at once)
 const RE = /^(re:\s*)+/i; const bare = (s = '') => s.replace(RE, '').trim(); // a subject without its "Re:"
 const CAST_MS = 2 * 60e3; // one sender's same subject to several bots this close (from the first) is one work, one step
@@ -205,8 +270,8 @@ const dotOf = (m, subject) => ({ id: keyOf(m), from: m.from, to: m.to, kind: m.t
  */
 export function cardOf(q, { from, to, live }, now = Date.now(), busy = true) {
   const r = q.reply;
-  const expired = !r && now - q.at > PENDING_MS;
-  const state = r || expired ? 'done' : q.kind === 'question' ? 'waiting' : busy ? 'working' : 'answer';
+  const expired = !r && q.closeBy !== 'item' && now - q.at > PENDING_MS;
+  const state = r || expired || q.closeBy === 'item' ? 'done' : q.kind === 'question' ? 'waiting' : busy ? 'working' : 'answer';
   const edge = (t) => (t < from ? 'before' : t > to ? 'after' : null);
   return {
     state, expired, pulse: live && state === 'working', age: state === 'done' ? null : ago(Math.max(0, now - q.at)),

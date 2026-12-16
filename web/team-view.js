@@ -265,6 +265,8 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
       const label = inWork(q) ? `${circled(q.step)} ${q.label}` : q.label;
       const mark = inWork(q) ? { mark: circled(q.step) } : {}; // in a "+N", its box makes room for the step's number
       if (!openNow(q, now)) return { ...q, label, tail: q.end - q.at >= 60e3 ? ` · ${dur(q.end - q.at)}` : '', ...mark };
+      // likely done (team-model.js stageOf): a closed box's size, up to when its receiver went quiet; drawn dashed, unfilled
+      if (q.stage?.kind === 'likely-done') return { ...q, label, end: Math.max(q.stage.since, q.at + 60e3), tail: '', ...mark };
       const age = openAge(q, now); open.set(q.id, age);
       // as wide as its words, like a closed box (the age goes first when cut); too near now for that, it starts earlier
       // (its send time is in its card), never squeezed against now
@@ -276,7 +278,7 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
     const topOf = (row, lane) => y.get(row) - BAR - LANE_GAP / 2 + lane * (BAR + LANE_GAP);
     // "waiting on …" at the asker's row's right end (now), text only; a bar on the lower lane under it: it goes under the line
     const waits = [];
-    for (const wt of waitLayout(model.requests.filter((q) => openNow(q, now)), { x: X, left: L })) {
+    for (const wt of waitLayout(model.requests.filter((q) => openNow(q, now) && q.stage?.kind !== 'likely-done'), { x: X, left: L })) {
       if (!y.has(wt.row) || !strip.live) continue;
       const yw = y.get(wt.row) + ROW / 2 - 9;
       const text = fitText(S.team.waitingOn(wt.names.map((n) => nameBeside(model.rows, wt.row, n)).join(', ')), Math.min(R - L - 4, WAIT_W), CW);
@@ -377,9 +379,9 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
       // a <title> only when the label was dropped (the card is the tooltip otherwise); a screen reader always gets the label first
       const ob = o ? openBar(q, model.rows, live, o.tail.slice(3)) : null;
       // placed by its transform (the one attribute a tick changes); what is in it is drawn from its own left end
-      const g = at(gBars, k, 'g', { class: `tl-bar k-${q.kind}${o ? ' open' : ''}${q.id === cardId ? ' hot' : ''}${inWork(q) ? ' in' : ''}`, 'data-l': q.id, role: 'button', tabindex: 0,
+      const g = at(gBars, k, 'g', { class: `tl-bar k-${q.kind}${o ? ' open' : ''}${!o && q.stage?.kind === 'likely-done' ? ' likely' : ''}${q.id === cardId ? ' hot' : ''}${inWork(q) ? ' in' : ''}`, 'data-l': q.id, role: 'button', tabindex: 0,
         transform: `translate(${b.x0} ${top})`,
-        'aria-label': `${q.label} · ` + S.team.barTitle(q.from, q.to, S.team.card.kind[q.kind], q.subject, clock(q.at), ob?.state ?? null, q.expired),
+        'aria-label': `${q.label} · ` + S.team.barTitle(q.from, q.to, S.team.card.kind[q.kind], q.subject, clock(q.at), stageTitle(q) ?? ob?.state ?? null, q.expired),
         'aria-pressed': String(inWork(q)) });
       at(g, `${k}:u`, 'rect', { width: b.x1 - b.x0, height: BAR, rx: 4, class: 'tl-back' }); // opaque: a connector passes behind
       const rect = at(g, `${k}:r`, 'rect', { width: b.x1 - b.x0, height: BAR, rx: 4 });
@@ -462,11 +464,23 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
       const dim = (edge) => (edge ? [el('span', 'tl-c-edge', ` ${C[edge]}`)] : []);
       const who = (name) => [botDot(name), el('b', '', model.rows.find((r) => r.name === name)?.label ?? name)];
       const st = el('span', `tl-c-st ${c.state}${c.pulse ? ' pulse' : ''}`); st.append(el('i'), c.state === 'done' ? C.done : C[c.state](c.age));
-      const head = el('div', 'tl-c-head'); head.append(...who(q.from), ' → ', ...who(q.to), el('span', 'tl-c-kind', C.kind[q.kind]), st);
+      const sg = q.stage && q.stage.kind !== 'done' ? q.stage : null; // the stage replaces the status word while open
+      const head = el('div', 'tl-c-head'); head.append(...who(q.from), ' → ', ...who(q.to), el('span', 'tl-c-kind', C.kind[q.kind]), ...(sg ? [] : [st]));
       const times = el('div', 'tl-c-time num'); times.append(`${C.sent} `, el('b', '', clock(q.at)), ...dim(c.sent.edge));
       if (c.back) times.append(` → ${C.back} `, el('b', '', clock(c.back.at)), ` · ${c.back.took}`);
+      else if (q.closeBy === 'item') times.append(` · ${C.itemClosed(clock(q.end))}`);
       else times.append(` · ${c.expired ? C.noReply : C.noReplyYet}`);
       const kids = [head, el('div', 'tl-c-title', q.subject)];
+      if (sg) kids.push(stageBlock(sg, (n) => model.rows.find((r) => r.name === n)?.label ?? n));
+      const steps = sg?.source === 'chain' ? model.works?.[q.work]?.steps ?? [] : [];
+      if (steps.length) { // the chain, numbered, then where it stands now: the one ink row
+        const nameOf = (n) => model.rows.find((r) => r.name === n)?.label ?? n;
+        const ol = el('ol', 'tl-c-chain');
+        const row = (n, text, t, cls = '') => { const li = el('li', cls); li.append(el('span', 'num', String(n)), el('span', 'tx', text), el('span', 'num', clock(t))); ol.append(li); };
+        for (const x of steps) row(x.step, `${nameOf(x.from)} → ${nameOf(x.to)} · ${x.subject}`, x.at);
+        row(Math.max(...steps.map((x) => x.step)) + 1, `${nameOf(sg.bot)} · ${sg.label}`, sg.since, 'cur');
+        kids.push(ol);
+      }
       if (q.body) kids.push(el('div', 'tl-c-body', q.body));
       kids.push(times);
       if (c.back) {
@@ -477,10 +491,29 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
       }
       const foot = el('div', 'tl-c-foot');
       if (q.sid) { const go = el('button', 'tl-c-open', C.open); go.type = 'button'; go.addEventListener('click', () => { closeCard(); onOpen(q.sid); }); foot.append(go); } // the opened run takes focus (app.js)
-      foot.append(el('span', 'tl-c-esc', C.esc));
+      foot.append(el('span', 'tl-c-esc', sg ? `${C.openFor(c.age)} · ${C.from(sg.basis ? `${sg.source} + ${sg.basis}` : sg.source)}` : C.esc));
       card.replaceChildren(...kids, foot);
     }
     placeCardBy(g);
+  }
+  /** A bar's state for a screen reader, as its card says it: "now at Reviewer · waiting: merge", "likely done, no
+   *  reply yet"; null without a stage (an older model) or once closed. */
+  function stageTitle(q) {
+    const sg = q.stage; if (!sg || sg.kind === 'done') return null;
+    return sg.kind === 'likely-done' ? S.team.likelyTitle : S.team.nowTitle(model.rows.find((r) => r.name === sg.bot)?.label ?? sg.bot, sg.label);
+  }
+  /** An open request's stage on its card: "Now at Reviewer · waiting: merge" (a dashed ring and "Likely done · no
+   *  reply" once quiet), then the line it was told from: its item, its handoff, the receiver's turn. */
+  function stageBlock(sg, nameOf) {
+    const C = S.team.card; const bot = nameOf(sg.bot);
+    const line = el('div', `tl-c-stage k-${sg.kind}`); line.append(el('i', 'tl-c-g'), sg.kind === 'likely-done' ? C.likely : C.now(bot, sg.label));
+    const ev = sg.item ? [C.since(clock(sg.since)), C.item(bot, sg.item.title, C.itemStatus[sg.item.status] ?? sg.item.status)]
+      : sg.kind === 'unread' ? [C.unread(clock(sg.since))]
+        : sg.kind === 'likely-done' ? [C.quiet(bot, clock(sg.since)), sg.label.replace(/, .*$/, '')]
+          : [C.since(clock(sg.since))];
+    if (sg.via) ev.push(C.via(nameOf(sg.via)));
+    const b = el('div', 'tl-c-sb'); b.append(line, el('div', 'tl-c-ev', ev.join(' · ')));
+    return b;
   }
   /** The card by its box (`g`), or docked in the story under the lanes: picked by a click or Enter, never over the picked bars. */
   function placeCardBy(g, float = false) {
@@ -594,17 +627,21 @@ export function createTeamView({ onWork, onOpen, canOpenWork = () => false, fetc
   time.addEventListener('click', (e) => { if (!barAt(e.target) && !moreAt(e.target) && !e.target.closest?.('[data-w], .tl-edge-retry') && !moved) { if (pinned) closeCard(); pick(null); } }); // empty lane space: the pick and its card
 
   const dur = (ms) => (ms < 60e3 ? '<1m' : ago(ms));
+  // an open work's stage: its latest open step's (/api/team 0.33.9+), null when none is known
+  const workStage = (w) => { for (const st of [...w.steps].reverse()) { const sg = st.end == null ? model.requests.find((q) => q.id === st.id)?.stage : null; if (sg && sg.kind !== 'done') return sg; } return null; };
   let storyKey = '';
   function paintStory() {
     const w = picked != null ? model.works?.[picked] : null;
     story.hidden = !w;
     if (!w) { if (storyKey) { storyKey = ''; sMain.replaceChildren(); } return; }
-    const now = Date.now(); const key = JSON.stringify([w, Math.floor(now / 60e3), cardId]); // an open step's age is to now, whatever hours are loaded
+    const now = Date.now(); const key = JSON.stringify([w, workStage(w), Math.floor(now / 60e3), cardId]); // an open step's age is to now, whatever hours are loaded
     if (key === storyKey) return;
     storyKey = key;
     const T = S.team.story;
     const name = (n) => model.rows.find((r) => r.name === n)?.label ?? n;
-    const head = el('div', 'tl-s-head'); head.append(el('b', '', w.name), w.end == null ? T.open : T.done(dur(w.end - w.at)));
+    const head = el('div', 'tl-s-head'); const ws = w.end == null ? workStage(w) : null;
+    head.append(el('b', '', w.name), ws ? ' · ' : w.end == null ? T.open : T.done(dur(w.end - w.at)));
+    if (ws) head.append(el('span', `tl-s-st k-${ws.kind}`, ws.kind === 'likely-done' ? T.likely : ws.label)); // in place of "in progress", the OPEN row's colours
     const steps = el('ol', 'tl-s-steps'); steps.setAttribute('aria-label', T.label);
     steps.append(...storyRows(w, model.requests, cardId).map((st) => {
       const li = el('li');

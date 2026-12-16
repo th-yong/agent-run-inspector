@@ -31,6 +31,11 @@ export const S = {
     model: 'Model', at: (t, v) => `${t} · ${v}`, ago: (m) => (m ? `-${m}m` : 'now'),
     nothing: 'Nothing is running right now.', nothingHint: 'Start Claude Code or Codex: its agents show up here as they work.',
   },
+  // an open request's stage (team-model.js stageOf): line 2 of the plugin's open list, the Team card's stage line
+  stage: {
+    done: 'done', working: 'working', waiting: 'waiting', waitingOn: (note) => `waiting: ${note}`, owner: 'waiting on you',
+    unread: 'unread', quiet: (age) => `quiet ${age}`, likely: (age) => `quiet ${age}, no reply`,
+  },
   team: {
     view: 'Live flow view', work: 'Work', team: 'Team',
     empty: 'No bot-to-bot messages in the last hour', emptyPast: 'No bot-to-bot messages in these hours', other: 'Other senders',
@@ -39,9 +44,10 @@ export const S = {
     lanes: 'Team lanes: ← → scroll, End back to now', working: (age) => `working ${age}`, toAnswer: (age) => `to answer · ${age}`, toNow: 'Back to now →',
     earlier: 'Earlier', later: 'Later', waitingOn: (names) => `waiting on ${names}`,
     barTitle: (from, to, kind, t, at, state, expired) => `${from} → ${to} · ${kind} · ${t} · ${at} · ${state != null ? state : expired ? 'expired unanswered' : `done, sent back to ${from}`}`,
+    likelyTitle: 'likely done, no reply yet', nowTitle: (bot, label) => `now at ${bot} · ${label}`, // a likely-done bar (team-model.js stageOf): open, its receiver quiet
     works: 'Works in view', more: (n) => `+${n}`, fewer: 'Fewer', to: (n) => `→${n}`, idle: (min) => `⋯${min}m`,
     moreReqs: (n) => `${n} more request${n === 1 ? '' : 's'} here`,
-    story: { open: ' · in progress', done: (took) => ` · done · ${took}`, back: (who, t) => `✓ Back to ${who}, done ${t}`, label: 'Steps of the picked work' },
+    story: { open: ' · in progress', likely: 'likely done', done: (took) => ` · done · ${took}`, back: (who, t) => `✓ Back to ${who}, done ${t}`, label: 'Steps of the picked work' },
     arrow: (from, to, kind, t) => `${from} → ${to} · ${kind} · ${t}`,
     rowOpen: (name, line) => `${name}, ${line}. Open in Work view`, rowTimeline: (name, line) => `${name}, ${line}. Open its timeline`,
     card: { // a bar's detail card
@@ -50,6 +56,12 @@ export const S = {
       sent: 'Sent', back: 'back', noReplyYet: 'no reply yet', noReply: 'no reply',
       replied: (who, t) => `↩ ${who} replied ${t}`, before: '· before this hour', after: '· after this hour',
       open: 'Open in run timeline →', esc: 'Esc to close',
+      // an open request's stage (team-model.js stageOf), in place of the status word
+      now: (bot, label) => `Now at ${bot} · ${label}`, likely: 'Likely done · no reply',
+      item: (bot, title, status) => `${bot} item “${title}” ${status}`, since: (t) => `since ${t}`,
+      unread: (t) => `arrived ${t}, no answer from the agent yet`, quiet: (bot, t) => `${bot} finished its turn at ${t} · no handoff, no open item`,
+      via: (who) => `via ${who}`, from: (src) => `stage from: ${src}`, openFor: (age) => `open ${age}`, itemClosed: (t) => `closed by its item ${t}`,
+      itemStatus: { planned: 'Planned', working: 'In progress', waiting: 'Waiting', needs_you: 'Needs you', done: 'Done', canceled: 'Canceled' },
     },
   },
   calls: { // bot-to-bot messages (Orca) on Home's live flow and event stream, and on a run's timeline

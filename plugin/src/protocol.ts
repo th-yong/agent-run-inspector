@@ -17,13 +17,28 @@ export type Request = {
   step?: number
   /** closed at (answered or expired); null while open at the window's end */
   end: number | null
-  closeBy?: 'reply' | 'status' | 'superseded'
+  closeBy?: 'reply' | 'status' | 'superseded' | 'item'
   expired?: boolean
   /** the run it arrived in */
   sid?: string
   /** the start of its body and of its answer (whenever that came); ARI leaves them out past 256 KiB */
   body?: string
   reply?: { from: string; at: number; excerpt?: string }
+  /** ARI 0.33.9+, live only: where it stands now (web/team-model.js stageOf) */
+  stage?: Stage
+}
+
+/** An open request's stage: who holds it now and what it waits on. `via`: who handed it there (a chain); `basis`:
+ *  under a chain, what the last step's stage came from; `item`: the receiver's work item it was read from. */
+export type Stage = {
+  kind: 'unread' | 'working' | 'waiting-bot' | 'waiting-owner' | 'likely-done' | 'done'
+  bot: string
+  label: string
+  since: number
+  source: 'reply' | 'chain' | 'item' | 'session'
+  via?: string
+  basis?: 'item' | 'session' | 'reply'
+  item?: { number: number; title: string; status: string }
 }
 
 /** A piece of work: requests that follow from one another, each a numbered step (ARI 0.28+). */

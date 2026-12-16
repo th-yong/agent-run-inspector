@@ -131,3 +131,22 @@ export function sentVia(runs, slack = SEND_SLACK_MS) {
 /** `sessions` with each received request that `via` names marked `via` (the request it was sent while handling). */
 export const withVia = (sessions, via) => (via.size ? sessions.map((s) => (s.mail?.some((m) => via.has(m.id))
   ? { ...s, mail: s.mail.map((m) => (via.has(m.id) ? { ...m, via: via.get(m.id) } : m)) } : s)) : sessions);
+
+const ITEM_TITLE_MAX = 120;
+/**
+ * Each received request whose turn printed item numbers (orca.js BotMail.mailOut `items`) gets `item`: the one of them
+ * its receiver owns on Orca's board (`byNumber`: orca-items.js itemsByNumber). A turn that touched two or more of the
+ * receiver's items, or only other bots' items, links none (its stage falls to the session). `items` never leaves. Pure.
+ */
+export function withItems(sessions, byNumber) {
+  return sessions.map((s) => {
+    if (!s.mail?.some((m) => m.items)) return s;
+    return { ...s, mail: s.mail.map(({ items, ...m }) => {
+      if (!items) return m;
+      const mine = [...new Set(items)].map((n) => byNumber.get(n)).filter((i) => i && !s.host && i.owner === s.bot);
+      if (mine.length !== 1) return m;
+      const { owner: _, title, ...i } = mine[0];
+      return { ...m, item: { ...i, title: title.slice(0, ITEM_TITLE_MAX) } };
+    }) };
+  });
+}
