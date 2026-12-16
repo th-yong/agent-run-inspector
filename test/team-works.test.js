@@ -3,6 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { laneModel, workName, worksOf } from '../web/team-model.js';
+import { openTitle } from '../web/lane-layout.js';
+import { createRedactor } from '../src/model/redact.js';
 import { sentVia, withVia } from '../src/server/team.js';
 import { BotMail, sendsIn } from '../src/adapters/claude-code/orca.js';
 
@@ -27,6 +29,32 @@ test('(1)(2) a request sent while handling a message joins its work, a reply\'s 
   assert.deepEqual([w.name, w.from, w.end, w.steps.map((s) => [s.step, s.from, s.to, s.end])], ['Sidebar plugin', 'Lead', null, [
     [1, 'Lead', 'Planner', null], [2, 'Planner', 'Designer', now - 30 * M], [3, 'Planner', 'Dev', null], [3, 'Planner', 'QA', null]]]);
   assert.equal(m.requests[0].subject, '[ari] Sidebar plugin', 'the card keeps the whole subject');
+});
+
+test('OPEN cleans the linked title and first handoff without changing the message', () => {
+  const sessions = chain();
+  sessions[1].mail[0].subject = '[agent-run-inspector] Sidebar: th-yong/agent-run-inspector#180';
+  sessions[3].mail[0].item = { number: 7, status: 'working', title: '[agent-run-inspector] 리뷰: th-yong/agent-run-inspector#184' };
+  const request = laneModel(sessions, now).requests.find((row) => row.id === 'h2');
+  assert.equal(openTitle(request), '리뷰 #184');
+  assert.equal(request.subject, 'Build the sidebar');
+  assert.equal(request.workName, 'Sidebar #180');
+  assert.equal(openTitle({ ...request, stage: undefined }), 'Sidebar #180');
+  assert.equal(openTitle({ workName: '[ari] Sidebar: team/ari#180' }), 'Sidebar #180');
+});
+
+test('OPEN skips hidden or blank titles and falls back to the message for older data', () => {
+  const message = { subject: '[news] Already merged: team/news#65' };
+  for (const title of ['(hidden)', '  ']) {
+    const request = { ...message, stage: { item: { title } } };
+    assert.equal(openTitle({ ...request, workName: 'Delivery time' }), 'Delivery time');
+    assert.equal(openTitle(request), 'Already merged #65');
+  }
+  const sessions = chain();
+  sessions[3].mail[0].item = { number: 7, status: 'working', title: 'Private title' };
+  const hidden = createRedactor({ mode: 'basic' }).apply('live', { sessions });
+  const request = laneModel(hidden.sessions, now).requests.find((row) => row.id === 'h2');
+  assert.equal(openTitle(request), '(hidden)');
 });
 
 test('a work is done when every step is answered; its end is the last answer', () => {

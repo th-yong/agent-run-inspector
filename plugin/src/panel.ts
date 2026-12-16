@@ -21,7 +21,7 @@
 // CSP rule as in ARI: no style attributes, only CSSOM (el.style.x).
 import type { Lanes, Request, System, Team, TeamState, TeamWindow } from './protocol'
 import { ARI_VERSION, countsOf, summary } from './text'
-import { axisKeep, barLayout, chainPaths, circled, cleanTitle, clearLabels, fitText, homeOf, keepFocus, laneRows, laneTaken, textW, waitLayout, type Bar, type More } from './lane-layout.js'
+import { axisKeep, barLayout, chainPaths, circled, cleanTitle, clearLabels, fitText, homeOf, keepFocus, laneRows, laneTaken, openTitle, textW, waitLayout, type Bar, type More } from './lane-layout.js'
 import { addLive, addSlot, atStart, clock, day, liveFrom, liveOnly, mergeParts, openNow, range, roundTimes, stripAxis, tickStep, timeAt, trim, trimLive, wantEarlier, wantLater, type Strip } from './team-strip.js'
 import { ago, BAR, boxesOf, CONNECTED_MS, EDGE, edgeAt, installCard, type Card, BCW, botStates, LOAD_WARN, loadMax, RES_SPAN, resLine, resPath, resPoints, resValue, type ResKey, type Measure, busyOf, cardOf, focusAfter, hm, ITEM_STATUS, labelText, LANE_GAP, laneArgs, laneTop, lastHourOf, listAfter, liveSince, liveWindow, nameColW, nameIn, nameRows, OPEN_SHOWN, openGroups, openParts, openRequests, stageLine, stageSheet, barState, problemOf, rangeLabel, ROW, updateNotice, SPAN, STATE_WORDS, storyOf, waitAt } from './view'
 
@@ -721,14 +721,14 @@ function fillSheet(): void {
 function fillList(): void {
   const m = shownModel; const ids = (listing && mores.get(listing)) || []
   const qs = ids.map((id) => m?.requests.find((r) => r.id === id)).filter((q): q is Request => Boolean(q)).sort((a, b) => Number(b.work === picked) - Number(a.work === picked))
-  const key = JSON.stringify(['list', listing, picked, qs.map((q) => [q.id, q.end])])
+  const key = JSON.stringify(['list', listing, picked, qs.map((q) => [q.id, q.end, q.subject, q.workName, q.stage?.item?.title])])
   if (key === sheetKey) return
   sheetKey = key; listIds = ids
   const x = el('button', 'x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.dataset.f = 'x'; x.addEventListener('click', () => closeSheet(true))
   const list = el('div', 'steps')
   for (const q of qs) {
-    // its own subject, as the story says it; the work's name after it, faint, only when it differs; the picked step first, bold
-    const mine = picked != null && q.work === picked; const own = cleanTitle(q.subject); const work = q.workName ? cleanTitle(q.workName) : ''
+    const mine = picked != null && q.work === picked; const own = q.end == null ? openTitle(q) : cleanTitle(q.subject)
+    const work = q.end != null && q.workName ? cleanTitle(q.workName) : ''
     const r = el('button', `step${mine ? ' on' : ''}`); r.type = 'button'; r.dataset.f = q.id
     r.append(el('span', 'mono', hm(q.at)), ' · ', ...who(m, q.from), ' → ', ...who(m, q.to), `: ${mine ? `${circled(q.step ?? 1)} ` : ''}${own}`)
     if (work && work !== own) r.append(el('span', 'wk', ` · ${work}`))
@@ -951,7 +951,7 @@ function listRow(q: Request, from: string, to: string, now: number): HTMLButtonE
   const sl = stageLine(q, (n) => nameIn(state.team?.lanes?.rows ?? [], null, n))
   if (sl) { // ARI 0.33.9+: the work and its age, then where it stands now (Designer's two lines)
     r.classList.add('staged'); r.classList.toggle('faded', sl.kind === 'likely-done')
-    const t = el('span', 't'); t.append(cleanTitle(q.workName ?? q.subject) || q.subject)
+    const t = el('span', 't', openTitle(q))
     const s = el('span', `s k2-${sl.kind}`); s.append(el('i', `g g-${sl.kind}`), el('span', 'w', sl.text), el('span', 'd', sl.tail))
     r.replaceChildren(sl.kind === 'likely-done' ? el('i', 'g g-likely-done') : dot(q.stage!.bot), t, el('span', 'a', ago(now - q.at)), s)
     r.title = `${q.from} → ${q.to} · ${q.kind}: ${q.subject} · ${sl.text}`
@@ -959,7 +959,7 @@ function listRow(q: Request, from: string, to: string, now: number): HTMLButtonE
   }
   r.classList.remove('staged', 'faded')
   const t = el('span', 't'); t.append(dot(q.from), from, ' → ', dot(q.to), to)
-  r.replaceChildren(el('i', '', MARK[q.kind]), t, el('span', 'a', ago(now - q.at)), el('span', 's', q.subject))
+  r.replaceChildren(el('i', '', MARK[q.kind]), t, el('span', 'a', ago(now - q.at)), el('span', 's', openTitle(q)))
   return r
 }
 

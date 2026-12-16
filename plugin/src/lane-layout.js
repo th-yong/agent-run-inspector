@@ -38,6 +38,11 @@ export function cleanTitle(s = '') {
   return t || s;
 }
 
+export function openTitle({ stage, workName, subject }) {
+  const title = stage?.item?.title?.trim();
+  return cleanTitle(title && title !== '(hidden)' ? title : workName?.trim() || subject);
+}
+
 /**
  * Time to x with idle time folded: a stretch of IDLE or more with no message (`times`) becomes a FOLD px band, the
  * minute beside each message kept, and the rest of the width is shared out over the time left. Without a message

@@ -5,6 +5,7 @@ export function fitText(s: string, px: number, cw: number, m?: (s: string) => nu
 export const WIDE: number
 export function textW(s: string, cw: number, m?: (s: string) => number): number
 export function cleanTitle(s?: string): string
+export function openTitle(request: import('./protocol').Request): string
 export const IDLE: number
 export const FOLD: number
 export function foldX(times: number[], o: { from: number; to: number; left: number; right: number; idle?: number; fold?: number }): {
